@@ -42,7 +42,7 @@ class _ConviteBarbeiroPageState extends State<ConviteBarbeiroPage> {
     return Scaffold(
       body: Container(
         decoration: BoxDecoration(
-          gradient: LinearGradient(colors: [azulMarinho, azulMedio], begin: Alignment.topCenter, end: Alignment.bottomCenter),
+          gradient: LinearGradient(colors: gradEscuro, begin: Alignment.topCenter, end: Alignment.bottomCenter),
         ),
         child: SafeArea(
           child: Center(
@@ -69,7 +69,7 @@ class _ConviteBarbeiroPageState extends State<ConviteBarbeiroPage> {
                   ),
                   const SizedBox(height: 10),
                   OutlinedButton(
-                    style: OutlinedButton.styleFrom(backgroundColor: Colors.white),
+                    style: OutlinedButton.styleFrom(backgroundColor: superficie),
                     onPressed: widget.onRecusar,
                     child: const Text('Não, quero cadastrar minha própria barbearia'),
                   ),
@@ -204,7 +204,7 @@ class _PerfilBarbeiro extends StatelessWidget {
           Center(child: AvatarProf(p, raio: 48)),
           const SizedBox(height: 10),
           Text(str(p['nome']), textAlign: TextAlign.center, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-          Text('Barbeiro na ${cfg.nome}', textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFF6B7684))),
+          Text('Barbeiro na ${cfg.nome}', textAlign: TextAlign.center, style: const TextStyle(color: textoSuave)),
           const SizedBox(height: 16),
           Card(
             child: Column(children: [
@@ -214,7 +214,7 @@ class _PerfilBarbeiro extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           const Text('Nome, foto, comissão e Pix são alterados pelo dono da barbearia.',
-              textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF6B7684), fontSize: 12)),
+              textAlign: TextAlign.center, style: TextStyle(color: textoSuave, fontSize: 12)),
           const SizedBox(height: 20),
           OutlinedButton.icon(
             onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LocatarioHomePage())),

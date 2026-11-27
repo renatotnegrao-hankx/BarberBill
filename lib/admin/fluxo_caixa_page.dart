@@ -22,13 +22,13 @@ class _FluxoCaixaPageState extends State<FluxoCaixaPage> {
   Widget _kpi(String t, String v, {Color? cor, Color? fundo, Color? borda, bool gradiente = false}) => Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: fundo ?? Colors.white,
+          color: fundo ?? superficie,
           gradient: gradiente ? LinearGradient(colors: gradTema) : null,
           borderRadius: BorderRadius.circular(16),
-          border: gradiente ? null : Border.all(color: borda ?? const Color(0xFFE6E9EE)),
+          border: gradiente ? null : Border.all(color: borda ?? linhaCor),
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(t, style: TextStyle(color: gradiente ? Colors.white70 : const Color(0xFF6B7684), fontSize: 13)),
+          Text(t, style: TextStyle(color: gradiente ? Colors.white70 : textoSuave, fontSize: 13)),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
@@ -92,14 +92,14 @@ class _FluxoCaixaPageState extends State<FluxoCaixaPage> {
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
               child: Row(children: [
                 OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(foregroundColor: verdeOk, side: const BorderSide(color: Color(0xFFBFE6CB))),
+                  style: OutlinedButton.styleFrom(foregroundColor: verdeOk, side: const BorderSide(color: Color(0xFF15301E))),
                   onPressed: () => abrirTela(context, 'Contas a receber', const FinanceiroPage(inicial: 0)),
                   icon: const Icon(Icons.download_for_offline_outlined),
                   label: const Text('Contas a receber'),
                 ),
                 const SizedBox(width: 8),
                 OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(foregroundColor: vermelho, side: const BorderSide(color: Color(0xFFF6C9CF))),
+                  style: OutlinedButton.styleFrom(foregroundColor: vermelho, side: const BorderSide(color: Color(0xFF3A1B1D))),
                   onPressed: () => abrirTela(context, 'Contas a pagar', const FinanceiroPage(inicial: 1)),
                   icon: const Icon(Icons.credit_card),
                   label: const Text('Contas a pagar'),
@@ -122,8 +122,8 @@ class _FluxoCaixaPageState extends State<FluxoCaixaPage> {
                   _kpi('Recebido no mês', brl(rec), cor: verdeOk),
                   _kpi('Pago no mês', brl(pag), cor: vermelho),
                   _kpi('Saldo acumulado', brl(saldoDia[diasMes] ?? saldoAntes), gradiente: true),
-                  _kpi('A receber', brl(aRec), cor: verdeOk, fundo: const Color(0xFFEAF7EE), borda: const Color(0xFFBFE6CB)),
-                  _kpi('A pagar', brl(aPag), cor: vermelho, fundo: const Color(0xFFFDECEE), borda: const Color(0xFFF6C9CF)),
+                  _kpi('A receber', brl(aRec), cor: verdeOk, fundo: const Color(0xFF15301E), borda: const Color(0xFF15301E)),
+                  _kpi('A pagar', brl(aPag), cor: vermelho, fundo: const Color(0xFF3A1B1D), borda: const Color(0xFF3A1B1D)),
                   _kpi('Vencidas', '$vencidas', cor: vencidas > 0 ? vermelho : null),
                 ],
               ),
@@ -180,7 +180,7 @@ class _FluxoCaixaPageState extends State<FluxoCaixaPage> {
                   childAspectRatio: .62,
                   children: [
                     for (final t in const ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB'])
-                      Align(alignment: Alignment.bottomCenter, child: Text(t, style: const TextStyle(fontSize: 11, color: Color(0xFF6B7684)))),
+                      Align(alignment: Alignment.bottomCenter, child: Text(t, style: const TextStyle(fontSize: 11, color: textoSuave))),
                     for (var i = 0; i < _mes.weekday % 7; i++) const SizedBox(),
                     for (var d = 1; d <= diasMes; d++)
                       Builder(builder: (context) {
@@ -196,7 +196,7 @@ class _FluxoCaixaPageState extends State<FluxoCaixaPage> {
                             padding: const EdgeInsets.all(3),
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(9),
-                              border: Border.all(color: sel ? azulAcao : const Color(0xFFE6E9EE), width: sel ? 2 : 1),
+                              border: Border.all(color: sel ? azulAcao : linhaCor, width: sel ? 2 : 1),
                             ),
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                               Row(children: [
@@ -211,7 +211,7 @@ class _FluxoCaixaPageState extends State<FluxoCaixaPage> {
                               if (!data.isAfter(hoje))
                                 FittedBox(
                                   fit: BoxFit.scaleDown,
-                                  child: Text(saldoDia[d]!.round().toString(), style: const TextStyle(fontSize: 9, color: Color(0xFF6B7684))),
+                                  child: Text(saldoDia[d]!.round().toString(), style: const TextStyle(fontSize: 9, color: textoSuave)),
                                 ),
                             ]),
                           ),

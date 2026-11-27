@@ -177,13 +177,13 @@ class _CaixaPageState extends State<CaixaPage> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
                   child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-                    _botaoRedondo(Icons.description_outlined, const Color(0xFFDBE7FB), const Color(0xFF1D4FA0), 'Relatório',
+                    _botaoRedondo(Icons.description_outlined, superficie2, const Color(0xFF6EA8FE), 'Relatório',
                         () => abrirTela(context, 'Relatório do contador', const FaturamentoPage())),
                     if (!fechado)
-                      _botaoRedondo(Icons.local_bar_outlined, const Color(0xFFFFF0D6), const Color(0xFFB5651D), 'Venda de consumíveis',
+                      _botaoRedondo(Icons.local_bar_outlined, const Color(0xFF3A2D10), const Color(0xFFB5651D), 'Venda de consumíveis',
                           () => Navigator.push(context, MaterialPageRoute(builder: (_) => const VendaConsumiveisPage()))),
-                    if (!fechado) _botaoRedondo(Icons.add, const Color(0xFFD4F4DC), verdeOk, 'Entrada', () => _movimento(true)),
-                    if (!fechado) _botaoRedondo(Icons.remove, const Color(0xFFF8D3D0), vermelho, 'Saída', () => _movimento(false)),
+                    if (!fechado) _botaoRedondo(Icons.add, const Color(0xFF15301E), verdeOk, 'Entrada', () => _movimento(true)),
+                    if (!fechado) _botaoRedondo(Icons.remove, const Color(0xFF3A1B1D), vermelho, 'Saída', () => _movimento(false)),
                     if (!fechado)
                       _botaoRedondo(Icons.edit_outlined, const Color(0xFF26292E), Colors.white, 'Valor inicial', () => _valorInicial(inicial)),
                   ]),
@@ -192,7 +192,7 @@ class _CaixaPageState extends State<CaixaPage> {
                   margin: const EdgeInsets.symmetric(horizontal: 10),
                   padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: superficie,
                     borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
                     boxShadow: [BoxShadow(color: azulMarinho.withAlpha(20), blurRadius: 16, offset: const Offset(0, -4))],
                   ),
@@ -200,7 +200,7 @@ class _CaixaPageState extends State<CaixaPage> {
                     _linha('Data', fmtData(_dia)),
                     _linha('Valor inicial', brl(inicial)),
                     Row(children: [
-                      const Expanded(child: Text('Saldo', style: TextStyle(color: Color(0xFF6B7684)))),
+                      const Expanded(child: Text('Saldo', style: TextStyle(color: textoSuave))),
                       Text(brl(saldo), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
                     ]),
                     Align(
@@ -233,7 +233,7 @@ class _CaixaPageState extends State<CaixaPage> {
   Widget _linha(String a, String b) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 2),
         child: Row(children: [
-          Expanded(child: Text(a, style: const TextStyle(color: Color(0xFF6B7684)))),
+          Expanded(child: Text(a, style: const TextStyle(color: textoSuave))),
           Text(b, style: const TextStyle(fontWeight: FontWeight.w600)),
         ]),
       );
@@ -377,7 +377,7 @@ class _VendaConsumiveisPageState extends State<VendaConsumiveisPage> {
                   TextField(controller: _cliente, decoration: rotulo('Cliente (opcional)')),
                   const SizedBox(height: 8),
                   Row(children: [
-                    const Expanded(child: Text('Pagamento', style: TextStyle(color: Color(0xFF6B7684)))),
+                    const Expanded(child: Text('Pagamento', style: TextStyle(color: textoSuave))),
                     DropdownButton<String>(
                       value: _forma,
                       underline: const SizedBox(),
@@ -386,7 +386,7 @@ class _VendaConsumiveisPageState extends State<VendaConsumiveisPage> {
                     ),
                   ]),
                   Row(children: [
-                    const Expanded(child: Text('Total', style: TextStyle(fontSize: 18, color: Color(0xFF6B7684)))),
+                    const Expanded(child: Text('Total', style: TextStyle(fontSize: 18, color: textoSuave))),
                     Text(brl(total), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
                   ]),
                   const SizedBox(height: 8),

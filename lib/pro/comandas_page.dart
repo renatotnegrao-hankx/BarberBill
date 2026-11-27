@@ -44,7 +44,7 @@ class ComandasPage extends StatelessWidget {
           }).toList();
           return ListView(padding: const EdgeInsets.only(bottom: 90), children: [
             const Secao('Abertas'),
-            if (abertas.isEmpty) const Padding(padding: EdgeInsets.all(16), child: Text('Nenhuma O.S. aberta.', style: TextStyle(color: Color(0xFF6B7684)))),
+            if (abertas.isEmpty) const Padding(padding: EdgeInsets.all(16), child: Text('Nenhuma O.S. aberta.', style: TextStyle(color: textoSuave))),
             for (final d in abertas)
               LinhaBorda(
                 cor: azulAcao,
@@ -285,7 +285,7 @@ class _ComandaPageState extends State<ComandaPage> {
                     child: ListView(children: [
                       const Secao('Cliente'),
                       ListTile(
-                        leading: const CircleAvatar(backgroundColor: Color(0xFFDBE2EA), child: Icon(Icons.person, color: Colors.white)),
+                        leading: const CircleAvatar(backgroundColor: linhaCor, child: Icon(Icons.person, color: Colors.white)),
                         title: Text(str(c['clienteNome']), style: const TextStyle(fontWeight: FontWeight.w600)),
                         trailing: aberta ? const Icon(Icons.chevron_right) : null,
                         onTap: aberta ? () => _trocarCliente(str(c['clienteNome'])) : null,
@@ -298,7 +298,7 @@ class _ComandaPageState extends State<ComandaPage> {
                           subtitulo: str(i['profissionalNome']).isEmpty ? (i['tipo'] == 'produto' ? 'Produto' : '') : str(i['profissionalNome']),
                           trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                             Text('${fmtNum(toDouble(i['qtd']) <= 0 ? 1 : toDouble(i['qtd']))} und  ',
-                                style: const TextStyle(color: Color(0xFF6B7684), fontSize: 13)),
+                                style: const TextStyle(color: textoSuave, fontSize: 13)),
                             Text(brl(toDouble(i['valor'])), style: const TextStyle(fontWeight: FontWeight.w700)),
                             if (aberta)
                               IconButton(
@@ -311,9 +311,9 @@ class _ComandaPageState extends State<ComandaPage> {
                         Padding(
                           padding: const EdgeInsets.fromLTRB(14, 14, 14, 4),
                           child: Row(children: [
-                            _chip('+ produto', const Color(0xFFDBE7FB), const Color(0xFF1D4FA0), _addProduto),
-                            _chip('+ serviço', const Color(0xFFF3D9F6), const Color(0xFF8B2FA0), _addServico),
-                            _chip('+ gorjeta', const Color(0xFFD9F5DC), const Color(0xFF237A3B), _addGorjeta),
+                            _chip('+ produto', superficie2, const Color(0xFF6EA8FE), _addProduto),
+                            _chip('+ serviço', const Color(0xFF2E1A35), const Color(0xFFC38BD8), _addServico),
+                            _chip('+ gorjeta', const Color(0xFF15301E), const Color(0xFF4ADE80), _addGorjeta),
                           ]),
                         ),
                     ]),
@@ -324,18 +324,18 @@ class _ComandaPageState extends State<ComandaPage> {
                       padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                       child: Column(children: [
                         Row(children: [
-                          const Expanded(child: Text('Pagamento', style: TextStyle(color: Color(0xFF6B7684), fontSize: 16))),
+                          const Expanded(child: Text('Pagamento', style: TextStyle(color: textoSuave, fontSize: 16))),
                           DropdownButton<String>(
                             value: formasPagamento.contains(str(c['formaPagamento'])) ? str(c['formaPagamento']) : 'Pix',
                             underline: const SizedBox(),
-                            style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF16202C), fontSize: 16),
+                            style: const TextStyle(fontWeight: FontWeight.w700, color: textoApp, fontSize: 16),
                             items: [for (final f in formasPagamento) DropdownMenuItem(value: f, child: Text(f))],
                             onChanged: aberta ? (v) => _ref.update({'formaPagamento': v}) : null,
                           ),
                         ]),
                         const Divider(),
                         Row(children: [
-                          const Expanded(child: Text('Valor total', style: TextStyle(color: Color(0xFF6B7684), fontSize: 18))),
+                          const Expanded(child: Text('Valor total', style: TextStyle(color: textoSuave, fontSize: 18))),
                           Text(brl(aberta ? totalComanda(c) : toDouble(c['total'])),
                               style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
                         ]),

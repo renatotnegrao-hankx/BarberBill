@@ -113,7 +113,7 @@ class AdminSistemaPage extends StatelessWidget {
           ]),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            child: Text('$assinantes assinante(s) • $teste em teste • $vencidas vencida(s)', style: const TextStyle(color: Color(0xFF6B7684))),
+            child: Text('$assinantes assinante(s) • $teste em teste • $vencidas vencida(s)', style: const TextStyle(color: textoSuave)),
           ),
           const Secao('Barbearias'),
           for (final d in docs)
@@ -137,7 +137,7 @@ class AdminSistemaPage extends StatelessWidget {
           const Padding(
             padding: EdgeInsets.all(16),
             child: Text('Só você vê este painel. Ele não mostra agenda, clientes nem o financeiro das barbearias.',
-                style: TextStyle(color: Color(0xFF6B7684), fontSize: 13)),
+                style: TextStyle(color: textoSuave, fontSize: 13)),
           ),
         ]);
       },

@@ -228,8 +228,8 @@ class _BloqueioAgendaPageState extends State<BloqueioAgendaPage> {
                 label: Text(m),
                 selected: _motivo == m,
                 selectedColor: azulMarinho,
-                checkmarkColor: Colors.white,
-                labelStyle: TextStyle(color: _motivo == m ? Colors.white : null),
+                checkmarkColor: corSobreAcao,
+                labelStyle: TextStyle(color: _motivo == m ? corSobreAcao : null),
                 onSelected: (_) => setState(() => _motivo = m),
               ),
           ]),
@@ -258,7 +258,7 @@ class _BloqueioAgendaPageState extends State<BloqueioAgendaPage> {
                 grupos.putIfAbsent(str(d.data()['grupoBloqueio']).isEmpty ? d.id : str(d.data()['grupoBloqueio']), () => []).add(d);
               }
               if (grupos.isEmpty) {
-                return const Padding(padding: EdgeInsets.all(16), child: Text('Nenhum bloqueio marcado.', style: TextStyle(color: Color(0xFF6B7684))));
+                return const Padding(padding: EdgeInsets.all(16), child: Text('Nenhum bloqueio marcado.', style: TextStyle(color: textoSuave)));
               }
               return Column(children: [
                 for (final g in grupos.values)

@@ -16,27 +16,39 @@ class TemaCor {
   const TemaCor(this.nome, this.primaria, this.secundaria, this.grad1, this.grad2);
 }
 
+// Visual escuro "premium": fundo preto, cartões grafite e destaque dourado.
+const fundoApp = Color(0xFF0E0E10);
+const superficie = Color(0xFF1A1A1E);
+const superficie2 = Color(0xFF24242A);
+const linhaCor = Color(0xFF2E2E36);
+const textoApp = Color(0xFFF4F4F5);
+const textoSuave = Color(0xFFA1A1AA);
+const dourado = Color(0xFFF5B014);
+const corSobreAcao = Color(0xFF111111); // texto/ícone sobre o dourado
+const gradEscuro = [Color(0xFF221C10), Color(0xFF0E0E10)];
+
+// Cor de destaque de cada barbearia (escolha em Menu › Empresa). O fundo é sempre escuro.
 const temasCor = <String, TemaCor>{
-  'azul': TemaCor('Azul-marinho', Color(0xFF0D2240), Color(0xFF1B4A7A), Color(0xFF0B4A8F), Color(0xFF14B3A2)),
-  'preto': TemaCor('Preto e dourado', Color(0xFF15120E), Color(0xFF3A2F22), Color(0xFF2B2620), Color(0xFFC9A04A)),
-  'verde': TemaCor('Verde', Color(0xFF0F3D2E), Color(0xFF1E6B4F), Color(0xFF127A55), Color(0xFF48C78E)),
-  'vinho': TemaCor('Vinho', Color(0xFF4A0E1C), Color(0xFF7A1E33), Color(0xFF8E1B3A), Color(0xFFE0607E)),
-  'grafite': TemaCor('Grafite', Color(0xFF2B2F36), Color(0xFF4A515C), Color(0xFF3E4652), Color(0xFF8A97A8)),
-  'roxo': TemaCor('Roxo', Color(0xFF2E1650), Color(0xFF4B2A80), Color(0xFF5B2BA0), Color(0xFFA86BF0)),
-  'caramelo': TemaCor('Caramelo', Color(0xFF5A2D0C), Color(0xFF8A4A1C), Color(0xFFB5651D), Color(0xFFF0A24A)),
-  'vermelho': TemaCor('Vermelho barbearia', Color(0xFF7A1010), Color(0xFFB3261E), Color(0xFFB3261E), Color(0xFF2F78D4)),
+  'azul': TemaCor('Dourado (padrão)', Color(0xFFF5B014), Color(0xFFB8820A), Color(0xFF2A2212), Color(0xFF16130C)),
+  'preto': TemaCor('Champanhe', Color(0xFFD9B26A), Color(0xFF9C7C42), Color(0xFF29231A), Color(0xFF15120E)),
+  'verde': TemaCor('Verde', Color(0xFF34C77B), Color(0xFF1E8A52), Color(0xFF12291D), Color(0xFF0C1712)),
+  'vinho': TemaCor('Rosé', Color(0xFFE0607E), Color(0xFFA63A55), Color(0xFF2C1419), Color(0xFF170C0F)),
+  'grafite': TemaCor('Prata', Color(0xFFC9CED6), Color(0xFF8A919C), Color(0xFF24262B), Color(0xFF141518)),
+  'roxo': TemaCor('Roxo', Color(0xFFA86BF0), Color(0xFF6E3FB0), Color(0xFF21162F), Color(0xFF110C18)),
+  'caramelo': TemaCor('Laranja', Color(0xFFF08A2A), Color(0xFFB35E12), Color(0xFF2B1B0E), Color(0xFF160E08)),
+  'vermelho': TemaCor('Vermelho', Color(0xFFE5484D), Color(0xFFA82A2E), Color(0xFF2C1314), Color(0xFF170A0B)),
 };
 
 /// Tema em uso (muda quando a barbearia escolhe outro).
 final temaAtual = ValueNotifier<String>('azul');
 TemaCor get _tema => temasCor[temaAtual.value] ?? temasCor['azul']!;
-Color get azulMarinho => _tema.primaria;
+Color get azulMarinho => _tema.primaria; // cor de destaque
 Color get azulMedio => _tema.secundaria;
 List<Color> get gradTema => [_tema.grad1, _tema.grad2];
-const azulAcao = Color(0xFF2F78D4);
-const cinzaFundo = Color(0xFFF2F4F7);
+const azulAcao = dourado;
+const cinzaFundo = superficie2;
 const verdeOk = Color(0xFF2FAE5D);
-const vermelho = Color(0xFFD8453B);
+const vermelho = Color(0xFFE5484D);
 const laranja = Color(0xFFE69A1C);
 
 const msgLembretePadrao =
@@ -210,64 +222,97 @@ class BarbeariaScope extends StatelessWidget {
   }
 }
 
-/// Visual único: claro, com azul-marinho (inspirado nos apps de barbearia do mercado).
+/// Visual único: escuro com destaque dourado (premium).
 ThemeData temaBarber() {
-  final scheme = ColorScheme.fromSeed(seedColor: azulMarinho, brightness: Brightness.light).copyWith(
+  final scheme = ColorScheme.fromSeed(seedColor: azulMarinho, brightness: Brightness.dark).copyWith(
     primary: azulMarinho,
-    onPrimary: Colors.white,
-    secondary: azulAcao,
-    onSecondary: Colors.white,
-    surface: Colors.white,
+    onPrimary: corSobreAcao,
+    secondary: azulMarinho,
+    onSecondary: corSobreAcao,
+    surface: superficie,
+    onSurface: textoApp,
+    surfaceContainerHighest: superficie2,
+    outline: linhaCor,
     error: vermelho,
   );
+  final borda = OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: linhaCor));
   return ThemeData(
     useMaterial3: true,
-    brightness: Brightness.light,
+    brightness: Brightness.dark,
     colorScheme: scheme,
-    scaffoldBackgroundColor: Colors.white,
-    appBarTheme: AppBarTheme(
-      backgroundColor: azulMarinho,
-      foregroundColor: Colors.white,
-      surfaceTintColor: azulMarinho,
+    scaffoldBackgroundColor: fundoApp,
+    canvasColor: fundoApp,
+    dividerColor: linhaCor,
+    appBarTheme: const AppBarTheme(
+      backgroundColor: fundoApp,
+      foregroundColor: textoApp,
+      surfaceTintColor: fundoApp,
       centerTitle: false,
       elevation: 0,
-      iconTheme: IconThemeData(color: Colors.white),
-      actionsIconTheme: IconThemeData(color: Colors.white),
-      titleTextStyle: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w700),
+      iconTheme: IconThemeData(color: textoApp),
+      actionsIconTheme: IconThemeData(color: textoApp),
+      titleTextStyle: TextStyle(color: textoApp, fontSize: 19, fontWeight: FontWeight.w700),
     ),
     cardTheme: CardThemeData(
-      color: Colors.white,
-      surfaceTintColor: Colors.white,
-      elevation: 2,
-      shadowColor: azulMarinho.withAlpha(40),
+      color: superficie,
+      surfaceTintColor: superficie,
+      elevation: 0,
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: linhaCor)),
     ),
+    listTileTheme: const ListTileThemeData(iconColor: textoSuave),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: Colors.white,
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFFD6DBE1))),
-      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: Color(0xFFD6DBE1))),
-      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: azulAcao, width: 2)),
+      fillColor: superficie2,
+      labelStyle: const TextStyle(color: textoSuave),
+      hintStyle: const TextStyle(color: textoSuave),
+      border: borda,
+      enabledBorder: borda,
+      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: azulMarinho, width: 2)),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         backgroundColor: azulMarinho,
-        foregroundColor: Colors.white,
+        foregroundColor: corSobreAcao,
+        disabledBackgroundColor: superficie2,
+        disabledForegroundColor: textoSuave,
         minimumSize: const Size(48, 50),
-        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         foregroundColor: azulMarinho,
+        side: const BorderSide(color: linhaCor),
         minimumSize: const Size(48, 50),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
     ),
-    floatingActionButtonTheme: const FloatingActionButtonThemeData(backgroundColor: azulAcao, foregroundColor: Colors.white, shape: CircleBorder()),
-    tabBarTheme: TabBarThemeData(labelColor: azulMarinho, unselectedLabelColor: Color(0xFF6B7684), indicatorColor: azulMarinho),
-    dividerColor: const Color(0xFFE6E9EE),
+    textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: azulMarinho)),
+    chipTheme: ChipThemeData(
+      backgroundColor: superficie2,
+      selectedColor: azulMarinho,
+      side: const BorderSide(color: linhaCor),
+      labelStyle: const TextStyle(color: textoApp),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+    ),
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: superficie,
+      indicatorColor: azulMarinho.withAlpha(40),
+      iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(color: s.contains(WidgetState.selected) ? azulMarinho : textoSuave)),
+      labelTextStyle: WidgetStateProperty.resolveWith((s) => TextStyle(
+          fontSize: 12, color: s.contains(WidgetState.selected) ? azulMarinho : textoSuave, fontWeight: FontWeight.w600)),
+    ),
+    dialogTheme: const DialogThemeData(backgroundColor: superficie, surfaceTintColor: superficie),
+    bottomSheetTheme: const BottomSheetThemeData(backgroundColor: superficie, surfaceTintColor: superficie),
+    popupMenuTheme: const PopupMenuThemeData(color: superficie2, surfaceTintColor: superficie2),
+    snackBarTheme: const SnackBarThemeData(backgroundColor: superficie2, contentTextStyle: TextStyle(color: textoApp)),
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? corSobreAcao : textoSuave),
+      trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? azulMarinho : superficie2),
+    ),
+    floatingActionButtonTheme: FloatingActionButtonThemeData(backgroundColor: azulMarinho, foregroundColor: corSobreAcao, shape: const CircleBorder()),
+    tabBarTheme: TabBarThemeData(labelColor: azulMarinho, unselectedLabelColor: textoSuave, indicatorColor: azulMarinho, dividerColor: linhaCor),
   );
 }

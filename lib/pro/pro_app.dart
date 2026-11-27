@@ -254,7 +254,7 @@ class _ProShellState extends State<ProShell> {
       body: Row(children: [
         Container(
           width: 240,
-          color: azulMarinho,
+          color: const Color(0xFF131316),
           child: SafeArea(
             child: ListView(padding: const EdgeInsets.fromLTRB(10, 14, 10, 14), children: [
               Row(children: [
@@ -307,7 +307,7 @@ class _ProShellState extends State<ProShell> {
         Expanded(
           child: Column(children: [
             Material(
-              color: Colors.white,
+              color: superficie,
               elevation: 1,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(22, 12, 16, 12),
@@ -340,7 +340,7 @@ class _ProShellState extends State<ProShell> {
             if (emDemonstracao) const _FaixaDemo(topo: false),
             if (!emDemonstracao && (!cfg.ativa || cfg.emTeste))
               Material(
-                color: cfg.ativa ? const Color(0xFFE8F1FC) : vermelho,
+                color: cfg.ativa ? superficie2 : vermelho,
                 child: InkWell(
                   onTap: () => setState(() => _secao = secoes.length - 1),
                   child: Padding(
@@ -360,11 +360,11 @@ class _ProShellState extends State<ProShell> {
               ),
             Expanded(
               child: Container(
-                color: const Color(0xFFF5F7FB),
+                color: superficie2,
                 alignment: Alignment.topCenter,
                 child: ConstrainedBox(
                   constraints: BoxConstraints(maxWidth: atual.$2 == 'Agenda' || atual.$2 == 'Início' ? double.infinity : 1100),
-                  child: Material(color: Colors.white, child: KeyedSubtree(key: ValueKey(_secao), child: atual.$4())),
+                  child: Material(color: fundoApp, child: KeyedSubtree(key: ValueKey(_secao), child: atual.$4())),
                 ),
               ),
             ),
@@ -446,7 +446,7 @@ class _BarraInferior extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.white,
+      color: superficie,
       elevation: 8,
       child: SafeArea(
         top: false,
@@ -467,7 +467,7 @@ class _BarraInferior extends StatelessWidget {
                       color: aba == 2 ? azulMarinho : const Color(0xFF7D848C),
                       boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 8, offset: Offset(0, 3))],
                     ),
-                    child: const Icon(Icons.calendar_month, color: Colors.white),
+                    child: Icon(Icons.calendar_month, color: aba == 2 ? corSobreAcao : Colors.white),
                   ),
                   Text('Agenda', style: TextStyle(fontSize: 11, color: aba == 2 ? azulAcao : const Color(0xFF8A94A0))),
                 ]),
@@ -485,7 +485,7 @@ class _BarraInferior extends StatelessWidget {
 /// Barra superior azul-marinho com o logo (estilo Appsico).
 PreferredSizeWidget barraAzul(BuildContext context, String titulo, {List<Widget>? acoes}) {
   return AppBar(
-    backgroundColor: azulMarinho,
+    backgroundColor: fundoApp,
     foregroundColor: Colors.white,
     centerTitle: false,
     titleTextStyle: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w700),
@@ -505,7 +505,7 @@ void abrirTelaAzul(BuildContext context, String titulo, Widget corpo) {
     MaterialPageRoute(
       builder: (_) => Scaffold(
         appBar: AppBar(
-          backgroundColor: azulMarinho,
+          backgroundColor: fundoApp,
           foregroundColor: Colors.white,
           centerTitle: false,
           iconTheme: const IconThemeData(color: Colors.white),
@@ -556,11 +556,11 @@ class InicioProPage extends StatelessWidget {
 
     return Scaffold(
       appBar: semBarra ? null : barraAzul(context, 'Início'),
-      backgroundColor: const Color(0xFFF5F7FB),
+      backgroundColor: superficie2,
       body: ListView(padding: const EdgeInsets.only(bottom: 20), children: [
         if (cfg.emTeste && !semBarra)
           Material(
-            color: const Color(0xFFE8F1FC),
+            color: superficie2,
             child: InkWell(
               onTap: () => abrirTelaAzul(context, 'Assinatura', AssinaturaProPage(servico: assinatura)),
               child: Padding(
@@ -578,7 +578,7 @@ class InicioProPage extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(data[0].toUpperCase() + data.substring(1), style: const TextStyle(color: Color(0xFF6B7684))),
+            Text(data[0].toUpperCase() + data.substring(1), style: const TextStyle(color: textoSuave)),
             Text('$saudacao${nome.isEmpty ? '' : ', $nome'}!', style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
           ]),
         ),
@@ -621,12 +621,12 @@ class InicioProPage extends StatelessWidget {
                       child: Container(
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: superficie,
                           borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: const Color(0xFFE6E9EE)),
+                          border: Border.all(color: linhaCor),
                         ),
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          const Text('Próximo cliente', style: TextStyle(color: Color(0xFF6B7684))),
+                          const Text('Próximo cliente', style: TextStyle(color: textoSuave)),
                           const SizedBox(height: 4),
                           if (prox == null)
                             const Text('—')
@@ -649,8 +649,8 @@ class InicioProPage extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                   child: Material(
-                    color: const Color(0xFFEAF7EE),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: Color(0xFFBFE6CB))),
+                    color: const Color(0xFF15301E),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: Color(0xFF15301E))),
                     child: ListTile(
                       onTap: () => abrirTelaAzul(context, 'Lembretes', const LembretesPage()),
                       leading: const CircleAvatar(backgroundColor: Color(0xFF25D366), child: Icon(Icons.notifications, color: Colors.white)),
@@ -676,8 +676,8 @@ class InicioProPage extends StatelessWidget {
               children: [
                 for (final (t, ic, cores, acao) in atalhos)
                   Material(
-                    color: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: Color(0xFFE6E9EE))),
+                    color: superficie,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: linhaCor)),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(16),
                       onTap: acao,
@@ -716,10 +716,10 @@ class _BarbeirosHoje extends StatefulWidget {
 
 /// Cores no estilo Google (fundo claro + cor forte) para os cartões dos barbeiros.
 const _coresGoogle = [
-  (Color(0xFFE8F0FE), Color(0xFF1A73E8)),
-  (Color(0xFFFCE8E6), Color(0xFFD93025)),
-  (Color(0xFFFEF7E0), Color(0xFFE37400)),
-  (Color(0xFFE6F4EA), Color(0xFF188038)),
+  (superficie2, Color(0xFF1A73E8)),
+  (Color(0xFF3A1B1D), Color(0xFFD93025)),
+  (Color(0xFF3A2D10), Color(0xFFE37400)),
+  (Color(0xFF15301E), Color(0xFF188038)),
 ];
 
 /// Anel de 4 cores (azul, vermelho, amarelo e verde) em volta da foto.
@@ -736,7 +736,7 @@ class _AnelGoogle extends StatelessWidget {
             Color(0xFFFBBC04), Color(0xFFFBBC04), Color(0xFF34A853), Color(0xFF34A853),
           ], stops: [0, .25, .25, .5, .5, .75, .75, 1]),
         ),
-        child: Container(padding: const EdgeInsets.all(2), decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle), child: child),
+        child: Container(padding: const EdgeInsets.all(2), decoration: const BoxDecoration(color: fundoApp, shape: BoxShape.circle), child: child),
       );
 }
 
@@ -764,7 +764,7 @@ class _BarbeirosHojeState extends State<_BarbeirosHoje> {
           child: Column(children: [
             const Text('Barbeiros hoje', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
             const Text('Deslize para o lado · toque no do meio para abrir a agenda',
-                style: TextStyle(color: Color(0xFF6B7684), fontSize: 12)),
+                style: TextStyle(color: textoSuave, fontSize: 12)),
             SizedBox(
               height: 210,
               child: PageView.builder(
@@ -812,7 +812,7 @@ class _BarbeirosHojeState extends State<_BarbeirosHoje> {
                                   _AnelGoogle(child: AvatarProf(p.data(), raio: 32)),
                                   const SizedBox(height: 6),
                                   Text(nome, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: forte)),
-                                  Text('${meus.length} hoje · $feitos feito(s)', style: const TextStyle(color: Color(0xFF6B7684), fontSize: 12)),
+                                  Text('${meus.length} hoje · $feitos feito(s)', style: const TextStyle(color: textoSuave, fontSize: 12)),
                                   Text(
                                     prox == null
                                         ? 'Livre agora'
@@ -913,7 +913,7 @@ class _MenuProPageState extends State<MenuProPage> {
     void abrir(String t, Widget w) => abrirTelaAzul(context, t, w);
     return Scaffold(
       appBar: barraAzul(context, 'Menu'),
-      backgroundColor: const Color(0xFFF5F7FB),
+      backgroundColor: superficie2,
       body: ListView(padding: const EdgeInsets.only(bottom: 20), children: [
         CapaPerfil(onTrocarCapa: _trocarCapa, onTrocarLogo: _trocarLogo),
         const SizedBox(height: 10),
@@ -929,7 +929,7 @@ class _MenuProPageState extends State<MenuProPage> {
           icone: Icons.workspace_premium,
           titulo: cfg.emTeste ? 'Teste grátis: ${cfg.diasRestantesTeste} dias' : 'Assinatura BarberBill Pro',
           subtitulo: cfg.emTeste ? 'Depois, ${brl(precoAssinaturaPro)}/mês ou ${brl(precoAssinaturaProAnual)}/ano' : 'Ativa até ${cfg.assinaturaAte == null ? '-' : fmtData(cfg.assinaturaAte!)}',
-          fundo: cfg.emTeste ? const Color(0xFFE8F1FC) : null,
+          fundo: cfg.emTeste ? superficie2 : null,
           onTap: () => abrir('Assinatura', AssinaturaProPage(servico: widget.assinatura)),
         ),
         CartaoMenu(cor: const Color(0xFF3AA64C), icone: Icons.info_outline, titulo: 'Empresa', subtitulo: 'Nome, logo, endereço, horário e dados fiscais', onTap: () => abrir('Empresa', const ConfigPage())),
@@ -937,7 +937,7 @@ class _MenuProPageState extends State<MenuProPage> {
         CartaoMenu(cor: const Color(0xFFC2412D), icone: Icons.groups_outlined, titulo: 'Equipe e comissões', subtitulo: 'Barbeiros terceirizados, fechamento e histórico', onTap: () => abrir('Equipe e comissões', const EquipePage())),
         CartaoMenu(cor: const Color(0xFF2E5A2F), icone: Icons.schedule, titulo: 'Horário de trabalho', subtitulo: 'Jornada de cada barbeiro', onTap: () => abrir('Horário de trabalho', const JornadaPage())),
         CartaoMenu(cor: const Color(0xFF0F9D9A), icone: Icons.chair_outlined, titulo: 'Aluguel de cadeiras', subtitulo: 'Alugue cadeiras por dia, turno ou mês para outros barbeiros', onTap: () => abrir('Aluguel de cadeiras', const DonoCadeirasPage())),
-        CartaoMenu(cor: const Color(0xFF5B6472), icone: Icons.block, titulo: 'Bloquear agenda', subtitulo: 'Folga, férias ou compromisso: um período, um dia ou vários dias', onTap: () => abrir('Bloquear agenda', const BloqueioAgendaPage())),
+        CartaoMenu(cor: const Color(0xFF3F3F46), icone: Icons.block, titulo: 'Bloquear agenda', subtitulo: 'Folga, férias ou compromisso: um período, um dia ou vários dias', onTap: () => abrir('Bloquear agenda', const BloqueioAgendaPage())),
         CartaoMenu(cor: const Color(0xFF6B2FB5), icone: Icons.attach_money, titulo: 'Financeiro', subtitulo: 'Calendário financeiro, contas a pagar e a receber', onTap: () => abrir('Calendário financeiro', const FluxoCaixaPage())),
         CartaoMenu(cor: const Color(0xFF1F6FBF), icone: Icons.inventory_2_outlined, titulo: 'Estoque', subtitulo: 'Nota fiscal, entrada manual e baixa de consumo', onTap: () => abrir('Estoque', const EstoquePage())),
         CartaoMenu(cor: const Color(0xFF25A55A), icone: Icons.notifications_none, titulo: 'Lembretes', subtitulo: 'Confirme os horários pelo WhatsApp', onTap: () => abrir('Lembretes', const LembretesPage())),
@@ -945,7 +945,7 @@ class _MenuProPageState extends State<MenuProPage> {
         CartaoMenu(cor: const Color(0xFF1B4A7A), icone: Icons.people_outline, titulo: 'Clientes', subtitulo: 'Clientes que usam o app BarberBill', onTap: () => abrir('Clientes', const ClientesPage())),
         CartaoMenu(cor: const Color(0xFF0E7C86), icone: Icons.chat_bubble_outline, titulo: 'Chat com clientes', subtitulo: 'Mensagens enviadas pelo app do cliente', onTap: () => abrir('Chat com clientes', const ChatListaAdminPage())),
         if (_admin)
-          CartaoMenu(cor: const Color(0xFF5B6472), icone: Icons.admin_panel_settings_outlined, titulo: 'Painel do administrador', subtitulo: 'Barbearias, testes, assinaturas e cortesias', onTap: () => abrir('Painel do administrador', const AdminSistemaPage())),
+          CartaoMenu(cor: const Color(0xFF3F3F46), icone: Icons.admin_panel_settings_outlined, titulo: 'Painel do administrador', subtitulo: 'Barbearias, testes, assinaturas e cortesias', onTap: () => abrir('Painel do administrador', const AdminSistemaPage())),
         const SizedBox(height: 8),
         Center(
           child: TextButton.icon(

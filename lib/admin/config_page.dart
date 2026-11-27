@@ -142,7 +142,7 @@ class _ConfigPageState extends State<ConfigPage> {
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: cfg.tema == e.key ? e.value.primaria : const Color(0xFFE6E9EE), width: cfg.tema == e.key ? 2.5 : 1),
+                border: Border.all(color: cfg.tema == e.key ? e.value.primaria : linhaCor, width: cfg.tema == e.key ? 2.5 : 1),
               ),
               child: Column(children: [
                 Container(
@@ -183,7 +183,7 @@ class _ConfigPageState extends State<ConfigPage> {
             ]),
             const SizedBox(height: 4),
             const Text('Com a localização marcada, a barbearia aparece na busca "Perto de mim" do app do cliente, com a distância e o botão "Como chegar".',
-                style: TextStyle(color: Color(0xFF6B7684), fontSize: 13)),
+                style: TextStyle(color: textoSuave, fontSize: 13)),
             const SizedBox(height: 8),
             Wrap(spacing: 8, runSpacing: 4, children: [
               FilledButton.icon(

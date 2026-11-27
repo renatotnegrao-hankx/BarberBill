@@ -197,7 +197,7 @@ class _Profissionais extends StatelessWidget {
               padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
               child: Text('Toque no barbeiro para editar nome, foto, telefone, Pix, comissão e acesso ao app. '
                   'A nova comissão vale para os próximos atendimentos; os já lançados não mudam.',
-                  style: TextStyle(color: Color(0xFF6B7684), fontSize: 12)),
+                  style: TextStyle(color: textoSuave, fontSize: 12)),
             ),
           ]);
         },

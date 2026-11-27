@@ -325,7 +325,7 @@ class _Cadeiras extends StatelessWidget {
               final docs = (s.data?.docs ?? <Doc>[])..sort((a, b) => str(a.data()['nome']).compareTo(str(b.data()['nome'])));
               return ListView(padding: const EdgeInsets.only(bottom: 90), children: [
                 Card(
-                  color: ofertando ? const Color(0xFFE6F4EA) : null,
+                  color: ofertando ? const Color(0xFF15301E) : null,
                   child: SwitchListTile(
                     title: const Text('Oferecer cadeiras para aluguel', style: TextStyle(fontWeight: FontWeight.w700)),
                     subtitle: Text(ofertando
@@ -339,13 +339,13 @@ class _Cadeiras extends StatelessWidget {
                   const Padding(
                     padding: EdgeInsets.all(24),
                     child: Text('Cadastre as cadeiras que você quer alugar, com o preço da diária, do turno e/ou do mês.',
-                        textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF6B7684))),
+                        textAlign: TextAlign.center, style: TextStyle(color: textoSuave)),
                   ),
                 for (final d in docs)
                   Card(
                     child: ListTile(
                       leading: CircleAvatar(
-                        backgroundColor: d.data()['disponivel'] == false ? const Color(0xFFE0E4EA) : const Color(0xFFE8F0FE),
+                        backgroundColor: d.data()['disponivel'] == false ? linhaCor : superficie2,
                         child: Icon(Icons.chair, color: d.data()['disponivel'] == false ? const Color(0xFF9AA3AD) : azulAcao),
                       ),
                       title: Text(str(d.data()['nome'])),
@@ -363,7 +363,7 @@ class _Cadeiras extends StatelessWidget {
                   child: Text(
                     'O pagamento do aluguel é combinado direto entre você e o barbeiro. '
                     'A BarberBill cobra ${fmtNum(taxaAluguelPct)}% de cada aluguel confirmado, lançado sozinho em Contas a Pagar.',
-                    style: const TextStyle(color: Color(0xFF6B7684), fontSize: 12),
+                    style: const TextStyle(color: textoSuave, fontSize: 12),
                   ),
                 ),
               ]);
@@ -397,7 +397,7 @@ class _Pedidos extends StatelessWidget {
           ]),
           const SizedBox(height: 4),
           Text('${a['cadeiraNome']} • ${tiposAluguel[a['tipo']]}: ${descricaoItens(a)}'),
-          Text('${brl(toDouble(a['valor']))}  (taxa BarberBill ${brl(taxaDe(a))})', style: const TextStyle(color: Color(0xFF6B7684))),
+          Text('${brl(toDouble(a['valor']))}  (taxa BarberBill ${brl(taxaDe(a))})', style: const TextStyle(color: textoSuave)),
           Wrap(spacing: 4, children: [
             if (str(a['locatarioTelefone']).isNotEmpty)
               TextButton.icon(
@@ -556,7 +556,7 @@ class LocatarioHomePage extends StatelessWidget {
       length: 2,
       child: Scaffold(
         appBar: AppBar(
-          backgroundColor: azulMarinho,
+          backgroundColor: fundoApp,
           foregroundColor: Colors.white,
           title: const Text('Alugar cadeira'),
           bottom: const TabBar(
@@ -607,7 +607,7 @@ class _VitrineCadeirasPageState extends State<VitrineCadeirasPage> {
           if (docs.isEmpty)
             const Padding(
               padding: EdgeInsets.all(24),
-              child: Text('Nenhuma barbearia com cadeira para alugar encontrada.', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF6B7684))),
+              child: Text('Nenhuma barbearia com cadeira para alugar encontrada.', textAlign: TextAlign.center, style: TextStyle(color: textoSuave)),
             ),
           for (final d in docs)
             Builder(builder: (context) {
@@ -616,7 +616,7 @@ class _VitrineCadeirasPageState extends State<VitrineCadeirasPage> {
                 child: ListTile(
                   leading: CircleAvatar(
                     radius: 24,
-                    backgroundColor: const Color(0xFFE8F0FE),
+                    backgroundColor: superficie2,
                     backgroundImage: cfg.logo == null ? null : MemoryImage(cfg.logo!),
                     child: cfg.logo == null ? const Icon(Icons.storefront, color: azulAcao) : null,
                   ),
@@ -641,7 +641,7 @@ class CadeirasDaBarbeariaPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(backgroundColor: azulMarinho, foregroundColor: Colors.white, title: Text(str(barbearia['nome']))),
+      appBar: AppBar(backgroundColor: fundoApp, foregroundColor: textoApp, title: Text(str(barbearia['nome']))),
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: cadeirasDe(bid).where('disponivel', isEqualTo: true).snapshots(),
         builder: (c, s) {
@@ -662,7 +662,7 @@ class CadeirasDaBarbeariaPage extends StatelessWidget {
             for (final d in docs)
               Card(
                 child: ListTile(
-                  leading: const CircleAvatar(backgroundColor: Color(0xFFE8F0FE), child: Icon(Icons.chair, color: azulAcao)),
+                  leading: const CircleAvatar(backgroundColor: superficie2, child: Icon(Icons.chair, color: azulAcao)),
                   title: Text(str(d.data()['nome']), style: const TextStyle(fontWeight: FontWeight.w700)),
                   subtitle: Text([
                     if (str(d.data()['descricao']).isNotEmpty) str(d.data()['descricao']),
@@ -754,7 +754,7 @@ class _AlugarCadeiraPageState extends State<AlugarCadeiraPage> {
     final c = widget.cadeira.data();
     final hoje = inicioDia(DateTime.now());
     return Scaffold(
-      appBar: AppBar(backgroundColor: azulMarinho, foregroundColor: Colors.white, title: Text('Alugar ${c['nome']}')),
+      appBar: AppBar(backgroundColor: fundoApp, foregroundColor: textoApp, title: Text('Alugar ${c['nome']}')),
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: ocupacaoDe(widget.bid).where('cadeiraId', isEqualTo: widget.cadeira.id).snapshots(),
         builder: (ctx, s) {
@@ -762,7 +762,7 @@ class _AlugarCadeiraPageState extends State<AlugarCadeiraPage> {
           final valor = valorAluguel(c, _tipo, _itens.length);
           return ListView(padding: const EdgeInsets.all(16), children: [
             Text(str(widget.barbearia['nome']), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-            if (str(c['descricao']).isNotEmpty) Text(str(c['descricao']), style: const TextStyle(color: Color(0xFF6B7684))),
+            if (str(c['descricao']).isNotEmpty) Text(str(c['descricao']), style: const TextStyle(color: textoSuave)),
             const SizedBox(height: 12),
             SegmentedButton<String>(
               showSelectedIcon: false,
@@ -790,13 +790,13 @@ class _AlugarCadeiraPageState extends State<AlugarCadeiraPage> {
                       label: Text(nomeMes(m)),
                       selected: _itens.contains(k),
                       selectedColor: azulMarinho,
-                      labelStyle: TextStyle(color: _itens.contains(k) ? Colors.white : null),
+                      labelStyle: TextStyle(color: _itens.contains(k) ? corSobreAcao : null),
                       onSelected: livre ? (v) => setState(() => _itens..clear()..addAll(v ? [k] : [])) : null,
                     );
                   }),
               ]),
               const SizedBox(height: 4),
-              const Text('Meses com algum dia já alugado aparecem apagados.', style: TextStyle(color: Color(0xFF6B7684), fontSize: 12)),
+              const Text('Meses com algum dia já alugado aparecem apagados.', style: TextStyle(color: textoSuave, fontSize: 12)),
             ] else ...[
               Text(_tipo == 'dia' ? 'Toque nos dias que você quer (pode escolher vários)' : 'Escolha o dia e depois o turno',
                   style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -826,7 +826,7 @@ class _AlugarCadeiraPageState extends State<AlugarCadeiraPage> {
                 onPageChanged: (f) => _foco = f,
                 calendarStyle: CalendarStyle(
                   selectedDecoration: BoxDecoration(color: azulMarinho, shape: BoxShape.circle),
-                  todayDecoration: const BoxDecoration(color: Color(0xFF9DB6D6), shape: BoxShape.circle),
+                  todayDecoration: const BoxDecoration(color: superficie2, shape: BoxShape.circle),
                   disabledTextStyle: const TextStyle(color: Color(0xFFCBD2DA), decoration: TextDecoration.lineThrough),
                 ),
               ),
@@ -840,13 +840,13 @@ class _AlugarCadeiraPageState extends State<AlugarCadeiraPage> {
                         label: Text('${DateFormat('dd/MM').format(_diaTurno!)} — ${turnos[t]}'),
                         selected: _itens.contains(k),
                         selectedColor: azulMarinho,
-                        checkmarkColor: Colors.white,
-                        labelStyle: TextStyle(color: _itens.contains(k) ? Colors.white : null),
+                        checkmarkColor: corSobreAcao,
+                        labelStyle: TextStyle(color: _itens.contains(k) ? corSobreAcao : null),
                         onSelected: livre ? (v) => setState(() => v ? _itens.add(k) : _itens.remove(k)) : null,
                       );
                     }),
                 ]),
-              const Text('Dias riscados já estão alugados.', style: TextStyle(color: Color(0xFF6B7684), fontSize: 12)),
+              const Text('Dias riscados já estão alugados.', style: TextStyle(color: textoSuave, fontSize: 12)),
             ],
             if (_itens.isNotEmpty) ...[
               const SizedBox(height: 10),
@@ -869,7 +869,7 @@ class _AlugarCadeiraPageState extends State<AlugarCadeiraPage> {
               label: const Text('Pedir aluguel'),
             ),
             const SizedBox(height: 6),
-            const Text('O pagamento é combinado direto com a barbearia.', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF6B7684), fontSize: 12)),
+            const Text('O pagamento é combinado direto com a barbearia.', textAlign: TextAlign.center, style: TextStyle(color: textoSuave, fontSize: 12)),
           ]);
         },
       ),
@@ -905,7 +905,7 @@ class MeusAlugueisPage extends StatelessWidget {
                       Text(statusAluguel(st), style: TextStyle(color: corStatus(st), fontWeight: FontWeight.w700, fontSize: 12)),
                     ]),
                     Text('${a['cadeiraNome']} • ${tiposAluguel[a['tipo']]}: ${descricaoItens(a)}'),
-                    if (str(a['barbeariaEndereco']).isNotEmpty) Text(str(a['barbeariaEndereco']), style: const TextStyle(color: Color(0xFF6B7684))),
+                    if (str(a['barbeariaEndereco']).isNotEmpty) Text(str(a['barbeariaEndereco']), style: const TextStyle(color: textoSuave)),
                     Text(brl(toDouble(a['valor'])), style: const TextStyle(fontWeight: FontWeight.w700)),
                     Wrap(children: [
                       if (str(a['barbeariaTelefone']).isNotEmpty && (st == 'solicitado' || st == 'confirmado'))
@@ -923,7 +923,7 @@ class MeusAlugueisPage extends StatelessWidget {
                         ),
                     ]),
                     if (st == 'confirmado')
-                      const Text('Para cancelar um aluguel confirmado, fale com a barbearia.', style: TextStyle(color: Color(0xFF6B7684), fontSize: 12)),
+                      const Text('Para cancelar um aluguel confirmado, fale com a barbearia.', style: TextStyle(color: textoSuave, fontSize: 12)),
                   ]),
                 ),
               );
@@ -988,7 +988,7 @@ class _TaxasAluguelAdminState extends State<TaxasAluguelAdmin> {
           if (porBarb.isEmpty)
             const Padding(
               padding: EdgeInsets.all(12),
-              child: Text('Nenhum aluguel confirmado neste mês.', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF6B7684))),
+              child: Text('Nenhum aluguel confirmado neste mês.', textAlign: TextAlign.center, style: TextStyle(color: textoSuave)),
             ),
           for (final e in porBarb.entries)
             StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(

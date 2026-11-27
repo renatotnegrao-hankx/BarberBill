@@ -181,10 +181,10 @@ class Secao extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         width: double.infinity,
-        color: const Color(0xFFF2F4F7),
+        color: superficie2,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         child: Text(texto.toUpperCase(),
-            style: const TextStyle(color: Color(0xFF6B7684), fontWeight: FontWeight.w600, fontSize: 12, letterSpacing: .3)),
+            style: const TextStyle(color: textoSuave, fontWeight: FontWeight.w600, fontSize: 12, letterSpacing: .3)),
       );
 }
 
@@ -221,7 +221,7 @@ class CartaoMenu extends StatelessWidget {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(titulo, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-                Text(subtitulo, style: const TextStyle(color: Color(0xFF6B7684), fontSize: 13)),
+                Text(subtitulo, style: const TextStyle(color: textoSuave, fontSize: 13)),
               ]),
             ),
             const Icon(Icons.chevron_right, color: Color(0xFF9AA3AD)),
@@ -247,14 +247,14 @@ class LinhaBorda extends StatelessWidget {
       onTap: onTap,
       child: Container(
         decoration: BoxDecoration(
-          border: Border(left: BorderSide(color: cor, width: 3), bottom: const BorderSide(color: Color(0xFFE6E9EE))),
+          border: Border(left: BorderSide(color: cor, width: 3), bottom: const BorderSide(color: linhaCor)),
         ),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         child: Row(children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(titulo, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
-              if (subtitulo != null) Text(subtitulo!, style: const TextStyle(color: Color(0xFF6B7684), fontSize: 13)),
+              if (subtitulo != null) Text(subtitulo!, style: const TextStyle(color: textoSuave, fontSize: 13)),
             ]),
           ),
           if (trailing != null) trailing!,
@@ -340,7 +340,7 @@ class CapaPerfil extends StatelessWidget {
           height: 140,
           child: Container(
             decoration: BoxDecoration(
-              gradient: cfg.capa == null ? LinearGradient(colors: [cor, Color.lerp(cor, Colors.white, .25)!], begin: Alignment.topLeft, end: Alignment.bottomRight) : null,
+              gradient: cfg.capa == null ? LinearGradient(colors: [Color.lerp(cor, Colors.black, .55)!, const Color(0xFF0E0E10)], begin: Alignment.topLeft, end: Alignment.bottomRight) : null,
               image: cfg.capa == null ? null : DecorationImage(image: MemoryImage(cfg.capa!), fit: BoxFit.cover),
             ),
             foregroundDecoration: const BoxDecoration(
@@ -377,9 +377,9 @@ class CapaPerfil extends StatelessWidget {
             width: 88,
             height: 88,
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: superficie,
               borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: Colors.white, width: 3),
+              border: Border.all(color: fundoApp, width: 3),
               boxShadow: const [BoxShadow(color: Color(0x330D2240), blurRadius: 16, offset: Offset(0, 6))],
             ),
             child: Stack(children: [
@@ -389,7 +389,7 @@ class CapaPerfil extends StatelessWidget {
                   right: 3,
                   bottom: 3,
                   child: Material(
-                    color: Colors.white,
+                    color: superficie,
                     shape: const CircleBorder(),
                     elevation: 2,
                     child: InkWell(
@@ -409,7 +409,7 @@ class CapaPerfil extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(cfg.nome, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
             if (sub.isNotEmpty)
-              Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFF6B7684), fontSize: 13)),
+              Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: textoSuave, fontSize: 13)),
           ]),
         ),
       ]),

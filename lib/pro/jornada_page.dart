@@ -64,7 +64,7 @@ class _JornadaPageState extends State<JornadaPage> {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 1),
                         decoration: BoxDecoration(color: p.id == prof.id ? azulMarinho : null, borderRadius: BorderRadius.circular(20)),
-                        child: Text(str(p.data()['nome']), style: TextStyle(fontSize: 12, color: p.id == prof.id ? Colors.white : null)),
+                        child: Text(str(p.data()['nome']), style: TextStyle(fontSize: 12, color: p.id == prof.id ? corSobreAcao : null)),
                       ),
                     ]),
                   ),
@@ -74,13 +74,13 @@ class _JornadaPageState extends State<JornadaPage> {
           if (prof.data()['jornada'] == null)
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              child: Text('Usando o horário padrão da barbearia. Ajuste abaixo para este barbeiro.', style: TextStyle(color: Color(0xFF6B7684))),
+              child: Text('Usando o horário padrão da barbearia. Ajuste abaixo para este barbeiro.', style: TextStyle(color: textoSuave)),
             ),
           for (final dia in _nomesDias.keys)
             Container(
               margin: const EdgeInsets.fromLTRB(14, 8, 14, 4),
               padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(border: Border.all(color: const Color(0xFFE6E9EE)), borderRadius: BorderRadius.circular(8)),
+              decoration: BoxDecoration(border: Border.all(color: linhaCor), borderRadius: BorderRadius.circular(8)),
               child: Row(children: [
                 Checkbox(
                   value: j['$dia']!.isNotEmpty,
@@ -92,7 +92,7 @@ class _JornadaPageState extends State<JornadaPage> {
                 ),
                 Expanded(child: Text(_nomesDias[dia]!, style: const TextStyle(fontWeight: FontWeight.w700))),
                 if (j['$dia']!.isEmpty)
-                  const Text('Folga', style: TextStyle(color: Color(0xFF6B7684)))
+                  const Text('Folga', style: TextStyle(color: textoSuave))
                 else
                   Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                     for (var k = 0; k < j['$dia']!.length; k++)

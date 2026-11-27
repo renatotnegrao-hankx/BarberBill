@@ -135,7 +135,7 @@ class _LoginPageState extends State<LoginPage> {
     return Scaffold(
       body: Container(
         decoration: BoxDecoration(
-          gradient: LinearGradient(colors: [azulMarinho, azulMedio], begin: Alignment.topCenter, end: Alignment.bottomCenter),
+          gradient: LinearGradient(colors: gradEscuro, begin: Alignment.topCenter, end: Alignment.bottomCenter),
         ),
         child: SafeArea(
           child: Center(
@@ -202,7 +202,7 @@ class _LoginPageState extends State<LoginPage> {
                     ),
                     const SizedBox(height: 10),
                     OutlinedButton(
-                      style: OutlinedButton.styleFrom(backgroundColor: Colors.white),
+                      style: OutlinedButton.styleFrom(backgroundColor: superficie),
                       onPressed: () => setState(() => _cadastro = !_cadastro),
                       child: Text(_cadastro ? 'Já tenho cadastro' : 'Criar uma conta'),
                     ),

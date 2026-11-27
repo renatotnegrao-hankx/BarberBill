@@ -145,7 +145,7 @@ class _AberturaLogoState extends State<AberturaLogo> with SingleTickerProviderSt
     return Scaffold(
       body: Container(
         width: double.infinity,
-        decoration: BoxDecoration(gradient: LinearGradient(colors: [azulMarinho, azulMedio], begin: Alignment.topCenter, end: Alignment.bottomCenter)),
+        decoration: BoxDecoration(gradient: LinearGradient(colors: gradEscuro, begin: Alignment.topCenter, end: Alignment.bottomCenter)),
         child: FadeTransition(
           opacity: _opacidade,
           child: ScaleTransition(
@@ -209,8 +209,8 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
             child: ListTile(
               contentPadding: const EdgeInsets.fromLTRB(12, 4, 8, 4),
               leading: CircleAvatar(
-                backgroundColor: futuro ? azulMarinho : const Color(0xFFE8EDF3),
-                child: Icon(futuro ? Icons.event_available : Icons.history, color: futuro ? Colors.white : azulMarinho),
+                backgroundColor: futuro ? azulMarinho : superficie2,
+                child: Icon(futuro ? Icons.event_available : Icons.history, color: futuro ? corSobreAcao : azulMarinho),
               ),
               title: Text('${str(u['servicoNome'])} · ${str(u['barbeariaNome'])}', style: const TextStyle(fontWeight: FontWeight.w700)),
               subtitle: Text([
@@ -315,7 +315,7 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
             ),
             const Padding(
               padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Text('Toque numa barbearia para agendar. A estrela guarda nas suas favoritas.', style: TextStyle(color: Color(0xFF6B7684))),
+              child: Text('Toque numa barbearia para agendar. A estrela guarda nas suas favoritas.', style: TextStyle(color: textoSuave)),
             ),
             if (ultimos.isNotEmpty) ...[
               const Secao('Últimos agendamentos'),
@@ -354,7 +354,7 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
                 child: Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                  const Text('Até:', style: TextStyle(color: Color(0xFF6B7684))),
+                  const Text('Até:', style: TextStyle(color: textoSuave)),
                   for (final r in const [2.0, 5.0, 10.0, 25.0, 100.0])
                     ChoiceChip(
                       label: Text('${r.toInt()} km'),
@@ -374,7 +374,7 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
             const Padding(
               padding: EdgeInsets.all(16),
               child: Text('O app do cliente é grátis. Sua barbearia não aparece? Peça para ela usar o BarberBill Pro.',
-                  style: TextStyle(color: Color(0xFF6B7684), fontSize: 13)),
+                  style: TextStyle(color: textoSuave, fontSize: 13)),
             ),
           ]);
         },
@@ -430,8 +430,8 @@ class _ClienteShellState extends State<ClienteShell> {
       body: paginas[_aba],
       bottomNavigationBar: NavigationBar(
         selectedIndex: _aba,
-        backgroundColor: Colors.white,
-        indicatorColor: const Color(0xFFE8F1FC),
+        backgroundColor: superficie,
+        indicatorColor: azulMarinho.withAlpha(40),
         onDestinationSelected: (i) => setState(() => _aba = i),
         destinations: const [
           NavigationDestination(icon: Icon(Icons.home_outlined), label: 'Início'),
@@ -608,9 +608,9 @@ class _AgendarState extends State<_Agendar> {
             for (final sv in servicos)
               ChoiceChip(
                 label: Text('${sv.data()['nome']} · ${brl(toDouble(sv.data()['preco']))}'),
-                labelStyle: TextStyle(color: _servico?.id == sv.id ? Colors.white : null),
+                labelStyle: TextStyle(color: _servico?.id == sv.id ? corSobreAcao : null),
                 selectedColor: azulMarinho,
-                checkmarkColor: Colors.white,
+                checkmarkColor: corSobreAcao,
                 selected: _servico?.id == sv.id,
                 onSelected: (_) => setState(() {
                   _servico = sv;
@@ -625,9 +625,9 @@ class _AgendarState extends State<_Agendar> {
               ChoiceChip(
                 avatar: AvatarProf(p.data(), raio: 12),
                 label: Text(str(p.data()['nome'])),
-                labelStyle: TextStyle(color: _prof?.id == p.id ? Colors.white : null),
+                labelStyle: TextStyle(color: _prof?.id == p.id ? corSobreAcao : null),
                 selectedColor: azulMarinho,
-                checkmarkColor: Colors.white,
+                checkmarkColor: corSobreAcao,
                 selected: _prof?.id == p.id,
                 onSelected: (_) => setState(() {
                   _prof = p;
@@ -653,14 +653,14 @@ class _AgendarState extends State<_Agendar> {
             headerStyle: const HeaderStyle(titleCentered: true, formatButtonVisible: false),
             calendarStyle: CalendarStyle(
               selectedDecoration: BoxDecoration(color: azulMarinho, shape: BoxShape.circle),
-              todayDecoration: BoxDecoration(color: Color(0xFF9DB6D6), shape: BoxShape.circle),
+              todayDecoration: BoxDecoration(color: superficie2, shape: BoxShape.circle),
             ),
           ),
           const SizedBox(height: 10),
           const Text('4. Horário livre', style: TextStyle(fontWeight: FontWeight.w700)),
           const SizedBox(height: 6),
           if (_servico == null || _prof == null)
-            const Text('Escolha serviço e barbeiro para ver os horários.', style: TextStyle(color: Color(0xFF6B7684)))
+            const Text('Escolha serviço e barbeiro para ver os horários.', style: TextStyle(color: textoSuave))
           else
             SeletorHorario(
               profissionalId: _prof!.id,
@@ -739,7 +739,7 @@ class _Perfil extends StatelessWidget {
     final nome = TextEditingController(text: str(dados['nome']));
     final tel = TextEditingController(text: str(dados['telefone']));
     return ListView(padding: const EdgeInsets.all(16), children: [
-      Text(str(dados['email']), style: const TextStyle(color: Color(0xFF6B7684))),
+      Text(str(dados['email']), style: const TextStyle(color: textoSuave)),
       espaco,
       TextField(controller: nome, textCapitalization: TextCapitalization.words, decoration: rotulo('Nome')),
       espaco,
@@ -774,7 +774,7 @@ class _Perfil extends StatelessWidget {
         label: const Text('Sair', style: TextStyle(color: vermelho)),
       ),
       const SizedBox(height: 16),
-      const Text('O app BarberBill é grátis para clientes.', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF6B7684))),
+      const Text('O app BarberBill é grátis para clientes.', textAlign: TextAlign.center, style: TextStyle(color: textoSuave)),
     ]);
   }
 }

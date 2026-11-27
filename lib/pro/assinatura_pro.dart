@@ -96,7 +96,7 @@ class _AssinaturaProPageState extends State<AssinaturaProPage> {
             : 'Seu teste grátis terminou';
     final corpo = ListView(padding: EdgeInsets.zero, children: [
       Container(
-        decoration: BoxDecoration(gradient: LinearGradient(colors: [azulMarinho, azulMedio], begin: Alignment.topCenter, end: Alignment.bottomCenter)),
+        decoration: BoxDecoration(gradient: LinearGradient(colors: gradEscuro, begin: Alignment.topCenter, end: Alignment.bottomCenter)),
         padding: const EdgeInsets.fromLTRB(20, 30, 20, 26),
         child: Column(children: [
           const Text('BarberBill Pro', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700)),
@@ -160,7 +160,7 @@ class _AssinaturaProPageState extends State<AssinaturaProPage> {
             child: Text(ativa ? 'Assinatura ativa' : (_anual ? 'Assinar plano anual' : 'Assinar plano mensal')),
           ),
           const SizedBox(height: 8),
-          const Text('Cancele quando quiser pela Google Play.', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF6B7684))),
+          const Text('Cancele quando quiser pela Google Play.', textAlign: TextAlign.center, style: TextStyle(color: textoSuave)),
           if (widget.bloqueado) ...[
             const SizedBox(height: 16),
             TextButton.icon(onPressed: () => auth.signOut(), icon: const Icon(Icons.logout), label: const Text('Sair')),
@@ -190,9 +190,9 @@ class _Plano extends StatelessWidget {
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: selecionado ? const Color(0xFFE8F1FC) : Colors.white,
+          color: selecionado ? superficie2 : superficie,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: selecionado ? azulMarinho : const Color(0xFFD5DCE6), width: selecionado ? 2 : 1),
+          border: Border.all(color: selecionado ? azulMarinho : linhaCor, width: selecionado ? 2 : 1),
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
@@ -209,7 +209,7 @@ class _Plano extends StatelessWidget {
             ),
           const SizedBox(height: 6),
           Text(preco, style: const TextStyle(fontWeight: FontWeight.w700)),
-          Text(detalhe, style: const TextStyle(color: Color(0xFF6B7684), fontSize: 12)),
+          Text(detalhe, style: const TextStyle(color: textoSuave, fontSize: 12)),
         ]),
       ),
     );

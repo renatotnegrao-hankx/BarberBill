@@ -65,11 +65,11 @@ class _SeletorHorarioState extends State<SeletorHorario> {
               final sel = widget.selecionado != null && widget.selecionado!.isAtSameMomentAs(h);
               return ChoiceChip(
                 label: Text(fmtHora(h)),
-                labelStyle: TextStyle(color: sel ? Colors.white : null, fontWeight: sel ? FontWeight.w800 : FontWeight.w500),
+                labelStyle: TextStyle(color: sel ? corSobreAcao : null, fontWeight: sel ? FontWeight.w800 : FontWeight.w500),
                 selected: sel,
                 selectedColor: azulMarinho,
-                checkmarkColor: Colors.white,
-                side: BorderSide(color: sel ? azulMarinho : const Color(0xFFD6DBE1)),
+                checkmarkColor: corSobreAcao,
+                side: BorderSide(color: sel ? azulMarinho : linhaCor),
                 onSelected: (_) => widget.onSelect(h),
               );
             }),
