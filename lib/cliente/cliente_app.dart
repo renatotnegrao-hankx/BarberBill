@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:flutter/material.dart';
 import 'package:table_calendar/table_calendar.dart';
 
@@ -8,6 +9,7 @@ import '../auth/login_page.dart';
 import '../chat/chat_pages.dart';
 import '../core/agenda_service.dart';
 import '../core/config.dart';
+import '../core/localizacao.dart';
 import '../core/seletor_horario.dart';
 import '../core/util.dart';
 import '../core/widgets.dart';
@@ -34,6 +36,14 @@ Future<void> favoritar(String bid, Map<String, dynamic> dados, bool sim) async {
   await batch.commit();
 }
 
+/// Guarda o agendamento na lista "últimos agendamentos" do cliente (máx. 10),
+/// usada na tela inicial para agendar de novo com um toque.
+Future<void> registrarUltimo(String uid, Map<String, dynamic> dados, Map<String, dynamic> item) async {
+  final atual = ((dados['ultimos'] as List?) ?? const []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+  final nova = [item, ...atual].take(10).toList();
+  await usersRef.doc(uid).update({'ultimos': nova});
+}
+
 /// Porta de entrada do app BarberBill (cliente, grátis):
 /// logo esmaecendo → login → minhas barbearias favoritas → barbearia escolhida.
 class ClienteGate extends StatefulWidget {
@@ -46,9 +56,13 @@ class _ClienteGateState extends State<ClienteGate> {
   bool _abertura = true;
   String? _aberta;
   String? _uidAberta;
+  Map<String, dynamic>? _pre; // serviço/barbeiro já escolhidos ao "agendar de novo"
 
   void _voltarParaLista() {
-    setState(() => _aberta = null);
+    setState(() {
+      _aberta = null;
+      _pre = null;
+    });
     barbeariaAtual.value = '';
     temaAtual.value = 'azul';
   }
@@ -73,9 +87,10 @@ class _ClienteGateState extends State<ClienteGate> {
             if (bid == null) {
               return MinhasBarbeariasPage(
                 dados: dados,
-                aoAbrir: (id) => setState(() {
+                aoAbrir: (id, [pre]) => setState(() {
                   _aberta = id;
                   _uidAberta = user.uid;
+                  _pre = pre;
                 }),
               );
             }
@@ -83,7 +98,7 @@ class _ClienteGateState extends State<ClienteGate> {
               id: bid,
               builder: (context, cfg) {
                 if (!cfg.existe) return Carregando(texto: 'Carregando a barbearia...', acao: sair);
-                return ClienteShell(key: ValueKey(bid), uid: user.uid, dados: dados, aoVoltar: _voltarParaLista);
+                return ClienteShell(key: ValueKey(bid), uid: user.uid, dados: dados, aoVoltar: _voltarParaLista, pre: _pre);
               },
             );
           },
@@ -150,7 +165,7 @@ class _AberturaLogoState extends State<AberturaLogo> with SingleTickerProviderSt
 /// Minhas barbearias: favoritas no topo e busca/filtro para encontrar outras.
 class MinhasBarbeariasPage extends StatefulWidget {
   final Map<String, dynamic> dados;
-  final ValueChanged<String> aoAbrir;
+  final void Function(String id, [Map<String, dynamic>? pre]) aoAbrir;
   const MinhasBarbeariasPage({super.key, required this.dados, required this.aoAbrir});
   @override
   State<MinhasBarbeariasPage> createState() => _MinhasBarbeariasPageState();
@@ -159,6 +174,62 @@ class MinhasBarbeariasPage extends StatefulWidget {
 class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
   String _busca = '';
   bool _abertasHoje = false;
+  Position? _pos; // posição do cliente (busca "Perto de mim")
+  bool _buscandoPos = false;
+  double _raioKm = 10;
+
+  Future<void> _pertoDeMim(bool ligar) async {
+    if (!ligar) {
+      setState(() => _pos = null);
+      return;
+    }
+    setState(() => _buscandoPos = true);
+    try {
+      final p = await posicaoAtual();
+      if (mounted) setState(() => _pos = p);
+    } catch (e) {
+      if (mounted) aviso(context, e is String ? e : 'Não foi possível pegar sua localização.');
+    } finally {
+      if (mounted) setState(() => _buscandoPos = false);
+    }
+  }
+
+  double? _km(AppConfig b) =>
+      (_pos == null || b.lat == null || b.lng == null) ? null : distanciaKm(_pos!.latitude, _pos!.longitude, b.lat!, b.lng!);
+
+  Widget _ultimos(List<Map<String, dynamic>> ultimos, Map<String, AppConfig> porId) {
+    final agora = DateTime.now();
+    return Column(children: [
+      for (final u in ultimos.take(5))
+        Builder(builder: (context) {
+          final quando = toDate(u['data']);
+          final b = porId[str(u['bid'])];
+          final futuro = quando != null && quando.isAfter(agora);
+          return Card(
+            child: ListTile(
+              contentPadding: const EdgeInsets.fromLTRB(12, 4, 8, 4),
+              leading: CircleAvatar(
+                backgroundColor: futuro ? azulMarinho : const Color(0xFFE8EDF3),
+                child: Icon(futuro ? Icons.event_available : Icons.history, color: futuro ? Colors.white : azulMarinho),
+              ),
+              title: Text('${str(u['servicoNome'])} · ${str(u['barbeariaNome'])}', style: const TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: Text([
+                if (quando != null) '${fmtData(quando)} às ${fmtHora(quando)}',
+                if (str(u['profissionalNome']).isNotEmpty) 'com ${str(u['profissionalNome'])}',
+                if (futuro) '• marcado',
+              ].join(' ')),
+              trailing: b == null
+                  ? null
+                  : TextButton(
+                      onPressed: () => widget.aoAbrir(b.id, futuro ? {'aba': 2} : {'servicoId': u['servicoId'], 'profissionalId': u['profissionalId']}),
+                      child: Text(futuro ? 'Ver' : 'Agendar\nde novo', textAlign: TextAlign.center),
+                    ),
+              onTap: b == null ? null : () => widget.aoAbrir(b.id),
+            ),
+          );
+        }),
+    ]);
+  }
 
   Widget _logo(AppConfig b) => ClipRRect(
         borderRadius: BorderRadius.circular(12),
@@ -181,12 +252,24 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
           contentPadding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
           leading: _logo(b),
           title: Text(b.nome, style: const TextStyle(fontWeight: FontWeight.w700)),
-          subtitle: Text([b.endereco, if (b.telefone.isNotEmpty) b.telefone].where((x) => x.isNotEmpty).join('\n')),
-          trailing: IconButton(
-            tooltip: fav ? 'Tirar dos favoritos' : 'Favoritar',
-            icon: Icon(fav ? Icons.star : Icons.star_border, color: fav ? const Color(0xFFF2B01E) : null),
-            onPressed: () => favoritar(b.id, widget.dados, !fav),
-          ),
+          subtitle: Text([
+            if (_km(b) != null) '📍 ${fmtDistancia(_km(b)!)} de você',
+            b.endereco,
+            if (b.telefone.isNotEmpty) b.telefone,
+          ].where((x) => x.isNotEmpty).join('\n')),
+          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+            if (b.lat != null || b.endereco.isNotEmpty)
+              IconButton(
+                tooltip: 'Como chegar',
+                icon: const Icon(Icons.directions),
+                onPressed: () => abrirRota(lat: b.lat, lng: b.lng, endereco: b.endereco),
+              ),
+            IconButton(
+              tooltip: fav ? 'Tirar dos favoritos' : 'Favoritar',
+              icon: Icon(fav ? Icons.star : Icons.star_border, color: fav ? const Color(0xFFF2B01E) : null),
+              onPressed: () => favoritar(b.id, widget.dados, !fav),
+            ),
+          ]),
           onTap: () => widget.aoAbrir(b.id),
         ),
       );
@@ -217,6 +300,13 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
               .where((b) => !favoritas.contains(b.id))
               .where((b) => _busca.isEmpty || '${b.nome} ${b.endereco}'.toLowerCase().contains(_busca))
               .where((b) => !_abertasHoje || b.dias.contains(hoje))
+              .where((b) => _pos == null || (_km(b) != null && _km(b)! <= _raioKm))
+              .toList();
+          if (_pos != null) outras.sort((a, b) => _km(a)!.compareTo(_km(b)!));
+          final porId = {for (final b in todas) b.id: b};
+          final ultimos = ((widget.dados['ultimos'] as List?) ?? const [])
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
               .toList();
           return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
             Padding(
@@ -227,6 +317,10 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
               padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
               child: Text('Toque numa barbearia para agendar. A estrela guarda nas suas favoritas.', style: TextStyle(color: Color(0xFF6B7684))),
             ),
+            if (ultimos.isNotEmpty) ...[
+              const Secao('Últimos agendamentos'),
+              _ultimos(ultimos, porId),
+            ],
             const Secao('Favoritas'),
             if (favs.isEmpty)
               const Padding(
@@ -244,11 +338,38 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Wrap(spacing: 8, children: [
+              child: Wrap(spacing: 8, runSpacing: 4, children: [
+                FilterChip(
+                  avatar: _buscandoPos
+                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.near_me, size: 18),
+                  label: const Text('Perto de mim'),
+                  selected: _pos != null,
+                  onSelected: _buscandoPos ? null : _pertoDeMim,
+                ),
                 FilterChip(label: const Text('Abertas hoje'), selected: _abertasHoje, onSelected: (v) => setState(() => _abertasHoje = v)),
               ]),
             ),
-            if (outras.isEmpty) const Padding(padding: EdgeInsets.all(16), child: Text('Nenhuma barbearia encontrada com esse filtro.')),
+            if (_pos != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+                child: Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  const Text('Até:', style: TextStyle(color: Color(0xFF6B7684))),
+                  for (final r in const [2.0, 5.0, 10.0, 25.0, 100.0])
+                    ChoiceChip(
+                      label: Text('${r.toInt()} km'),
+                      selected: _raioKm == r,
+                      onSelected: (_) => setState(() => _raioKm = r),
+                    ),
+                ]),
+              ),
+            if (outras.isEmpty)
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(_pos != null
+                    ? 'Nenhuma barbearia com localização marcada até ${_raioKm.toInt()} km. Tente aumentar a distância.'
+                    : 'Nenhuma barbearia encontrada com esse filtro.'),
+              ),
             for (final b in outras) _item(b, false),
             const Padding(
               padding: EdgeInsets.all(16),
@@ -266,13 +387,14 @@ class ClienteShell extends StatefulWidget {
   final String uid;
   final Map<String, dynamic> dados;
   final VoidCallback aoVoltar;
-  const ClienteShell({super.key, required this.uid, required this.dados, required this.aoVoltar});
+  final Map<String, dynamic>? pre;
+  const ClienteShell({super.key, required this.uid, required this.dados, required this.aoVoltar, this.pre});
   @override
   State<ClienteShell> createState() => _ClienteShellState();
 }
 
 class _ClienteShellState extends State<ClienteShell> {
-  int _aba = 0;
+  late int _aba = widget.pre == null ? 0 : (toInt(widget.pre!['aba']) > 0 ? toInt(widget.pre!['aba']) : 1);
 
   @override
   Widget build(BuildContext context) {
@@ -280,7 +402,7 @@ class _ClienteShellState extends State<ClienteShell> {
     final nome = str(widget.dados['nome']);
     final paginas = <Widget>[
       _Inicio(irPara: (i) => setState(() => _aba = i), uid: widget.uid, nome: nome),
-      _Agendar(uid: widget.uid, dados: widget.dados, aoConcluir: () => setState(() => _aba = 2)),
+      _Agendar(uid: widget.uid, dados: widget.dados, pre: widget.pre, aoConcluir: () => setState(() => _aba = 2)),
       _MeusHorarios(uid: widget.uid),
       ChatPage(clienteUid: widget.uid, titulo: cfg.nome, souAdmin: false, clienteNome: nome, comAppBar: false),
       _Perfil(uid: widget.uid, dados: widget.dados, aoVoltar: widget.aoVoltar),
@@ -387,7 +509,8 @@ class _Agendar extends StatefulWidget {
   final String uid;
   final Map<String, dynamic> dados;
   final VoidCallback aoConcluir;
-  const _Agendar({required this.uid, required this.dados, required this.aoConcluir});
+  final Map<String, dynamic>? pre;
+  const _Agendar({required this.uid, required this.dados, required this.aoConcluir, this.pre});
   @override
   State<_Agendar> createState() => _AgendarState();
 }
@@ -404,13 +527,34 @@ class _AgendarState extends State<_Agendar> {
     col('profissionais').orderBy('nome').get().then((s) => s.docs.where((d) => d.data()['ativo'] != false).toList()),
   ]);
 
+  @override
+  void initState() {
+    super.initState();
+    // "Agendar de novo": já deixa marcados o serviço e o barbeiro da última vez
+    final pre = widget.pre;
+    if (pre != null) {
+      _dados.then((l) {
+        if (!mounted) return;
+        setState(() {
+          for (final d in l[0]) {
+            if (d.id == str(pre['servicoId'])) _servico = d;
+          }
+          for (final d in l[1]) {
+            if (d.id == str(pre['profissionalId'])) _prof = d;
+          }
+        });
+      });
+    }
+  }
+
   Future<void> _confirmar() async {
     if (_servico == null || _prof == null || _hora == null) return;
     final ok = await confirmar(
       context,
       '${_servico!.data()['nome']} com ${_prof!.data()['nome']}\n${fmtData(_hora!)} às ${fmtHora(_hora!)}\nValor: ${brl(toDouble(_servico!.data()['preco']))}',
     );
-    if (!ok) return;
+    if (!ok || !mounted) return;
+    final nomeBarbearia = ConfigScope.of(context).nome;
     setState(() => _salvando = true);
     try {
       await AgendaService.criar(
@@ -425,6 +569,18 @@ class _AgendarState extends State<_Agendar> {
       );
       try {
         await favoritar(barbeariaId, widget.dados, true);
+      } catch (_) {}
+      try {
+        await registrarUltimo(widget.uid, widget.dados, {
+          'bid': barbeariaId,
+          'barbeariaNome': nomeBarbearia,
+          'servicoId': _servico!.id,
+          'servicoNome': str(_servico!.data()['nome']),
+          'profissionalId': _prof!.id,
+          'profissionalNome': str(_prof!.data()['nome']),
+          'data': Timestamp.fromDate(_hora!),
+          'valor': toDouble(_servico!.data()['preco']),
+        });
       } catch (_) {}
       if (!mounted) return;
       aviso(context, 'Horário agendado!');

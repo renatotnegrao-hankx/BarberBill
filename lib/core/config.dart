@@ -63,6 +63,8 @@ class AppConfig {
   final String msgLembrete;
   final bool modoUmCelular; // barbearia usa só um celular: Início mostra todos os barbeiros
   final String tema;
+  final double? lat; // localização da barbearia no mapa
+  final double? lng;
 
   const AppConfig({
     required this.existe,
@@ -84,6 +86,8 @@ class AppConfig {
     this.msgLembrete = msgLembretePadrao,
     this.modoUmCelular = false,
     this.tema = 'azul',
+    this.lat,
+    this.lng,
   });
 
   factory AppConfig.padrao() => const AppConfig(existe: false);
@@ -128,6 +132,8 @@ class AppConfig {
       nome: str(m['nome']).isEmpty ? 'BarberBill' : str(m['nome']),
       telefone: str(m['telefone']),
       endereco: str(m['endereco']),
+      lat: (m['lat'] is num) ? (m['lat'] as num).toDouble() : null,
+      lng: (m['lng'] is num) ? (m['lng'] as num).toDouble() : null,
       cnpj: str(m['cnpj']),
       razaoSocial: str(m['razaoSocial']),
       abre: str(m['abre']).isEmpty ? '09:00' : str(m['abre']),

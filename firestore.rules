@@ -46,7 +46,8 @@ service cloud.firestore {
       allow create: if logado() && request.auth.uid == uid && request.resource.data.role == 'cliente';
       allow update: if logado() && request.auth.uid == uid && (
         // dados pessoais e barbearia favorita
-        soMuda(['nome', 'telefone', 'barbeariaFavorita', 'favoritas'])
+        (soMuda(['nome', 'telefone', 'barbeariaFavorita', 'favoritas', 'ultimos'])
+            && (!('ultimos' in request.resource.data) || request.resource.data.ultimos.size() <= 10))
         // virar dono de uma barbearia que é dele
         || (soMuda(['role', 'barbeariaId']) && request.resource.data.role == 'dono'
             && barb(request.resource.data.barbeariaId).donoUid == request.auth.uid)

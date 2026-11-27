@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../core/config.dart';
+import '../core/localizacao.dart';
 import '../core/util.dart';
 import '../core/widgets.dart';
 
@@ -28,6 +29,21 @@ class _ConfigPageState extends State<ConfigPage> {
   late List<int> _dias;
   bool _iniciado = false;
   bool _salvando = false;
+  bool _marcando = false;
+
+  Future<void> _marcarLocal() async {
+    if (!await confirmar(context, 'Você está na barbearia agora? A posição atual do celular será usada para os clientes encontrarem a barbearia por perto.', ok: 'Estou na barbearia')) return;
+    setState(() => _marcando = true);
+    try {
+      final p = await posicaoAtual();
+      await configRef.update({'lat': p.latitude, 'lng': p.longitude});
+      if (mounted) aviso(context, 'Localização salva! Agora clientes por perto encontram sua barbearia.');
+    } catch (e) {
+      if (mounted) aviso(context, e is String ? e : 'Não foi possível pegar a localização: $e');
+    } finally {
+      if (mounted) setState(() => _marcando = false);
+    }
+  }
 
   void _iniciar(AppConfig c) {
     if (_iniciado) return;
@@ -151,6 +167,42 @@ class _ConfigPageState extends State<ConfigPage> {
       TextField(controller: _tel, keyboardType: TextInputType.phone, decoration: rotulo('Telefone / WhatsApp')),
       espaco,
       TextField(controller: _end, decoration: rotulo('Endereço')),
+      espaco,
+      Card(
+        margin: EdgeInsets.zero,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Icon(cfg.lat != null ? Icons.location_on : Icons.location_off, color: cfg.lat != null ? verdeOk : laranja),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(cfg.lat != null ? 'Localização no mapa marcada' : 'Localização no mapa não marcada',
+                    style: const TextStyle(fontWeight: FontWeight.w700)),
+              ),
+            ]),
+            const SizedBox(height: 4),
+            const Text('Com a localização marcada, a barbearia aparece na busca "Perto de mim" do app do cliente, com a distância e o botão "Como chegar".',
+                style: TextStyle(color: Color(0xFF6B7684), fontSize: 13)),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 4, children: [
+              FilledButton.icon(
+                onPressed: _marcando ? null : _marcarLocal,
+                icon: _marcando
+                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.my_location),
+                label: Text(cfg.lat != null ? 'Atualizar (estou na barbearia)' : 'Marcar (estou na barbearia)'),
+              ),
+              if (cfg.lat != null)
+                OutlinedButton.icon(
+                  onPressed: () => abrirRota(lat: cfg.lat, lng: cfg.lng),
+                  icon: const Icon(Icons.map),
+                  label: const Text('Ver no mapa'),
+                ),
+            ]),
+          ]),
+        ),
+      ),
       espaco,
       const SizedBox(height: 20),
       const Text('Dados para o contador', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
