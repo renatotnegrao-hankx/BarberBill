@@ -1,4 +1,4 @@
-name: Gerar BarberBill (APKs Pro e Cliente + versão para computador)
+name: Gerar BarberBill (Google Play + versão para computador)
 
 on:
   push:
@@ -108,47 +108,47 @@ jobs:
           flutter pub get
           dart run flutter_launcher_icons
 
-      - name: APK BarberBill Pro (barbearia)
+      - name: AAB BarberBill Pro (barbearia, para o Google Play)
         run: |
           GRADLE=android/app/build.gradle.kts; [ -f "$GRADLE" ] || GRADLE=android/app/build.gradle
           cp /tmp/gradle.original "$GRADLE"; cp /tmp/manifest.original android/app/src/main/AndroidManifest.xml
           sed -i 's/applicationId = "com.barberbill.barberbill"/applicationId = "com.barberbill.pro"/; s/applicationId "com.barberbill.barberbill"/applicationId "com.barberbill.pro"/' "$GRADLE"
           sed -i 's/android:label="[^"]*"/android:label="BarberBill Pro"/' android/app/src/main/AndroidManifest.xml
           grep -n "applicationId" "$GRADLE"
-          flutter build apk --release -t lib/main_pro.dart --build-number ${{ github.run_number }} --build-name 2.0.${{ github.run_number }}
-          cp build/app/outputs/flutter-apk/app-release.apk BarberBill-Pro.apk
           flutter build appbundle --release -t lib/main_pro.dart --build-number ${{ github.run_number }} --build-name 2.0.${{ github.run_number }}
           cp build/app/outputs/bundle/release/app-release.aab BarberBill-Pro.aab
 
-      - name: APK BarberBill (cliente)
+      - name: AAB BarberBill (cliente, para o Google Play)
         run: |
           GRADLE=android/app/build.gradle.kts; [ -f "$GRADLE" ] || GRADLE=android/app/build.gradle
           cp /tmp/gradle.original "$GRADLE"; cp /tmp/manifest.original android/app/src/main/AndroidManifest.xml
           sed -i 's/applicationId = "com.barberbill.barberbill"/applicationId = "com.barberbill.cliente"/; s/applicationId "com.barberbill.barberbill"/applicationId "com.barberbill.cliente"/' "$GRADLE"
           sed -i 's/android:label="[^"]*"/android:label="BarberBill"/' android/app/src/main/AndroidManifest.xml
           grep -n "applicationId" "$GRADLE"
-          flutter build apk --release -t lib/main_cliente.dart --build-number ${{ github.run_number }} --build-name 2.0.${{ github.run_number }}
-          cp build/app/outputs/flutter-apk/app-release.apk BarberBill-Cliente.apk
           flutter build appbundle --release -t lib/main_cliente.dart --build-number ${{ github.run_number }} --build-name 2.0.${{ github.run_number }}
           cp build/app/outputs/bundle/release/app-release.aab BarberBill-Cliente.aab
 
       - uses: actions/upload-artifact@v4
         with:
-          name: BarberBill-APKs
+          name: BarberBill-AABs
           path: |
-            BarberBill-Pro.apk
-            BarberBill-Cliente.apk
             BarberBill-Pro.aab
             BarberBill-Cliente.aab
 
-      - name: Publicar para download (aba Releases)
+      - name: Remover APKs antigos da aba Releases (download só pelo Google Play)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for id in $(gh api "repos/${{ github.repository }}/releases?per_page=100" -q '.[].assets[] | select(.name | endswith(".apk")) | .id'); do
+            gh api -X DELETE "repos/${{ github.repository }}/releases/assets/$id" && echo "APK removido: $id"
+          done
+
+      - name: Guardar os arquivos do Google Play (aba Releases)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v2.0.${{ github.run_number }}
           name: BarberBill v2.0.${{ github.run_number }}
           files: |
-            BarberBill-Pro.apk
-            BarberBill-Cliente.apk
             BarberBill-Pro.aab
             BarberBill-Cliente.aab
 
@@ -178,7 +178,7 @@ jobs:
           sed -i 's/"name": "[^"]*"/"name": "BarberBill Pro"/; s/"short_name": "[^"]*"/"short_name": "BarberBill"/; s/"theme_color": "[^"]*"/"theme_color": "#0D2240"/' web/manifest.json
           cp assets/logo.png web/favicon.png
           flutter pub get
-          flutter build web --release -t lib/main_pro.dart --base-href "/${{ github.event.repository.name }}/app/"
+          flutter build web --release -t lib/main_pro.dart --base-href "/app/"
 
       - name: Montar o site (página de apresentação + versão para computador em /app)
         run: |
