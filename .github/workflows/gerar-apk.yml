@@ -36,6 +36,8 @@ jobs:
           python3 tool/gerar_firebase_options.py google-services.json lib/firebase_options.dart
 
       - name: Preparar projeto Android
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
           flutter create --platforms=android --org com.barberbill --project-name barberbill .
           rm -rf test lib/main.dart
@@ -51,6 +53,28 @@ jobs:
           [ -f "$SETTINGS" ] || SETTINGS=android/settings.gradle
           sed -i -E 's/(id\(?"org.jetbrains.kotlin.android"\)? version )"[0-9.]+"/\1"2.2.20"/' "$SETTINGS"
           grep -n "kotlin" "$SETTINGS"
+          # Assinatura para o Google Play: usa a chave de envio guardada nos "Secrets" do GitHub (se existir)
+          python3 - "$GRADLE" <<'PY'
+          import sys
+          p=sys.argv[1]; s=open(p).read()
+          if p.endswith('.kts') and 'signingConfigs {' not in s:
+              bloco='''    signingConfigs {
+                  create("upload") {
+                      storeFile = file("upload-keystore.jks")
+                      storePassword = System.getenv("KEYSTORE_PASSWORD")
+                      keyAlias = System.getenv("KEY_ALIAS")
+                      keyPassword = System.getenv("KEY_PASSWORD")
+                  }
+              }
+
+              buildTypes {'''
+              s=s.replace('    buildTypes {', bloco, 1)
+              s=s.replace('signingConfig = signingConfigs.getByName("debug")',
+                  'signingConfig = if (file("upload-keystore.jks").exists()) signingConfigs.getByName("upload") else signingConfigs.getByName("debug")', 1)
+              open(p,'w').write(s)
+          PY
+          grep -n "signingConfig" "$GRADLE"
+          if [ -n "$KEYSTORE_BASE64" ]; then echo "$KEYSTORE_BASE64" | base64 -d > android/app/upload-keystore.jks; echo "Chave de envio encontrada"; else echo "Sem chave de envio: AAB sai com chave de teste"; fi
           cp "$GRADLE" /tmp/gradle.original
           cp "$MANIFEST" /tmp/manifest.original
 
@@ -60,24 +84,36 @@ jobs:
           dart run flutter_launcher_icons
 
       - name: APK BarberBill Pro (barbearia)
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           GRADLE=android/app/build.gradle.kts; [ -f "$GRADLE" ] || GRADLE=android/app/build.gradle
           cp /tmp/gradle.original "$GRADLE"; cp /tmp/manifest.original android/app/src/main/AndroidManifest.xml
           sed -i 's/applicationId = "com.barberbill.barberbill"/applicationId = "com.barberbill.pro"/; s/applicationId "com.barberbill.barberbill"/applicationId "com.barberbill.pro"/' "$GRADLE"
           sed -i 's/android:label="[^"]*"/android:label="BarberBill Pro"/' android/app/src/main/AndroidManifest.xml
           grep -n "applicationId" "$GRADLE"
-          flutter build apk --release -t lib/main_pro.dart
+          flutter build apk --release -t lib/main_pro.dart --build-number ${{ github.run_number }} --build-name 2.0.${{ github.run_number }}
           cp build/app/outputs/flutter-apk/app-release.apk BarberBill-Pro.apk
+          flutter build appbundle --release -t lib/main_pro.dart --build-number ${{ github.run_number }} --build-name 2.0.${{ github.run_number }}
+          cp build/app/outputs/bundle/release/app-release.aab BarberBill-Pro.aab
 
       - name: APK BarberBill (cliente)
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           GRADLE=android/app/build.gradle.kts; [ -f "$GRADLE" ] || GRADLE=android/app/build.gradle
           cp /tmp/gradle.original "$GRADLE"; cp /tmp/manifest.original android/app/src/main/AndroidManifest.xml
           sed -i 's/applicationId = "com.barberbill.barberbill"/applicationId = "com.barberbill.cliente"/; s/applicationId "com.barberbill.barberbill"/applicationId "com.barberbill.cliente"/' "$GRADLE"
           sed -i 's/android:label="[^"]*"/android:label="BarberBill"/' android/app/src/main/AndroidManifest.xml
           grep -n "applicationId" "$GRADLE"
-          flutter build apk --release -t lib/main_cliente.dart
+          flutter build apk --release -t lib/main_cliente.dart --build-number ${{ github.run_number }} --build-name 2.0.${{ github.run_number }}
           cp build/app/outputs/flutter-apk/app-release.apk BarberBill-Cliente.apk
+          flutter build appbundle --release -t lib/main_cliente.dart --build-number ${{ github.run_number }} --build-name 2.0.${{ github.run_number }}
+          cp build/app/outputs/bundle/release/app-release.aab BarberBill-Cliente.aab
 
       - uses: actions/upload-artifact@v4
         with:
@@ -85,6 +121,8 @@ jobs:
           path: |
             BarberBill-Pro.apk
             BarberBill-Cliente.apk
+            BarberBill-Pro.aab
+            BarberBill-Cliente.aab
 
       - name: Publicar para download (aba Releases)
         uses: softprops/action-gh-release@v2
@@ -94,6 +132,8 @@ jobs:
           files: |
             BarberBill-Pro.apk
             BarberBill-Cliente.apk
+            BarberBill-Pro.aab
+            BarberBill-Cliente.aab
 
   # Versão para computador: BarberBill Pro no navegador (GitHub Pages), mesmo banco de dados.
   web:

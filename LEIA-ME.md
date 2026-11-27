@@ -120,3 +120,12 @@ Para tirar o acesso, o dono apaga o e-mail do barbeiro na Equipe — vale na hor
 **Você (administrador)** — Painel do administrador › **Taxas de aluguel de cadeiras**: vê quanto cada barbearia deve no mês, marca como **pago** quando receber e cadastra a **sua chave Pix** (aparece para os donos).
 
 O pagamento do aluguel em si é combinado entre o dono e o barbeiro. O banco confere que o valor do pedido bate com o preço da cadeira, para a taxa não ser burlada.
+
+## Google Play (conta de desenvolvedor KidsBill)
+
+Os apps **BarberBill Pro** (`com.barberbill.pro`) e **BarberBill** (`com.barberbill.cliente`) já estão criados no Play Console.
+Para o GitHub gerar os arquivos **.aab assinados** (formato que o Play exige), cadastre os 4 segredos do arquivo
+`SEGREDOS-GITHUB.txt` (recebido no chat — **nunca** coloque no repositório) em
+Settings › Secrets and variables › Actions. A cada envio, os .aab aparecem na aba Releases.
+
+Política de Privacidade (para o Play): https://renatotnegrao-hankx.github.io/BarberBill/privacidade.html
