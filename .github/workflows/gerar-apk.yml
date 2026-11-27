@@ -38,6 +38,10 @@ jobs:
       - name: Preparar projeto Android
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          BARBERBILL: ${{ secrets.BARBERBILL }}
         run: |
           flutter create --platforms=android --org com.barberbill --project-name barberbill .
           rm -rf test lib/main.dart
@@ -74,7 +78,28 @@ jobs:
               open(p,'w').write(s)
           PY
           grep -n "signingConfig" "$GRADLE"
-          if [ -n "$KEYSTORE_BASE64" ]; then echo "$KEYSTORE_BASE64" | base64 -d > android/app/upload-keystore.jks; echo "Chave de envio encontrada"; else echo "Sem chave de envio: AAB sai com chave de teste"; fi
+          # A chave pode vir em 4 segredos separados ou no segredo único BARBERBILL (conteúdo do SEGREDOS-GITHUB.txt)
+          python3 <<'PY'
+          import os, re, base64
+          b64=os.environ.get('KEYSTORE_BASE64','').strip(); pw=os.environ.get('KEYSTORE_PASSWORD','').strip()
+          alias=os.environ.get('KEY_ALIAS','').strip(); kpw=os.environ.get('KEY_PASSWORD','').strip()
+          txt=os.environ.get('BARBERBILL','')
+          if txt and not b64:
+              def depois(nome):
+                  m=re.search(r'Name:\s*'+nome+r'\s*\n\s*Secret[^:\n]*:\s*(\S*)', txt)
+                  return m.group(1).strip() if m else ''
+              pw=pw or depois('KEYSTORE_PASSWORD'); alias=alias or depois('KEY_ALIAS'); kpw=kpw or depois('KEY_PASSWORD')
+              linhas=[l.strip() for l in txt.splitlines() if re.fullmatch(r'[A-Za-z0-9+/=]{500,}', l.strip())]
+              b64=max(linhas, key=len) if linhas else ''
+          if b64 and pw:
+              open('android/app/upload-keystore.jks','wb').write(base64.b64decode(b64))
+              with open(os.environ['GITHUB_ENV'],'a') as f:
+                  f.write(f"KEYSTORE_PASSWORD={pw}\nKEY_ALIAS={alias or 'barberbill'}\nKEY_PASSWORD={kpw or pw}\n")
+              print('::add-mask::'+pw); print('::add-mask::'+(kpw or pw))
+              print('Chave de envio encontrada')
+          else:
+              print('Sem chave de envio: AAB sai com chave de teste')
+          PY
           cp "$GRADLE" /tmp/gradle.original
           cp "$MANIFEST" /tmp/manifest.original
 
@@ -84,10 +109,6 @@ jobs:
           dart run flutter_launcher_icons
 
       - name: APK BarberBill Pro (barbearia)
-        env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           GRADLE=android/app/build.gradle.kts; [ -f "$GRADLE" ] || GRADLE=android/app/build.gradle
           cp /tmp/gradle.original "$GRADLE"; cp /tmp/manifest.original android/app/src/main/AndroidManifest.xml
@@ -100,10 +121,6 @@ jobs:
           cp build/app/outputs/bundle/release/app-release.aab BarberBill-Pro.aab
 
       - name: APK BarberBill (cliente)
-        env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           GRADLE=android/app/build.gradle.kts; [ -f "$GRADLE" ] || GRADLE=android/app/build.gradle
           cp /tmp/gradle.original "$GRADLE"; cp /tmp/manifest.original android/app/src/main/AndroidManifest.xml
