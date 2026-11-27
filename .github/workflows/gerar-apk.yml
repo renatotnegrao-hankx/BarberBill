@@ -46,6 +46,11 @@ jobs:
           MANIFEST=android/app/src/main/AndroidManifest.xml
           grep -q 'android.permission.INTERNET' "$MANIFEST" || \
             sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <queries><intent><action android:name="android.intent.action.VIEW"/><data android:scheme="https"/></intent></queries>\n    <application#' "$MANIFEST"
+          # Firebase novo exige Kotlin mais recente que o padrão do flutter create
+          SETTINGS=android/settings.gradle.kts
+          [ -f "$SETTINGS" ] || SETTINGS=android/settings.gradle
+          sed -i -E 's/(id\(?"org.jetbrains.kotlin.android"\)? version )"[0-9.]+"/\1"2.2.20"/' "$SETTINGS"
+          grep -n "kotlin" "$SETTINGS"
           cp "$GRADLE" /tmp/gradle.original
           cp "$MANIFEST" /tmp/manifest.original
 
