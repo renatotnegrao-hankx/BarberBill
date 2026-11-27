@@ -1,0 +1,146 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/material.dart';
+
+import '../core/config.dart';
+import '../core/util.dart';
+import '../core/widgets.dart';
+import '../aluguel/aluguel.dart';
+
+/// Verifica se o usuário logado é administrador do BarberBill (dono do sistema).
+/// Para virar administrador, crie no Firestore o documento admins/{seu e-mail}.
+Future<bool> souAdminSistema() async {
+  final email = auth.currentUser?.email;
+  if (email == null) return false;
+  try {
+    return (await db.collection('admins').doc(email.toLowerCase()).get()).exists;
+  } catch (_) {
+    return false;
+  }
+}
+
+/// Painel do administrador (como no Appsico): barbearias, teste grátis, assinaturas e cortesias.
+/// Nunca mostra agenda, clientes ou financeiro das barbearias.
+class AdminSistemaPage extends StatelessWidget {
+  const AdminSistemaPage({super.key});
+
+  Future<void> _acoes(BuildContext context, Doc d) async {
+    final m = d.data();
+    DateTime apartir(DateTime? x) => (x != null && x.isAfter(DateTime.now())) ? x : DateTime.now();
+    Future<void> aplicar(Map<String, dynamic> dados, String msg) async {
+      await d.reference.update(dados);
+      if (context.mounted) aviso(context, msg);
+    }
+
+    await showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(title: Text(str(m['nome']), style: const TextStyle(fontWeight: FontWeight.w700)), subtitle: Text(str(m['donoEmail']))),
+          ListTile(
+            leading: const Icon(Icons.more_time, color: azulAcao),
+            title: const Text('+15 dias de teste'),
+            onTap: () {
+              Navigator.pop(c);
+              aplicar({'trialAte': Timestamp.fromDate(apartir(toDate(m['trialAte'])).add(const Duration(days: 15)))}, '+15 dias de teste liberados.');
+            },
+          ),
+          for (final dias in const [30, 90, 365])
+            ListTile(
+              leading: const Icon(Icons.card_giftcard, color: verdeOk),
+              title: Text('Cortesia de ${dias == 365 ? '1 ano' : '$dias dias'}'),
+              onTap: () {
+                Navigator.pop(c);
+                aplicar({
+                  'assinaturaAte': Timestamp.fromDate(apartir(toDate(m['assinaturaAte'])).add(Duration(days: dias))),
+                  'assinaturaOrigem': 'cortesia',
+                }, 'Cortesia liberada.');
+              },
+            ),
+          ListTile(
+            leading: const Icon(Icons.payments_outlined),
+            title: const Text('Registrar pagamento por Pix (+1 mês)'),
+            onTap: () {
+              Navigator.pop(c);
+              aplicar({
+                'assinaturaAte': Timestamp.fromDate(apartir(toDate(m['assinaturaAte'])).add(const Duration(days: 31))),
+                'assinaturaOrigem': 'pix',
+              }, 'Assinatura estendida em 1 mês.');
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.block, color: vermelho),
+            title: const Text('Remover assinatura e teste'),
+            onTap: () async {
+              Navigator.pop(c);
+              if (await confirmar(context, 'Bloquear o acesso de ${m['nome']}?', ok: 'Bloquear')) {
+                final ontem = Timestamp.fromDate(DateTime.now().subtract(const Duration(days: 1)));
+                await aplicar({'assinaturaAte': ontem, 'trialAte': ontem}, 'Acesso bloqueado.');
+              }
+            },
+          ),
+        ]),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: db.collection('barbearias').snapshots(),
+      builder: (c, s) {
+        if (s.hasError) return ErroTela(s.error);
+        if (!s.hasData) return const Center(child: CircularProgressIndicator());
+        final agora = DateTime.now();
+        final docs = s.data!.docs.toList()..sort((a, b) => str(a.data()['nome']).compareTo(str(b.data()['nome'])));
+        int assinantes = 0, teste = 0, vencidas = 0;
+        double receitaMes = 0;
+        for (final d in docs) {
+          final cfg = AppConfig.fromMap(d.id, d.data());
+          if (cfg.assinaturaAte?.isAfter(agora) ?? false) {
+            assinantes++;
+            receitaMes += d.data()['assinaturaPlano'] == 'anual' ? precoAssinaturaProAnual / 12 : precoAssinaturaPro;
+          } else if (cfg.emTeste) {
+            teste++;
+          } else {
+            vencidas++;
+          }
+        }
+        return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
+          Row(children: [
+            Expanded(child: Indicador(titulo: 'Receita mensal', valor: brl(receitaMes), icone: Icons.attach_money, cor: verdeOk)),
+            Expanded(child: Indicador(titulo: 'Barbearias', valor: '${docs.length}', icone: Icons.store)),
+          ]),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: Text('$assinantes assinante(s) • $teste em teste • $vencidas vencida(s)', style: const TextStyle(color: Color(0xFF6B7684))),
+          ),
+          const Secao('Barbearias'),
+          for (final d in docs)
+            Builder(builder: (context) {
+              final cfg = AppConfig.fromMap(d.id, d.data());
+              final ativa = cfg.assinaturaAte?.isAfter(agora) ?? false;
+              final status = ativa
+                  ? 'Assinante até ${fmtData(cfg.assinaturaAte!)}${d.data()['assinaturaOrigem'] == 'cortesia' ? ' (cortesia)' : ''}'
+                  : cfg.emTeste
+                      ? 'Teste grátis: faltam ${cfg.diasRestantesTeste} dias'
+                      : 'Vencida';
+              return LinhaBorda(
+                cor: ativa ? verdeOk : (cfg.emTeste ? laranja : vermelho),
+                titulo: cfg.nome,
+                subtitulo: '${str(d.data()['donoEmail'])}\n$status',
+                trailing: const Icon(Icons.more_vert),
+                onTap: () => _acoes(context, d),
+              );
+            }),
+          const TaxasAluguelAdmin(),
+          const Padding(
+            padding: EdgeInsets.all(16),
+            child: Text('Só você vê este painel. Ele não mostra agenda, clientes nem o financeiro das barbearias.',
+                style: TextStyle(color: Color(0xFF6B7684), fontSize: 13)),
+          ),
+        ]);
+      },
+    );
+  }
+}

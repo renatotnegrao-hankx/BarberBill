@@ -1,0 +1,962 @@
+import 'dart:convert';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:intl/intl.dart';
+
+import '../admin/clientes_page.dart';
+import '../admin/config_page.dart';
+import '../admin/equipe_page.dart';
+import '../admin/estoque_page.dart';
+import '../admin/faturamento_page.dart';
+import '../admin/financeiro_page.dart';
+import '../admin/fluxo_caixa_page.dart';
+import '../admin/servicos_page.dart';
+import '../auth/login_page.dart';
+import '../chat/chat_pages.dart';
+import '../core/agenda_service.dart';
+import '../core/config.dart';
+import '../core/demo.dart';
+import '../core/util.dart';
+import '../core/widgets.dart';
+import 'admin_saas_page.dart';
+import 'agenda_pro.dart';
+import 'assinatura_pro.dart';
+import '../aluguel/aluguel.dart';
+import 'barbeiro_app.dart';
+import 'bloqueio_page.dart';
+import 'caixa_page.dart';
+import 'comandas_page.dart';
+import 'jornada_page.dart';
+import 'lembretes_page.dart';
+
+/// Porta de entrada do BarberBill Pro: login → barbearia → assinatura → app.
+class ProGate extends StatelessWidget {
+  const ProGate({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<User?>(
+      stream: auth.authStateChanges(),
+      builder: (context, s) {
+        if (s.connectionState == ConnectionState.waiting) return const Carregando();
+        final user = s.data;
+        if (user == null) return const LoginPage(pro: true);
+        return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+          stream: usersRef.doc(user.uid).snapshots(),
+          builder: (context, us) {
+            final sair = TextButton.icon(onPressed: () => auth.signOut(), icon: const Icon(Icons.logout), label: const Text('Sair'));
+            if (us.hasError) return Carregando(texto: 'Erro ao abrir sua conta.', acao: sair);
+            if (!us.hasData || !us.data!.exists) return Carregando(texto: 'Preparando sua conta...', acao: sair);
+            final dados = us.data!.data()!;
+            final bid = str(dados['barbeariaId']);
+            if (dados['role'] == 'barbeiro' && bid.isNotEmpty) {
+              meuProfissionalId = str(dados['profissionalId']);
+              return BarbeariaScope(
+                id: bid,
+                builder: (context, cfg) {
+                  if (!cfg.existe) return Carregando(texto: 'Carregando a barbearia...', acao: sair);
+                  return BarbeiroShell(key: ValueKey('b$bid'));
+                },
+              );
+            }
+            meuProfissionalId = null;
+            if (dados['role'] != 'dono' || bid.isEmpty) return const _SemBarbearia();
+            return BarbeariaScope(
+              id: bid,
+              builder: (context, cfg) {
+                if (!cfg.existe) return Carregando(texto: 'Carregando a barbearia...', acao: sair);
+                return ProShell(key: ValueKey(bid));
+              },
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+/// Conta sem barbearia: se o e-mail foi convidado por uma barbearia, mostra o convite; senão, o cadastro da barbearia.
+class _SemBarbearia extends StatefulWidget {
+  const _SemBarbearia();
+  @override
+  State<_SemBarbearia> createState() => _SemBarbeariaState();
+}
+
+class _SemBarbeariaState extends State<_SemBarbearia> {
+  bool _recusou = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final email = (auth.currentUser?.email ?? '').toLowerCase();
+    if (_recusou || email.isEmpty) return const CriarBarbeariaPage();
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: convitesRef.doc(email).snapshots(),
+      builder: (c, s) {
+        if (!s.hasData && !s.hasError) return const Carregando(texto: 'Preparando sua conta...');
+        final convite = s.data?.data();
+        if (convite == null) return const CriarBarbeariaPage();
+        return ConviteBarbeiroPage(convite: convite, onRecusar: () => setState(() => _recusou = true));
+      },
+    );
+  }
+}
+
+/// Quem já tem conta (ex.: de cliente) e quer cadastrar uma barbearia.
+class CriarBarbeariaPage extends StatefulWidget {
+  const CriarBarbeariaPage({super.key});
+  @override
+  State<CriarBarbeariaPage> createState() => _CriarBarbeariaPageState();
+}
+
+class _CriarBarbeariaPageState extends State<CriarBarbeariaPage> {
+  final _nome = TextEditingController();
+  final _tel = TextEditingController();
+  bool _ocupado = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Cadastre sua barbearia'),
+        actions: [IconButton(onPressed: () => auth.signOut(), icon: const Icon(Icons.logout))],
+      ),
+      body: ListView(padding: const EdgeInsets.all(20), children: [
+        const Text('Comece seu teste grátis de 30 dias. Depois, R\$ 44,90 por mês ou R\$ 399,90 por ano.', style: TextStyle(fontSize: 16)),
+        espaco,
+        TextField(controller: _nome, textCapitalization: TextCapitalization.words, decoration: rotulo('Nome da barbearia')),
+        espaco,
+        TextField(controller: _tel, keyboardType: TextInputType.phone, decoration: rotulo('Telefone / WhatsApp')),
+        const SizedBox(height: 20),
+        FilledButton(
+          onPressed: _ocupado
+              ? null
+              : () async {
+                  setState(() => _ocupado = true);
+                  try {
+                    await criarBarbearia(nomeBarbearia: _nome.text, telefone: _tel.text);
+                  } catch (e) {
+                    if (context.mounted) aviso(context, 'Erro: $e');
+                  } finally {
+                    if (mounted) setState(() => _ocupado = false);
+                  }
+                },
+          child: const Text('Começar teste grátis'),
+        ),
+        const SizedBox(height: 28),
+        const Divider(),
+        const SizedBox(height: 8),
+        const Text('É barbeiro e procura uma cadeira para trabalhar?', style: TextStyle(fontWeight: FontWeight.w700)),
+        const SizedBox(height: 6),
+        OutlinedButton.icon(
+          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LocatarioHomePage())),
+          icon: const Icon(Icons.chair_outlined),
+          label: const Text('Alugar uma cadeira (sem assinatura)'),
+        ),
+      ]),
+    );
+  }
+}
+
+/// App da barbearia: Início, O.S., Agenda (centro), Caixa e Menu.
+
+/// Faixa amarela no topo enquanto a conta é de demonstração.
+class _FaixaDemo extends StatelessWidget {
+  final bool topo;
+  const _FaixaDemo({this.topo = true});
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: const Color(0xFFF2B33D),
+      child: SafeArea(
+        bottom: false,
+        top: topo,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 6, 4),
+          child: Row(children: [
+            const Icon(Icons.play_circle_outline, color: Color(0xFF0A1A31), size: 20),
+            const SizedBox(width: 8),
+            const Expanded(
+              child: Text('Modo demonstração — dados fictícios',
+                  style: TextStyle(color: Color(0xFF0A1A31), fontWeight: FontWeight.w700)),
+            ),
+            TextButton(
+              onPressed: () => auth.signOut(),
+              style: TextButton.styleFrom(foregroundColor: const Color(0xFF0A1A31)),
+              child: const Text('Sair da demo'),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+class ProShell extends StatefulWidget {
+  const ProShell({super.key});
+  @override
+  State<ProShell> createState() => _ProShellState();
+}
+
+class _ProShellState extends State<ProShell> {
+  int _aba = 0;
+  final _assinatura = AssinaturaProService();
+
+  @override
+  void initState() {
+    super.initState();
+    _assinatura
+      ..onMensagem = (m) {
+        if (mounted) aviso(context, m);
+      }
+      ..iniciar();
+  }
+
+  @override
+  void dispose() {
+    _assinatura.encerrar();
+    super.dispose();
+  }
+
+  void _ir(int i) => setState(() => _aba = i);
+  int _secao = 0;
+
+  /// Versão para computador (navegador) e tablet deitado: menu lateral com todos os módulos.
+  Widget _desktop(AppConfig cfg) {
+    final secoes = <(String?, String, IconData, Widget Function())>[
+      ('PRINCIPAL', 'Início', Icons.home_outlined, () => InicioProPage(irPara: (i) => setState(() => _secao = const [0, 2, 1, 3, 17][i]), assinatura: _assinatura, semBarra: true)),
+      (null, 'Agenda', Icons.calendar_month, () => const AgendaProPage()),
+      (null, 'O.S.', Icons.receipt_long_outlined, () => const ComandasPage()),
+      (null, 'Caixa', Icons.attach_money, () => const CaixaPage()),
+      (null, 'Venda de consumíveis', Icons.local_bar_outlined, () => const VendaConsumiveisPage()),
+      (null, 'Clientes', Icons.people_outline, () => const ClientesPage()),
+      (null, 'Lembretes', Icons.notifications_none, () => const LembretesPage()),
+      (null, 'Chat', Icons.chat_bubble_outline, () => const ChatListaAdminPage()),
+      ('FINANCEIRO', 'Calendário financeiro', Icons.event_note, () => const FluxoCaixaPage()),
+      (null, 'Contas a receber', Icons.download_for_offline_outlined, () => const FinanceiroPage(inicial: 0)),
+      (null, 'Contas a pagar', Icons.credit_card, () => const FinanceiroPage(inicial: 1)),
+      (null, 'Relatório do contador', Icons.insert_chart_outlined, () => const FaturamentoPage()),
+      ('BARBEARIA', 'Estoque', Icons.inventory_2_outlined, () => const EstoquePage()),
+      (null, 'Equipe e comissões', Icons.groups_outlined, () => const EquipePage()),
+      (null, 'Jornada dos barbeiros', Icons.schedule, () => const JornadaPage()),
+      (null, 'Bloquear agenda', Icons.block, () => const BloqueioAgendaPage()),
+      (null, 'Serviços e pacotes', Icons.content_cut, () => const ServicosPage()),
+      (null, 'Empresa', Icons.info_outline, () => const ConfigPage()),
+      (null, 'Aluguel de cadeiras', Icons.chair_outlined, () => const DonoCadeirasPage()),
+      (null, 'Assinatura', Icons.workspace_premium_outlined, () => AssinaturaProPage(servico: _assinatura)),
+    ];
+    if (_secao >= secoes.length) _secao = 0;
+    final atual = secoes[_secao];
+    final temBarraPropria = atual.$2 == 'O.S.' || atual.$2 == 'Caixa' || atual.$2 == 'Venda de consumíveis';
+    return Scaffold(
+      body: Row(children: [
+        Container(
+          width: 240,
+          color: azulMarinho,
+          child: SafeArea(
+            child: ListView(padding: const EdgeInsets.fromLTRB(10, 14, 10, 14), children: [
+              Row(children: [
+                ClipRRect(borderRadius: BorderRadius.circular(10), child: const LogoBarbearia(tamanho: 42)),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(cfg.nome, maxLines: 2, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 14)),
+                    const Text('BarberBill Pro', style: TextStyle(color: Color(0xFF8FA6C2), fontSize: 12)),
+                  ]),
+                ),
+              ]),
+              const Divider(color: Color(0x33FFFFFF), height: 24),
+              for (var i = 0; i < secoes.length; i++) ...[
+                if (secoes[i].$1 != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 10, 10, 4),
+                    child: Text(secoes[i].$1!, style: const TextStyle(color: Color(0xFF8FA6C2), fontSize: 11, fontWeight: FontWeight.w600)),
+                  ),
+                Material(
+                  color: i == _secao ? const Color(0x1FFFFFFF) : Colors.transparent,
+                  borderRadius: BorderRadius.circular(9),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(9),
+                    onTap: () => setState(() => _secao = i),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                      child: Row(children: [
+                        Icon(secoes[i].$3, size: 19, color: i == _secao ? Colors.white : const Color(0xFFC6D3E4)),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(secoes[i].$2,
+                              style: TextStyle(color: i == _secao ? Colors.white : const Color(0xFFC6D3E4), fontSize: 13.5)),
+                        ),
+                      ]),
+                    ),
+                  ),
+                ),
+              ],
+              const Divider(color: Color(0x33FFFFFF), height: 24),
+              TextButton.icon(
+                onPressed: () => auth.signOut(),
+                icon: const Icon(Icons.logout, color: Color(0xFFC6D3E4), size: 18),
+                label: const Text('Sair', style: TextStyle(color: Color(0xFFC6D3E4))),
+              ),
+            ]),
+          ),
+        ),
+        Expanded(
+          child: Column(children: [
+            Material(
+              color: Colors.white,
+              elevation: 1,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(22, 12, 16, 12),
+                child: Row(children: [
+                  Expanded(
+                    child: Text(temBarraPropria ? '' : atual.$2, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                  ),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(minimumSize: const Size(40, 42)),
+                    onPressed: () async {
+                      final id = await AgendaService.abrirComanda();
+                      if (mounted) Navigator.push(context, MaterialPageRoute(builder: (_) => ComandaPage(id: id)));
+                    },
+                    icon: const Icon(Icons.receipt_long, size: 18),
+                    label: const Text('Nova O.S.'),
+                  ),
+                  const SizedBox(width: 10),
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(minimumSize: const Size(40, 42)),
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => NovoAgendamentoProPage(dia: inicioDia(DateTime.now()))),
+                    ),
+                    icon: const Icon(Icons.add, size: 18),
+                    label: const Text('Agendar'),
+                  ),
+                ]),
+              ),
+            ),
+            if (emDemonstracao) const _FaixaDemo(topo: false),
+            if (!emDemonstracao && (!cfg.ativa || cfg.emTeste))
+              Material(
+                color: cfg.ativa ? const Color(0xFFE8F1FC) : vermelho,
+                child: InkWell(
+                  onTap: () => setState(() => _secao = secoes.length - 1),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 8),
+                    child: Row(children: [
+                      Expanded(
+                        child: Text(
+                          cfg.ativa
+                              ? 'Teste grátis: faltam ${cfg.diasRestantesTeste} dias — mesmos dados do app no celular'
+                              : 'Teste/assinatura vencido: modo consulta. Clique para assinar.',
+                          style: TextStyle(color: cfg.ativa ? azulMarinho : Colors.white, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ]),
+                  ),
+                ),
+              ),
+            Expanded(
+              child: Container(
+                color: const Color(0xFFF5F7FB),
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: atual.$2 == 'Agenda' || atual.$2 == 'Início' ? double.infinity : 1100),
+                  child: Material(color: Colors.white, child: KeyedSubtree(key: ValueKey(_secao), child: atual.$4())),
+                ),
+              ),
+            ),
+          ]),
+        ),
+      ]),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cfg = ConfigScope.of(context);
+    if (MediaQuery.sizeOf(context).width >= 1000) return _desktop(cfg);
+    final paginas = [
+      InicioProPage(irPara: _ir, assinatura: _assinatura),
+      const ComandasPage(),
+      Scaffold(appBar: barraAzul(context, 'Agenda'), body: const AgendaProPage()),
+      const CaixaPage(),
+      MenuProPage(assinatura: _assinatura),
+    ];
+    return Scaffold(
+      body: Column(children: [
+        if (emDemonstracao) const _FaixaDemo(),
+        if (!cfg.ativa)
+          Material(
+            color: vermelho,
+            child: SafeArea(
+              bottom: false,
+              child: InkWell(
+                onTap: () => abrirTelaAzul(context, 'Assinatura', AssinaturaProPage(servico: _assinatura)),
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  child: Row(children: [
+                    Icon(Icons.lock_outline, color: Colors.white),
+                    SizedBox(width: 10),
+                    Expanded(
+                      child: Text('Teste/assinatura vencido: modo consulta. Toque para assinar e voltar a registrar.',
+                          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+                    ),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        Expanded(
+          child: MediaQuery.removePadding(
+            context: context,
+            removeTop: !cfg.ativa || emDemonstracao,
+            child: IndexedStack(index: _aba, children: paginas),
+          ),
+        ),
+      ]),
+      bottomNavigationBar: _BarraInferior(aba: _aba, onTap: _ir),
+    );
+  }
+}
+
+class _BarraInferior extends StatelessWidget {
+  final int aba;
+  final ValueChanged<int> onTap;
+  const _BarraInferior({required this.aba, required this.onTap});
+
+  Widget _item(int i, IconData icone, String rotulo) {
+    final sel = aba == i;
+    return Expanded(
+      child: InkWell(
+        onTap: () => onTap(i),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Icon(icone, color: sel ? azulAcao : const Color(0xFF8A94A0)),
+            Text(rotulo, style: TextStyle(fontSize: 11, color: sel ? azulAcao : const Color(0xFF8A94A0))),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.white,
+      elevation: 8,
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: 64,
+          child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+            _item(0, Icons.home_outlined, 'Início'),
+            _item(1, Icons.receipt_long_outlined, 'O.S.'),
+            Expanded(
+              child: InkWell(
+                onTap: () => onTap(2),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Container(
+                    width: 50,
+                    height: 50,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: aba == 2 ? azulMarinho : const Color(0xFF7D848C),
+                      boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 8, offset: Offset(0, 3))],
+                    ),
+                    child: const Icon(Icons.calendar_month, color: Colors.white),
+                  ),
+                  Text('Agenda', style: TextStyle(fontSize: 11, color: aba == 2 ? azulAcao : const Color(0xFF8A94A0))),
+                ]),
+              ),
+            ),
+            _item(3, Icons.attach_money, 'Caixa'),
+            _item(4, Icons.menu, 'Menu'),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// Barra superior azul-marinho com o logo (estilo Appsico).
+PreferredSizeWidget barraAzul(BuildContext context, String titulo, {List<Widget>? acoes}) {
+  return AppBar(
+    backgroundColor: azulMarinho,
+    foregroundColor: Colors.white,
+    centerTitle: false,
+    titleTextStyle: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w700),
+    iconTheme: const IconThemeData(color: Colors.white),
+    leading: Padding(
+      padding: const EdgeInsets.all(9),
+      child: ClipRRect(borderRadius: BorderRadius.circular(9), child: const LogoBarbearia(tamanho: 38)),
+    ),
+    title: Text(titulo),
+    actions: acoes,
+  );
+}
+
+void abrirTelaAzul(BuildContext context, String titulo, Widget corpo) {
+  Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (_) => Scaffold(
+        appBar: AppBar(
+          backgroundColor: azulMarinho,
+          foregroundColor: Colors.white,
+          centerTitle: false,
+          iconTheme: const IconThemeData(color: Colors.white),
+          titleTextStyle: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700),
+          title: Text(titulo),
+        ),
+        body: corpo,
+      ),
+    ),
+  );
+}
+
+/// Início (como no Appsico): saudação, cartões do dia, lembretes e atalhos.
+class InicioProPage extends StatelessWidget {
+  final ValueChanged<int> irPara;
+  final AssinaturaProService assinatura;
+  final bool semBarra;
+  const InicioProPage({super.key, required this.irPara, required this.assinatura, this.semBarra = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final cfg = ConfigScope.of(context);
+    final agora = DateTime.now();
+    final hoje = inicioDia(agora);
+    final saudacao = agora.hour < 12 ? 'Bom dia' : (agora.hour < 18 ? 'Boa tarde' : 'Boa noite');
+    final nome = str(auth.currentUser?.displayName).split(' ').first;
+    final data = DateFormat("EEEE, d 'de' MMMM", 'pt_BR').format(agora);
+
+    final atalhos = <(String, IconData, List<Color>, VoidCallback)>[
+      ('Novo agendamento', Icons.add, _azul, () => Navigator.push(context, MaterialPageRoute(builder: (_) => NovoAgendamentoProPage(dia: hoje)))),
+      ('Clientes', Icons.people_outline, _azul, () => abrirTelaAzul(context, 'Clientes', const ClientesPage())),
+      ('Agenda', Icons.calendar_month, _azul, () => irPara(2)),
+      ('O.S.', Icons.receipt_long, _azul, () => irPara(1)),
+      ('Caixa', Icons.attach_money, _azul, () => irPara(3)),
+      ('Venda de consumíveis', Icons.local_bar_outlined, _azul, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const VendaConsumiveisPage()))),
+      ('Estoque', Icons.inventory_2_outlined, _azul, () => abrirTelaAzul(context, 'Estoque', const EstoquePage())),
+      ('Contas a receber', Icons.download_for_offline_outlined, _verde, () => abrirTelaAzul(context, 'Contas a receber', const FinanceiroPage(inicial: 0))),
+      ('Contas a pagar', Icons.credit_card, _vermelho, () => abrirTelaAzul(context, 'Contas a pagar', const FinanceiroPage(inicial: 1))),
+      ('Financeiro', Icons.event_note, _azul, () => abrirTelaAzul(context, 'Calendário financeiro', const FluxoCaixaPage())),
+      ('Lembretes', Icons.notifications_none, _azul, () => abrirTelaAzul(context, 'Lembretes', const LembretesPage())),
+      ('Relatório do contador', Icons.insert_chart_outlined, _azul, () => abrirTelaAzul(context, 'Relatório do contador', const FaturamentoPage())),
+      ('Comissões', Icons.groups_outlined, _azul, () => abrirTelaAzul(context, 'Equipe e comissões', const EquipePage())),
+      ('Jornada dos barbeiros', Icons.schedule, _azul, () => abrirTelaAzul(context, 'Horário de trabalho', const JornadaPage())),
+      ('Bloquear agenda', Icons.block, _azul, () => abrirTelaAzul(context, 'Bloquear agenda', const BloqueioAgendaPage())),
+      ('Serviços e pacotes', Icons.content_cut, _azul, () => abrirTelaAzul(context, 'Serviços e pacotes', const ServicosPage())),
+      ('Configurações', Icons.settings_outlined, _azul, () => irPara(4)),
+    ];
+
+    return Scaffold(
+      appBar: semBarra ? null : barraAzul(context, 'Início'),
+      backgroundColor: const Color(0xFFF5F7FB),
+      body: ListView(padding: const EdgeInsets.only(bottom: 20), children: [
+        if (cfg.emTeste && !semBarra)
+          Material(
+            color: const Color(0xFFE8F1FC),
+            child: InkWell(
+              onTap: () => abrirTelaAzul(context, 'Assinatura', AssinaturaProPage(servico: assinatura)),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                child: Row(children: [
+                  Expanded(
+                    child: Text('Teste grátis: faltam ${cfg.diasRestantesTeste} dias',
+                        style: TextStyle(color: azulMarinho, fontWeight: FontWeight.w600)),
+                  ),
+                  const Text('Assinar', style: TextStyle(color: azulAcao, fontWeight: FontWeight.w700)),
+                ]),
+              ),
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(data[0].toUpperCase() + data.substring(1), style: const TextStyle(color: Color(0xFF6B7684))),
+            Text('$saudacao${nome.isEmpty ? '' : ', $nome'}!', style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
+          ]),
+        ),
+        StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: col('agendamentos')
+              .where('data', isGreaterThanOrEqualTo: Timestamp.fromDate(hoje))
+              .where('data', isLessThan: Timestamp.fromDate(hoje.add(const Duration(days: 2))))
+              .orderBy('data')
+              .snapshots(),
+          builder: (c, s) {
+            final docs = (s.data?.docs ?? <Doc>[]).where((d) => d.data()['status'] != 'cancelado' && d.data()['tipo'] != 'bloqueio').toList();
+            final deHoje = docs.where((d) => mesmoDia(toDate(d.data()['data'])!, hoje)).toList();
+            final concluidos = deHoje.where((d) => d.data()['status'] == 'concluido').length;
+            final prox = primeiroOuNulo(docs.where((d) => d.data()['status'] == 'agendado' && toDate(d.data()['data'])!.isAfter(agora)));
+            final amanha = hoje.add(const Duration(days: 1));
+            final pend = docs.where((d) =>
+                mesmoDia(toDate(d.data()['data'])!, amanha) && d.data()['status'] == 'agendado' && d.data()['confirmado'] != true).length;
+            return Column(children: [
+              if (cfg.modoUmCelular) _BarbeirosHoje(agendamentosHoje: deHoje),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                child: IntrinsicHeight(
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Expanded(
+                      child: InkWell(
+                        onTap: () => irPara(2),
+                        child: Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(gradient: LinearGradient(colors: _azul), borderRadius: BorderRadius.circular(16)),
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            const Text('Atendimentos hoje', style: TextStyle(color: Colors.white70)),
+                            Text('${deHoje.length}', style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800)),
+                            Text(deHoje.isEmpty ? 'agenda livre' : '$concluidos concluído(s)', style: const TextStyle(color: Colors.white70)),
+                          ]),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: const Color(0xFFE6E9EE)),
+                        ),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          const Text('Próximo cliente', style: TextStyle(color: Color(0xFF6B7684))),
+                          const SizedBox(height: 4),
+                          if (prox == null)
+                            const Text('—')
+                          else ...[
+                            Text(str(prox.data()['clienteNome']), maxLines: 1, overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                            Text(
+                              '${mesmoDia(toDate(prox.data()['data'])!, hoje) ? 'Hoje' : 'Amanhã'} às ${fmtHora(toDate(prox.data()['data'])!)}'
+                              ' · ${prox.data()['profissionalNome']}',
+                              style: const TextStyle(color: azulAcao, fontWeight: FontWeight.w600, fontSize: 13),
+                            ),
+                          ],
+                        ]),
+                      ),
+                    ),
+                  ]),
+                ),
+              ),
+              if (pend > 0)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  child: Material(
+                    color: const Color(0xFFEAF7EE),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: Color(0xFFBFE6CB))),
+                    child: ListTile(
+                      onTap: () => abrirTelaAzul(context, 'Lembretes', const LembretesPage()),
+                      leading: const CircleAvatar(backgroundColor: Color(0xFF25D366), child: Icon(Icons.notifications, color: Colors.white)),
+                      title: Text('$pend lembrete(s) para enviar', style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF1D6B38))),
+                      subtitle: const Text('Clientes de amanhã ainda sem confirmação'),
+                    ),
+                  ),
+                ),
+            ]);
+          },
+        ),
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: LayoutBuilder(builder: (context, c) {
+            final colunas = c.maxWidth > 900 ? 6 : (c.maxWidth > 600 ? 4 : 3);
+            return GridView.count(
+              crossAxisCount: colunas,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              mainAxisSpacing: 10,
+              crossAxisSpacing: 10,
+              childAspectRatio: .95,
+              children: [
+                for (final (t, ic, cores, acao) in atalhos)
+                  Material(
+                    color: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: Color(0xFFE6E9EE))),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: acao,
+                      child: Padding(
+                        padding: const EdgeInsets.all(6),
+                        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                          Container(
+                            width: 50,
+                            height: 50,
+                            decoration: BoxDecoration(gradient: LinearGradient(colors: cores), borderRadius: BorderRadius.circular(14)),
+                            child: Icon(ic, color: Colors.white),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(t, textAlign: TextAlign.center, maxLines: 2, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                        ]),
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          }),
+        ),
+      ]),
+    );
+  }
+}
+
+/// Modo "um só celular": carrossel de barbeiros no Início. O do meio fica maior e destacado;
+/// os laterais ficam menores. Tocando num lateral, ele vem para o meio; tocando no do meio, abre a agenda dele.
+class _BarbeirosHoje extends StatefulWidget {
+  final List<Doc> agendamentosHoje;
+  const _BarbeirosHoje({required this.agendamentosHoje});
+  @override
+  State<_BarbeirosHoje> createState() => _BarbeirosHojeState();
+}
+
+/// Cores no estilo Google (fundo claro + cor forte) para os cartões dos barbeiros.
+const _coresGoogle = [
+  (Color(0xFFE8F0FE), Color(0xFF1A73E8)),
+  (Color(0xFFFCE8E6), Color(0xFFD93025)),
+  (Color(0xFFFEF7E0), Color(0xFFE37400)),
+  (Color(0xFFE6F4EA), Color(0xFF188038)),
+];
+
+/// Anel de 4 cores (azul, vermelho, amarelo e verde) em volta da foto.
+class _AnelGoogle extends StatelessWidget {
+  final Widget child;
+  const _AnelGoogle({required this.child});
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.all(3.5),
+        decoration: const BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: SweepGradient(colors: [
+            Color(0xFF4285F4), Color(0xFF4285F4), Color(0xFFEA4335), Color(0xFFEA4335),
+            Color(0xFFFBBC04), Color(0xFFFBBC04), Color(0xFF34A853), Color(0xFF34A853),
+          ], stops: [0, .25, .25, .5, .5, .75, .75, 1]),
+        ),
+        child: Container(padding: const EdgeInsets.all(2), decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle), child: child),
+      );
+}
+
+class _BarbeirosHojeState extends State<_BarbeirosHoje> {
+  final _pagina = PageController(viewportFraction: .42);
+  int _atual = 0;
+
+  @override
+  void dispose() {
+    _pagina.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final agora = DateTime.now();
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: col('profissionais').orderBy('nome').snapshots(),
+      builder: (c, s) {
+        final profs = (s.data?.docs ?? <Doc>[]).where((d) => d.data()['ativo'] != false).toList();
+        if (profs.isEmpty) return const SizedBox();
+        if (_atual >= profs.length) _atual = 0;
+        return Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Column(children: [
+            const Text('Barbeiros hoje', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            const Text('Deslize para o lado · toque no do meio para abrir a agenda',
+                style: TextStyle(color: Color(0xFF6B7684), fontSize: 12)),
+            SizedBox(
+              height: 210,
+              child: PageView.builder(
+                controller: _pagina,
+                itemCount: profs.length,
+                onPageChanged: (i) => setState(() => _atual = i),
+                itemBuilder: (context, i) {
+                  final p = profs[i];
+                  final nome = str(p.data()['nome']);
+                  final meus = widget.agendamentosHoje.where((a) => a.data()['profissionalId'] == p.id).toList()
+                    ..sort((a, b) => toDate(a.data()['data'])!.compareTo(toDate(b.data()['data'])!));
+                  final feitos = meus.where((a) => a.data()['status'] == 'concluido').length;
+                  final prox = primeiroOuNulo(meus.where((a) => a.data()['status'] == 'agendado' && toDate(a.data()['data'])!.isAfter(agora)));
+                  final (fundo, forte) = _coresGoogle[i % _coresGoogle.length];
+                  return AnimatedBuilder(
+                    animation: _pagina,
+                    builder: (context, _) {
+                      final pagina = _pagina.hasClients && _pagina.position.haveDimensions ? (_pagina.page ?? _atual.toDouble()) : _atual.toDouble();
+                      final dist = (pagina - i).abs().clamp(0.0, 1.0).toDouble();
+                      final escala = 1 - dist * .3;
+                      final centro = dist < .5;
+                      return Center(
+                        child: Transform.scale(
+                          scale: escala,
+                          child: Opacity(
+                            opacity: 1 - dist * .35,
+                            child: GestureDetector(
+                              onTap: () {
+                                if (i == _atual) {
+                                  abrirTelaAzul(context, 'Agenda dos barbeiros', AgendaProPage(profissionalId: p.id, fixo: true));
+                                } else {
+                                  _pagina.animateToPage(i, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
+                                }
+                              },
+                              child: Container(
+                                width: 150,
+                                padding: const EdgeInsets.fromLTRB(8, 12, 8, 10),
+                                decoration: BoxDecoration(
+                                  color: fundo,
+                                  borderRadius: BorderRadius.circular(24),
+                                  border: centro ? Border.all(color: forte, width: 2) : null,
+                                  boxShadow: centro ? [BoxShadow(color: forte.withAlpha(70), blurRadius: 16, offset: const Offset(0, 8))] : null,
+                                ),
+                                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                                  _AnelGoogle(child: AvatarProf(p.data(), raio: 32)),
+                                  const SizedBox(height: 6),
+                                  Text(nome, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: forte)),
+                                  Text('${meus.length} hoje · $feitos feito(s)', style: const TextStyle(color: Color(0xFF6B7684), fontSize: 12)),
+                                  Text(
+                                    prox == null
+                                        ? 'Livre agora'
+                                        : 'Próx.: ${fmtHora(toDate(prox.data()['data'])!)} ${str(prox.data()['clienteNome']).split(' ').first}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(color: prox == null ? verdeOk : azulAcao, fontSize: 12, fontWeight: FontWeight.w600),
+                                  ),
+                                  if (centro) ...[
+                                    const SizedBox(height: 6),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                                      decoration: BoxDecoration(color: forte, borderRadius: BorderRadius.circular(20)),
+                                      child: const Text('Ver agenda', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+                                    ),
+                                  ],
+                                ]),
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  );
+                },
+              ),
+            ),
+            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              for (var i = 0; i < profs.length; i++)
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  margin: const EdgeInsets.symmetric(horizontal: 3),
+                  width: i == _atual ? 18 : 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    color: i == _atual ? _coresGoogle[i % 4].$2 : _coresGoogle[i % 4].$2.withAlpha(85),
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                ),
+            ]),
+          ]),
+        );
+      },
+    );
+  }
+}
+
+List<Color> get _azul => gradTema;
+const _verde = [Color(0xFF1FB456), Color(0xFF4CD07A)];
+const _vermelho = [Color(0xFFE5455A), Color(0xFFF26B7D)];
+
+/// Menu: capa com logo, dados da conta e cartões de cada módulo.
+class MenuProPage extends StatefulWidget {
+  final AssinaturaProService assinatura;
+  const MenuProPage({super.key, required this.assinatura});
+  @override
+  State<MenuProPage> createState() => _MenuProPageState();
+}
+
+class _MenuProPageState extends State<MenuProPage> {
+  bool _admin = false;
+
+  @override
+  void initState() {
+    super.initState();
+    souAdminSistema().then((v) {
+      if (mounted) setState(() => _admin = v);
+    });
+  }
+
+  Future<void> _trocarLogo() async {
+    final img = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 600, maxHeight: 600, imageQuality: 85);
+    if (img == null) return;
+    final bytes = await img.readAsBytes();
+    if (bytes.length > 700 * 1024) {
+      if (mounted) aviso(context, 'Imagem muito grande. Use uma de até 700 KB.');
+      return;
+    }
+    await configRef.update({'logoB64': base64Encode(bytes)});
+  }
+
+  /// Capa: uma foto da fachada ou do salão.
+  Future<void> _trocarCapa() async {
+    final img = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1200, maxHeight: 700, imageQuality: 70);
+    if (img == null) return;
+    final bytes = await img.readAsBytes();
+    if (bytes.length > 600 * 1024) {
+      if (mounted) aviso(context, 'Foto muito grande. Tente outra.');
+      return;
+    }
+    await configRef.update({'capaB64': base64Encode(bytes)});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cfg = ConfigScope.of(context);
+    final u = auth.currentUser;
+    void abrir(String t, Widget w) => abrirTelaAzul(context, t, w);
+    return Scaffold(
+      appBar: barraAzul(context, 'Menu'),
+      backgroundColor: const Color(0xFFF5F7FB),
+      body: ListView(padding: const EdgeInsets.only(bottom: 20), children: [
+        CapaPerfil(onTrocarCapa: _trocarCapa, onTrocarLogo: _trocarLogo),
+        const SizedBox(height: 10),
+        Card(
+          child: ListTile(
+            leading: const CircleAvatar(child: Icon(Icons.person)),
+            title: Text(str(u?.displayName).isEmpty ? cfg.nome : u!.displayName!, style: const TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: Text(str(u?.email)),
+          ),
+        ),
+        CartaoMenu(
+          cor: azulMarinho,
+          icone: Icons.workspace_premium,
+          titulo: cfg.emTeste ? 'Teste grátis: ${cfg.diasRestantesTeste} dias' : 'Assinatura BarberBill Pro',
+          subtitulo: cfg.emTeste ? 'Depois, ${brl(precoAssinaturaPro)}/mês ou ${brl(precoAssinaturaProAnual)}/ano' : 'Ativa até ${cfg.assinaturaAte == null ? '-' : fmtData(cfg.assinaturaAte!)}',
+          fundo: cfg.emTeste ? const Color(0xFFE8F1FC) : null,
+          onTap: () => abrir('Assinatura', AssinaturaProPage(servico: widget.assinatura)),
+        ),
+        CartaoMenu(cor: const Color(0xFF3AA64C), icone: Icons.info_outline, titulo: 'Empresa', subtitulo: 'Nome, logo, endereço, horário e dados fiscais', onTap: () => abrir('Empresa', const ConfigPage())),
+        CartaoMenu(cor: const Color(0xFF8FB33A), icone: Icons.list, titulo: 'Serviços e pacotes', subtitulo: 'Tabela de preços e pacotes de serviços', onTap: () => abrir('Serviços e pacotes', const ServicosPage())),
+        CartaoMenu(cor: const Color(0xFFC2412D), icone: Icons.groups_outlined, titulo: 'Equipe e comissões', subtitulo: 'Barbeiros terceirizados, fechamento e histórico', onTap: () => abrir('Equipe e comissões', const EquipePage())),
+        CartaoMenu(cor: const Color(0xFF2E5A2F), icone: Icons.schedule, titulo: 'Horário de trabalho', subtitulo: 'Jornada de cada barbeiro', onTap: () => abrir('Horário de trabalho', const JornadaPage())),
+        CartaoMenu(cor: const Color(0xFF0F9D9A), icone: Icons.chair_outlined, titulo: 'Aluguel de cadeiras', subtitulo: 'Alugue cadeiras por dia, turno ou mês para outros barbeiros', onTap: () => abrir('Aluguel de cadeiras', const DonoCadeirasPage())),
+        CartaoMenu(cor: const Color(0xFF5B6472), icone: Icons.block, titulo: 'Bloquear agenda', subtitulo: 'Folga, férias ou compromisso: um período, um dia ou vários dias', onTap: () => abrir('Bloquear agenda', const BloqueioAgendaPage())),
+        CartaoMenu(cor: const Color(0xFF6B2FB5), icone: Icons.attach_money, titulo: 'Financeiro', subtitulo: 'Calendário financeiro, contas a pagar e a receber', onTap: () => abrir('Calendário financeiro', const FluxoCaixaPage())),
+        CartaoMenu(cor: const Color(0xFF1F6FBF), icone: Icons.inventory_2_outlined, titulo: 'Estoque', subtitulo: 'Nota fiscal, entrada manual e baixa de consumo', onTap: () => abrir('Estoque', const EstoquePage())),
+        CartaoMenu(cor: const Color(0xFF25A55A), icone: Icons.notifications_none, titulo: 'Lembretes', subtitulo: 'Confirme os horários pelo WhatsApp', onTap: () => abrir('Lembretes', const LembretesPage())),
+        CartaoMenu(cor: const Color(0xFFD08A1E), icone: Icons.insert_chart_outlined, titulo: 'Relatório do contador', subtitulo: 'Recebimentos e despesas do mês', onTap: () => abrir('Relatório do contador', const FaturamentoPage())),
+        CartaoMenu(cor: const Color(0xFF1B4A7A), icone: Icons.people_outline, titulo: 'Clientes', subtitulo: 'Clientes que usam o app BarberBill', onTap: () => abrir('Clientes', const ClientesPage())),
+        CartaoMenu(cor: const Color(0xFF0E7C86), icone: Icons.chat_bubble_outline, titulo: 'Chat com clientes', subtitulo: 'Mensagens enviadas pelo app do cliente', onTap: () => abrir('Chat com clientes', const ChatListaAdminPage())),
+        if (_admin)
+          CartaoMenu(cor: const Color(0xFF5B6472), icone: Icons.admin_panel_settings_outlined, titulo: 'Painel do administrador', subtitulo: 'Barbearias, testes, assinaturas e cortesias', onTap: () => abrir('Painel do administrador', const AdminSistemaPage())),
+        const SizedBox(height: 8),
+        Center(
+          child: TextButton.icon(
+            onPressed: () async {
+              if (await confirmar(context, 'Sair da sua conta?', ok: 'Sair')) await auth.signOut();
+            },
+            icon: const Icon(Icons.logout, color: vermelho),
+            label: const Text('Sair', style: TextStyle(color: vermelho)),
+          ),
+        ),
+      ]),
+    );
+  }
+}

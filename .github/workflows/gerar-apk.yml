@@ -1,0 +1,133 @@
+name: Gerar BarberBill (APKs Pro e Cliente + versão para computador)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.35.7
+          cache: true
+
+      - name: Ler configuração do Firebase (google-services.json)
+        run: |
+          if [ ! -f google-services.json ]; then
+            echo "::error::Envie o arquivo google-services.json do Firebase para a pasta principal do repositório (veja o LEIA-ME)."
+            exit 1
+          fi
+          python3 tool/gerar_firebase_options.py google-services.json lib/firebase_options.dart
+
+      - name: Preparar projeto Android
+        run: |
+          flutter create --platforms=android --org com.barberbill --project-name barberbill .
+          rm -rf test lib/main.dart
+          GRADLE=android/app/build.gradle.kts
+          [ -f "$GRADLE" ] || GRADLE=android/app/build.gradle
+          sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 23/' "$GRADLE"
+          sed -i 's/minSdkVersion flutter.minSdkVersion/minSdkVersion 23/' "$GRADLE"
+          MANIFEST=android/app/src/main/AndroidManifest.xml
+          grep -q 'android.permission.INTERNET' "$MANIFEST" || \
+            sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <queries><intent><action android:name="android.intent.action.VIEW"/><data android:scheme="https"/></intent></queries>\n    <application#' "$MANIFEST"
+          cp "$GRADLE" /tmp/gradle.original
+          cp "$MANIFEST" /tmp/manifest.original
+
+      - name: Baixar dependências e ícone
+        run: |
+          flutter pub get
+          dart run flutter_launcher_icons
+
+      - name: APK BarberBill Pro (barbearia)
+        run: |
+          GRADLE=android/app/build.gradle.kts; [ -f "$GRADLE" ] || GRADLE=android/app/build.gradle
+          cp /tmp/gradle.original "$GRADLE"; cp /tmp/manifest.original android/app/src/main/AndroidManifest.xml
+          sed -i 's/applicationId = "com.barberbill.barberbill"/applicationId = "com.barberbill.pro"/; s/applicationId "com.barberbill.barberbill"/applicationId "com.barberbill.pro"/' "$GRADLE"
+          sed -i 's/android:label="[^"]*"/android:label="BarberBill Pro"/' android/app/src/main/AndroidManifest.xml
+          grep -n "applicationId" "$GRADLE"
+          flutter build apk --release -t lib/main_pro.dart
+          cp build/app/outputs/flutter-apk/app-release.apk BarberBill-Pro.apk
+
+      - name: APK BarberBill (cliente)
+        run: |
+          GRADLE=android/app/build.gradle.kts; [ -f "$GRADLE" ] || GRADLE=android/app/build.gradle
+          cp /tmp/gradle.original "$GRADLE"; cp /tmp/manifest.original android/app/src/main/AndroidManifest.xml
+          sed -i 's/applicationId = "com.barberbill.barberbill"/applicationId = "com.barberbill.cliente"/; s/applicationId "com.barberbill.barberbill"/applicationId "com.barberbill.cliente"/' "$GRADLE"
+          sed -i 's/android:label="[^"]*"/android:label="BarberBill"/' android/app/src/main/AndroidManifest.xml
+          grep -n "applicationId" "$GRADLE"
+          flutter build apk --release -t lib/main_cliente.dart
+          cp build/app/outputs/flutter-apk/app-release.apk BarberBill-Cliente.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BarberBill-APKs
+          path: |
+            BarberBill-Pro.apk
+            BarberBill-Cliente.apk
+
+      - name: Publicar para download (aba Releases)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v2.0.${{ github.run_number }}
+          name: BarberBill v2.0.${{ github.run_number }}
+          files: |
+            BarberBill-Pro.apk
+            BarberBill-Cliente.apk
+
+  # Versão para computador: BarberBill Pro no navegador (GitHub Pages), mesmo banco de dados.
+  web:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.35.7
+          cache: true
+
+      - name: Ler configuração do Firebase
+        run: python3 tool/gerar_firebase_options.py google-services.json lib/firebase_options.dart
+
+      - name: Gerar versão web do BarberBill Pro
+        run: |
+          flutter create --platforms=web --org com.barberbill --project-name barberbill .
+          rm -rf test lib/main.dart
+          sed -i 's#<title>[^<]*</title>#<title>BarberBill Pro</title>#' web/index.html
+          sed -i 's/"name": "[^"]*"/"name": "BarberBill Pro"/; s/"short_name": "[^"]*"/"short_name": "BarberBill"/; s/"theme_color": "[^"]*"/"theme_color": "#0D2240"/' web/manifest.json
+          cp assets/logo.png web/favicon.png
+          flutter pub get
+          flutter build web --release -t lib/main_pro.dart --base-href "/${{ github.event.repository.name }}/app/"
+
+      - name: Montar o site (página de apresentação + versão para computador em /app)
+        run: |
+          mkdir -p _site/app
+          cp -r site/* _site/
+          cp -r build/web/* _site/app/
+          touch _site/.nojekyll
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - id: deploy
+        uses: actions/deploy-pages@v4

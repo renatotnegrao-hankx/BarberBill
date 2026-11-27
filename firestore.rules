@@ -1,0 +1,223 @@
+rules_version = '2';
+
+// Regras de segurança do BarberBill (Pro + Cliente, várias barbearias no mesmo banco).
+// Cole em: Firebase Console > Firestore Database > Regras > Publicar.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function logado() { return request.auth != null; }
+    function meuUser() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function barb(bid) { return get(/databases/$(database)/documents/barbearias/$(bid)).data; }
+
+    // Dono da barbearia
+    function souDono(bid) { return logado() && barb(bid).donoUid == request.auth.uid; }
+    // Barbearia liberada (teste grátis ou assinatura em dia)
+    function ativa(bid) {
+      return (barb(bid).trialAte != null && barb(bid).trialAte > request.time)
+          || (barb(bid).assinaturaAte != null && barb(bid).assinaturaAte > request.time);
+    }
+    // Dono com acesso para gravar (teste/assinatura em dia)
+    function donoAtivo(bid) { return souDono(bid) && ativa(bid); }
+    // Administrador do sistema BarberBill (crie o documento admins/{seu e-mail em minúsculas})
+    function adminSistema() {
+      return logado() && request.auth.token.email != null
+        && exists(/databases/$(database)/documents/admins/$(request.auth.token.email.lower()));
+    }
+    // Barbeiro da equipe: conta com perfil "barbeiro" ligada a um profissional cujo e-mail de acesso é o dele.
+    // Se o dono apagar o e-mail do profissional, o acesso acaba na hora.
+    function meuProf() { return meuUser().profissionalId; }
+    function souBarbeiro(bid) {
+      return logado() && request.auth.token.email != null
+        && meuUser().role == 'barbeiro' && meuUser().barbeariaId == bid
+        && get(/databases/$(database)/documents/barbearias/$(bid)/profissionais/$(meuProf())).data.email
+           == request.auth.token.email.lower();
+    }
+    function barbeiroAtivo(bid) { return souBarbeiro(bid) && ativa(bid); }
+    function convite() { return get(/databases/$(database)/documents/convites/$(request.auth.token.email.lower())).data; }
+    function soMuda(campos) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(campos); }
+
+    match /admins/{email} {
+      allow read: if logado() && request.auth.token.email.lower() == email;
+      allow write: if false;
+    }
+
+    match /users/{uid} {
+      allow read: if logado() && (request.auth.uid == uid || adminSistema());
+      allow create: if logado() && request.auth.uid == uid && request.resource.data.role == 'cliente';
+      allow update: if logado() && request.auth.uid == uid && (
+        // dados pessoais e barbearia favorita
+        soMuda(['nome', 'telefone', 'barbeariaFavorita', 'favoritas'])
+        // virar dono de uma barbearia que é dele
+        || (soMuda(['role', 'barbeariaId']) && request.resource.data.role == 'dono'
+            && barb(request.resource.data.barbeariaId).donoUid == request.auth.uid)
+        // aceitar o convite de uma barbearia para ser barbeiro da equipe
+        || (soMuda(['role', 'barbeariaId', 'profissionalId']) && request.resource.data.role == 'barbeiro'
+            && request.auth.token.email != null
+            && convite().barbeariaId == request.resource.data.barbeariaId
+            && convite().profissionalId == request.resource.data.profissionalId)
+        // sair da equipe
+        || (soMuda(['role', 'barbeariaId', 'profissionalId']) && request.resource.data.role == 'cliente'
+            && resource.data.role == 'barbeiro')
+      );
+      allow delete: if false;
+    }
+
+    // Convites de acesso para barbeiros (ID = e-mail em minúsculas). Só o dono da barbearia cria ou apaga.
+    match /convites/{email} {
+      allow read: if (logado() && request.auth.token.email != null && request.auth.token.email.lower() == email)
+                  || souDono(resource.data.barbeariaId);
+      allow create: if souDono(request.resource.data.barbeariaId);
+      allow update: if souDono(resource.data.barbeariaId) && souDono(request.resource.data.barbeariaId);
+      allow delete: if souDono(resource.data.barbeariaId);
+    }
+
+    // ---------- Aluguel de cadeiras ----------
+    function cadeira(bid, cid) { return get(/databases/$(database)/documents/barbearias/$(bid)/cadeiras/$(cid)).data; }
+
+    // Configuração da plataforma (sua chave Pix para receber as taxas)
+    match /config/{id} {
+      allow read: if logado();
+      allow write: if adminSistema();
+    }
+
+    // Cobrança mensal da taxa de 2% de cada barbearia (só você marca como paga)
+    match /cobrancas/{id} {
+      allow read: if adminSistema() || souDono(resource.data.barbeariaId);
+      allow write: if adminSistema();
+    }
+
+    match /alugueis/{id} {
+      allow read: if logado() && (resource.data.locatarioUid == request.auth.uid
+                                  || adminSistema() || souDono(resource.data.barbeariaId));
+      // Qualquer barbeiro pede. O valor tem que bater com o preço da cadeira (a taxa de 2% sai dele).
+      allow create: if logado()
+        && request.resource.data.locatarioUid == request.auth.uid
+        && request.resource.data.status == 'solicitado'
+        && request.resource.data.taxaPct == 2
+        && ativa(request.resource.data.barbeariaId)
+        && barb(request.resource.data.barbeariaId).aluguelCadeiras == true
+        && cadeira(request.resource.data.barbeariaId, request.resource.data.cadeiraId).disponivel == true
+        && request.resource.data.itens.size() > 0 && request.resource.data.itens.size() <= 62
+        && request.resource.data.valor > 0
+        && ((request.resource.data.tipo == 'dia'
+              && request.resource.data.valor == cadeira(request.resource.data.barbeariaId, request.resource.data.cadeiraId).precoDia * request.resource.data.itens.size())
+         || (request.resource.data.tipo == 'turno'
+              && request.resource.data.valor == cadeira(request.resource.data.barbeariaId, request.resource.data.cadeiraId).precoTurno * request.resource.data.itens.size())
+         || (request.resource.data.tipo == 'mes' && request.resource.data.itens.size() == 1
+              && request.resource.data.valor == cadeira(request.resource.data.barbeariaId, request.resource.data.cadeiraId).precoMes));
+      allow update: if
+        // Dono confirma/recusa o pedido, ou cancela um confirmado que ainda não começou
+        (souDono(resource.data.barbeariaId)
+          && soMuda(['status', 'confirmadoEm', 'lancReceberId', 'lancPagarId', 'respondidoEm'])
+          && ((resource.data.status == 'solicitado' && request.resource.data.status == 'confirmado'
+                && request.resource.data.confirmadoEm == request.time)
+           || (resource.data.status == 'solicitado' && request.resource.data.status == 'recusado')
+           || (resource.data.status == 'confirmado' && request.resource.data.status == 'cancelado'
+                && request.time < resource.data.inicio)))
+        // Barbeiro desiste enquanto a barbearia não respondeu
+        || (logado() && resource.data.locatarioUid == request.auth.uid
+          && resource.data.status == 'solicitado' && request.resource.data.status == 'cancelado'
+          && soMuda(['status', 'respondidoEm']));
+      allow delete: if false;
+    }
+
+    // Registro das compras de assinatura pelo Google Play
+    match /compras/{id} {
+      allow create: if logado() && request.resource.data.uid == request.auth.uid;
+      allow read: if adminSistema();
+    }
+
+    match /barbearias/{bid} {
+      // Nome, logo e endereço aparecem para os clientes escolherem a barbearia
+      allow read: if logado();
+      // Nova barbearia: no máximo 31 dias de teste e sem assinatura
+      allow create: if logado() && request.resource.data.donoUid == request.auth.uid
+        && request.resource.data.trialAte <= request.time + duration.value(31, 'd')
+        && request.resource.data.assinaturaAte == null;
+      // Dono altera os dados (o teste grátis não pode ser estendido por ele)
+      allow update: if (souDono(bid) && request.resource.data.donoUid == resource.data.donoUid
+                        && request.resource.data.trialAte == resource.data.trialAte)
+                    || (adminSistema() && soMuda(['trialAte', 'assinaturaAte', 'assinaturaOrigem', 'assinaturaPlano']));
+      allow delete: if false;
+
+      // Catálogo: clientes leem; o dono grava
+      match /servicos/{id}      { allow read: if logado(); allow write: if donoAtivo(bid); }
+      match /pacotes/{id}       { allow read: if logado(); allow write: if donoAtivo(bid); }
+      match /profissionais/{id} { allow read: if logado(); allow write: if donoAtivo(bid); }
+
+      match /agendamentos/{id} {
+        allow read: if souDono(bid) || (logado() && resource.data.clienteUid == request.auth.uid)
+                    || (souBarbeiro(bid) && resource.data.profissionalId == meuProf());
+        allow create: if donoAtivo(bid)
+          || (barbeiroAtivo(bid) && request.resource.data.profissionalId == meuProf())
+          || (
+          logado() && ativa(bid)
+          && request.resource.data.clienteUid == request.auth.uid
+          && request.resource.data.status == 'agendado'
+          && request.resource.data.tipo == 'atendimento');
+        allow update: if donoAtivo(bid)
+          || (barbeiroAtivo(bid) && resource.data.profissionalId == meuProf()
+              && request.resource.data.profissionalId == meuProf())
+          || (
+          logado() && resource.data.clienteUid == request.auth.uid
+          && resource.data.status == 'agendado'
+          && request.resource.data.status == 'cancelado'
+          && soMuda(['status']));
+        allow delete: if donoAtivo(bid);
+      }
+
+      // Horários ocupados (sem dados pessoais) para o cliente ver a disponibilidade
+      match /ocupados/{id} {
+        allow read: if logado();
+        allow create: if donoAtivo(bid) || (logado() && ativa(bid) && request.resource.data.clienteUid == request.auth.uid)
+                      || (barbeiroAtivo(bid) && request.resource.data.profissionalId == meuProf());
+        allow delete: if donoAtivo(bid) || (logado() && resource.data.clienteUid == request.auth.uid)
+                      || (barbeiroAtivo(bid) && resource.data.profissionalId == meuProf());
+        allow update: if donoAtivo(bid) || (barbeiroAtivo(bid) && resource.data.profissionalId == meuProf()
+                                            && request.resource.data.profissionalId == meuProf());
+      }
+
+      // Clientes da barbearia: o próprio cliente se cadastra ao favoritar ou agendar
+      match /clientes/{clienteUid} {
+        allow read: if souDono(bid) || souBarbeiro(bid) || (logado() && request.auth.uid == clienteUid);
+        allow create, update: if donoAtivo(bid) || (logado() && request.auth.uid == clienteUid);
+        allow delete: if souDono(bid) || (logado() && request.auth.uid == clienteUid);
+      }
+
+      // Chat do cliente com a barbearia
+      match /chats/{clienteUid} {
+        allow read, write: if souDono(bid) || (logado() && request.auth.uid == clienteUid);
+        match /msgs/{msgId} {
+          allow read, create: if souDono(bid) || (logado() && request.auth.uid == clienteUid);
+          allow update, delete: if souDono(bid);
+        }
+      }
+
+      // Cadeiras para aluguel: todos veem; o dono cadastra
+      match /cadeiras/{id} { allow read: if logado(); allow write: if donoAtivo(bid); }
+
+      // Turnos já reservados de cada cadeira (sem dados pessoais). Um turno ocupado não pode ser reservado de novo.
+      match /cadeiras_ocupadas/{slot} {
+        allow read: if logado();
+        allow create: if logado() && request.resource.data.locatarioUid == request.auth.uid
+          && getAfter(/databases/$(database)/documents/alugueis/$(request.resource.data.aluguelId)).data.locatarioUid == request.auth.uid
+          && getAfter(/databases/$(database)/documents/alugueis/$(request.resource.data.aluguelId)).data.barbeariaId == bid;
+        allow delete: if souDono(bid) || (logado() && resource.data.locatarioUid == request.auth.uid);
+        allow update: if false;
+      }
+
+      // O barbeiro vê só as próprias comissões
+      match /comissoes/{id} {
+        allow read: if souBarbeiro(bid) && resource.data.profissionalId == meuProf();
+      }
+
+      // Área exclusiva da barbearia. Sem teste/assinatura: só consulta (como no Appsico).
+      match /{colecao}/{id} {
+        allow read: if souDono(bid) && colecao in ['comandas', 'caixas', 'comissoes', 'estoque_itens', 'estoque_movs',
+                                                    'notas_entrada', 'lancamentos', 'fechamentos'];
+        allow write: if donoAtivo(bid) && colecao in ['comandas', 'caixas', 'comissoes', 'estoque_itens', 'estoque_movs',
+                                                       'notas_entrada', 'lancamentos', 'fechamentos'];
+      }
+    }
+  }
+}

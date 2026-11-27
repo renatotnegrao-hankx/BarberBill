@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "424812648558",
+    "project_id": "barberbill-4c64d",
+    "storage_bucket": "barberbill-4c64d.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:424812648558:android:ec1685ba918c0c39e52e7f",
+        "android_client_info": {
+          "package_name": "com.barberbill.pro"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDpgqRODg9kvDp3mz9k3mYw7WsSdL5PuB8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:424812648558:android:456ddc33394f5610e52e7f",
+        "android_client_info": {
+          "package_name": "com.barberbill.cliente"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDpgqRODg9kvDp3mz9k3mYw7WsSdL5PuB8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,0 +1,235 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
+
+import '../core/config.dart';
+import '../core/demo.dart';
+import '../core/util.dart';
+import '../core/widgets.dart';
+
+/// Cria a barbearia (com 30 dias grátis) e liga o usuário a ela como dono.
+Future<String> criarBarbearia({required String nomeBarbearia, required String telefone}) async {
+  final u = auth.currentUser!;
+  final ref = db.collection('barbearias').doc();
+  await ref.set({
+    'donoUid': u.uid,
+    'donoEmail': u.email,
+    'nome': nomeBarbearia.trim().isEmpty ? 'Minha barbearia' : nomeBarbearia.trim(),
+    'telefone': telefone.trim(),
+    'abre': '09:00',
+    'fecha': '19:00',
+    'intervalo': 30,
+    'dias': [2, 3, 4, 5, 6],
+    'trialAte': Timestamp.fromDate(DateTime.now().add(const Duration(days: diasTeste))),
+    'assinaturaAte': null,
+    'proximaComanda': 1001,
+    'criadoEm': FieldValue.serverTimestamp(),
+  });
+  await usersRef.doc(u.uid).set({'role': 'dono', 'barbeariaId': ref.id}, SetOptions(merge: true));
+  return ref.id;
+}
+
+/// Tela de entrada dos dois apps.
+/// [pro] = BarberBill Pro (barbearia); senão, app BarberBill do cliente.
+class LoginPage extends StatefulWidget {
+  final bool pro;
+  const LoginPage({super.key, required this.pro});
+  @override
+  State<LoginPage> createState() => _LoginPageState();
+}
+
+class _LoginPageState extends State<LoginPage> {
+  final _form = GlobalKey<FormState>();
+  final _nome = TextEditingController();
+  final _barbearia = TextEditingController();
+  final _tel = TextEditingController();
+  final _email = TextEditingController();
+  final _senha = TextEditingController();
+  bool _cadastro = false;
+  bool _ocupado = false;
+  bool _verSenha = false;
+
+  String _erroAuth(FirebaseAuthException e) => switch (e.code) {
+        'invalid-email' => 'E-mail inválido.',
+        'user-not-found' || 'wrong-password' || 'invalid-credential' => 'E-mail ou senha incorretos.',
+        'email-already-in-use' => 'Este e-mail já tem cadastro. Use "Já tenho cadastro".',
+        'weak-password' => 'Senha fraca: use pelo menos 6 caracteres.',
+        'network-request-failed' => 'Sem internet. Verifique a conexão.',
+        _ => 'Erro: ${e.message ?? e.code}',
+      };
+
+  Future<void> _enviar() async {
+    if (!_form.currentState!.validate()) return;
+    setState(() => _ocupado = true);
+    try {
+      if (!_cadastro) {
+        await auth.signInWithEmailAndPassword(email: _email.text.trim(), password: _senha.text);
+        return;
+      }
+      final cred = await auth.createUserWithEmailAndPassword(email: _email.text.trim(), password: _senha.text);
+      await cred.user!.updateDisplayName(_nome.text.trim());
+      await usersRef.doc(cred.user!.uid).set({
+        'nome': _nome.text.trim(),
+        'email': _email.text.trim(),
+        'telefone': _tel.text.trim(),
+        'role': 'cliente',
+        'criadoEm': FieldValue.serverTimestamp(),
+      });
+      if (widget.pro) {
+        // Barbeiro convidado por uma barbearia: não cria barbearia nova (o app mostra o convite).
+        var convidado = false;
+        try {
+          convidado = (await convitesRef.doc(_email.text.trim().toLowerCase()).get()).exists;
+        } catch (_) {}
+        if (!convidado) {
+          await criarBarbearia(nomeBarbearia: _barbearia.text, telefone: _tel.text);
+        }
+      }
+    } on FirebaseAuthException catch (e) {
+      if (mounted) aviso(context, _erroAuth(e));
+    } catch (e) {
+      if (mounted) aviso(context, 'Não foi possível concluir: $e');
+    } finally {
+      if (mounted) setState(() => _ocupado = false);
+    }
+  }
+
+  Future<void> _demo() async {
+    setState(() => _ocupado = true);
+    try {
+      await entrarDemonstracao();
+    } on FirebaseAuthException catch (e) {
+      if (mounted) {
+        aviso(context, e.code == 'operation-not-allowed' || e.code == 'admin-restricted-operation'
+            ? 'Ative o login "Anônimo" no Firebase (Authentication > Sign-in method) para usar a demonstração.'
+            : _erroAuth(e));
+      }
+    } catch (e) {
+      if (mounted) aviso(context, 'Não foi possível abrir a demonstração: $e');
+    } finally {
+      if (mounted) setState(() => _ocupado = false);
+    }
+  }
+
+  Future<void> _esqueci() async {
+    final email = _email.text.trim();
+    if (!email.contains('@')) return aviso(context, 'Digite seu e-mail acima e toque de novo em "Esqueci a senha".');
+    try {
+      await auth.sendPasswordResetEmail(email: email);
+      if (mounted) aviso(context, 'Enviamos um link para redefinir a senha em $email.');
+    } on FirebaseAuthException catch (e) {
+      if (mounted) aviso(context, _erroAuth(e));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final titulo = widget.pro
+        ? (_cadastro ? 'Cadastre sua barbearia' : 'BarberBill Pro')
+        : (_cadastro ? 'Crie sua conta' : 'BarberBill');
+    final sub = widget.pro
+        ? (_cadastro
+            ? 'Agenda, O.S., caixa, estoque e financeiro num só app. 30 dias grátis, depois ${brl(precoAssinaturaPro)}/mês ou ${brl(precoAssinaturaProAnual)}/ano.'
+            : 'Gestão completa para a sua barbearia.')
+        : 'Agende seu horário na sua barbearia favorita. Grátis.';
+    return Scaffold(
+      body: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(colors: [azulMarinho, azulMedio], begin: Alignment.topCenter, end: Alignment.bottomCenter),
+        ),
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(22),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Form(
+                  key: _form,
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Center(
+                      child: ClipOval(child: Image.asset('assets/logo.png', width: 150, height: 150, fit: BoxFit.cover)),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(titulo, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 6),
+                    Text(sub, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFC6D3E4))),
+                    const SizedBox(height: 18),
+                    if (_cadastro) ...[
+                      TextFormField(
+                        controller: _nome,
+                        textCapitalization: TextCapitalization.words,
+                        decoration: rotulo('Seu nome'),
+                        validator: (v) => (v ?? '').trim().isEmpty ? 'Informe o nome' : null,
+                      ),
+                      espaco,
+                      if (widget.pro) ...[
+                        TextFormField(
+                          controller: _barbearia,
+                          textCapitalization: TextCapitalization.words,
+                          decoration: rotulo('Nome da barbearia', ajuda: 'É barbeiro convidado? Pode deixar em branco.'),
+                        ),
+                        espaco,
+                      ],
+                      TextFormField(controller: _tel, keyboardType: TextInputType.phone, decoration: rotulo('Telefone / WhatsApp')),
+                      espaco,
+                    ],
+                    TextFormField(
+                      controller: _email,
+                      keyboardType: TextInputType.emailAddress,
+                      decoration: rotulo('E-mail'),
+                      validator: (v) => (v ?? '').contains('@') ? null : 'E-mail inválido',
+                    ),
+                    espaco,
+                    TextFormField(
+                      controller: _senha,
+                      obscureText: !_verSenha,
+                      decoration: InputDecoration(
+                        labelText: 'Senha',
+                        suffixIcon: IconButton(
+                          icon: Icon(_verSenha ? Icons.visibility_off : Icons.visibility),
+                          onPressed: () => setState(() => _verSenha = !_verSenha),
+                        ),
+                      ),
+                      validator: (v) => (v ?? '').length < 6 ? 'Mínimo de 6 caracteres' : null,
+                    ),
+                    const SizedBox(height: 18),
+                    FilledButton(
+                      style: FilledButton.styleFrom(backgroundColor: const Color(0xFF0A1A31)),
+                      onPressed: _ocupado ? null : _enviar,
+                      child: _ocupado
+                          ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                          : Text(_cadastro ? (widget.pro ? 'Começar teste grátis' : 'Criar conta') : 'Já tenho cadastro — entrar'),
+                    ),
+                    const SizedBox(height: 10),
+                    OutlinedButton(
+                      style: OutlinedButton.styleFrom(backgroundColor: Colors.white),
+                      onPressed: () => setState(() => _cadastro = !_cadastro),
+                      child: Text(_cadastro ? 'Já tenho cadastro' : 'Criar uma conta'),
+                    ),
+                    if (!_cadastro)
+                      TextButton(
+                        onPressed: _esqueci,
+                        child: const Text('Esqueci a senha', style: TextStyle(color: Colors.white)),
+                      ),
+                    if (widget.pro && !_cadastro) ...[
+                      const SizedBox(height: 6),
+                      FilledButton.icon(
+                        style: FilledButton.styleFrom(backgroundColor: const Color(0xFFF2B33D), foregroundColor: const Color(0xFF0A1A31)),
+                        onPressed: _ocupado ? null : _demo,
+                        icon: const Icon(Icons.play_circle_outline),
+                        label: const Text('Ver demonstração (dados de exemplo)'),
+                      ),
+                      const SizedBox(height: 4),
+                      const Text('Abre uma barbearia fictícia completa, sem cadastro.',
+                          textAlign: TextAlign.center, style: TextStyle(color: Color(0xFFC6D3E4), fontSize: 12)),
+                    ],
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

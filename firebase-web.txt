@@ -1,0 +1,8 @@
+const firebaseConfig = {
+  apiKey: "AIzaSyDpgqRODg9kvDp3mz9k3mYw7WsSdL5PuB8",
+  authDomain: "barberbill-4c64d.firebaseapp.com",
+  projectId: "barberbill-4c64d",
+  storageBucket: "barberbill-4c64d.firebasestorage.app",
+  messagingSenderId: "424812648558",
+  appId: "1:424812648558:web:f49accf2a1d7c8a2e52e7f"
+};

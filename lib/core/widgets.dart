@@ -1,0 +1,418 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+
+import 'config.dart';
+import 'util.dart';
+
+class LogoBarbearia extends StatelessWidget {
+  final double tamanho;
+  const LogoBarbearia({super.key, this.tamanho = 120});
+
+  @override
+  Widget build(BuildContext context) {
+    final cfg = ConfigScope.of(context);
+    final img = cfg.logo != null
+        ? Image.memory(cfg.logo!, width: tamanho, height: tamanho, fit: BoxFit.contain, gaplessPlayback: true)
+        : Image.asset('assets/logo.png', width: tamanho, height: tamanho, fit: BoxFit.contain);
+    return SizedBox(width: tamanho, height: tamanho, child: img);
+  }
+}
+
+class Carregando extends StatelessWidget {
+  final String? texto;
+  final Widget? acao;
+  const Carregando({super.key, this.texto, this.acao});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Center(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const LogoBarbearia(tamanho: 140),
+          const SizedBox(height: 24),
+          const CircularProgressIndicator(),
+          if (texto != null) ...[const SizedBox(height: 16), Text(texto!)],
+          if (acao != null) ...[const SizedBox(height: 16), acao!],
+        ]),
+      ),
+    );
+  }
+}
+
+class Vazio extends StatelessWidget {
+  final String texto;
+  final IconData icone;
+  const Vazio(this.texto, {super.key, this.icone = Icons.inbox_outlined});
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icone, size: 56, color: Theme.of(context).colorScheme.primary.withAlpha(140)),
+          const SizedBox(height: 12),
+          Text(texto, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70)),
+        ]),
+      ),
+    );
+  }
+}
+
+class ErroTela extends StatelessWidget {
+  final Object? erro;
+  const ErroTela(this.erro, {super.key});
+  @override
+  Widget build(BuildContext context) => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text('Não foi possível carregar os dados.\n$erro', textAlign: TextAlign.center),
+        ),
+      );
+}
+
+/// Seletor de mês com setas.
+class SeletorMes extends StatelessWidget {
+  final DateTime mes;
+  final ValueChanged<DateTime> onChanged;
+  const SeletorMes({super.key, required this.mes, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+      IconButton(icon: const Icon(Icons.chevron_left), onPressed: () => onChanged(DateTime(mes.year, mes.month - 1))),
+      Text(fmtMes(mes), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+      IconButton(icon: const Icon(Icons.chevron_right), onPressed: () => onChanged(DateTime(mes.year, mes.month + 1))),
+    ]);
+  }
+}
+
+class Indicador extends StatelessWidget {
+  final String titulo;
+  final String valor;
+  final IconData icone;
+  final Color? cor;
+  const Indicador({super.key, required this.titulo, required this.valor, required this.icone, this.cor});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = cor ?? Theme.of(context).colorScheme.primary;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(children: [
+          CircleAvatar(backgroundColor: c.withAlpha(40), child: Icon(icone, color: c)),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(titulo, style: const TextStyle(color: Colors.white70, fontSize: 13)),
+              const SizedBox(height: 2),
+              Text(valor, style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold, color: c)),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+Future<bool> confirmar(BuildContext context, String mensagem, {String ok = 'Confirmar'}) async {
+  final r = await showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      content: Text(mensagem),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Voltar')),
+        FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(ok)),
+      ],
+    ),
+  );
+  return r ?? false;
+}
+
+void aviso(BuildContext context, String msg) {
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+}
+
+Future<DateTime?> escolherData(BuildContext context, DateTime inicial) {
+  return showDatePicker(
+    context: context,
+    initialDate: inicial,
+    firstDate: DateTime(2020),
+    lastDate: DateTime(2100),
+  );
+}
+
+/// Campo que abre o calendário ao tocar.
+class CampoData extends StatelessWidget {
+  final String rotulo;
+  final DateTime data;
+  final ValueChanged<DateTime> onChanged;
+  const CampoData({super.key, required this.rotulo, required this.data, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: () async {
+        final d = await escolherData(context, data);
+        if (d != null) onChanged(d);
+      },
+      child: InputDecorator(
+        decoration: InputDecoration(labelText: rotulo, suffixIcon: const Icon(Icons.calendar_month)),
+        child: Text(fmtData(data)),
+      ),
+    );
+  }
+}
+
+const espaco = SizedBox(height: 12);
+
+InputDecoration rotulo(String texto, {String? prefixo, String? ajuda}) =>
+    InputDecoration(labelText: texto, prefixText: prefixo, helperText: ajuda);
+
+const tecladoValor = TextInputType.numberWithOptions(decimal: true);
+
+/// Faixa cinza de seção (ex.: "MOVIMENTAÇÕES", "ITENS").
+class Secao extends StatelessWidget {
+  final String texto;
+  const Secao(this.texto, {super.key});
+  @override
+  Widget build(BuildContext context) => Container(
+        width: double.infinity,
+        color: const Color(0xFFF2F4F7),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: Text(texto.toUpperCase(),
+            style: const TextStyle(color: Color(0xFF6B7684), fontWeight: FontWeight.w600, fontSize: 12, letterSpacing: .3)),
+      );
+}
+
+/// Cartão do menu com ícone em círculo colorido.
+class CartaoMenu extends StatelessWidget {
+  final Color cor;
+  final IconData icone;
+  final String titulo;
+  final String subtitulo;
+  final VoidCallback onTap;
+  final Color? fundo;
+  const CartaoMenu({
+    super.key,
+    required this.cor,
+    required this.icone,
+    required this.titulo,
+    required this.subtitulo,
+    required this.onTap,
+    this.fundo,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      color: fundo,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(children: [
+            CircleAvatar(radius: 21, backgroundColor: cor, child: Icon(icone, color: Colors.white, size: 22)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(titulo, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                Text(subtitulo, style: const TextStyle(color: Color(0xFF6B7684), fontSize: 13)),
+              ]),
+            ),
+            const Icon(Icons.chevron_right, color: Color(0xFF9AA3AD)),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// Linha de lista com borda colorida à esquerda (caixa, comandas, contas).
+class LinhaBorda extends StatelessWidget {
+  final Color cor;
+  final String titulo;
+  final String? subtitulo;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+  const LinhaBorda({super.key, required this.cor, required this.titulo, this.subtitulo, this.trailing, this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        decoration: BoxDecoration(
+          border: Border(left: BorderSide(color: cor, width: 3), bottom: const BorderSide(color: Color(0xFFE6E9EE))),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(titulo, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+              if (subtitulo != null) Text(subtitulo!, style: const TextStyle(color: Color(0xFF6B7684), fontSize: 13)),
+            ]),
+          ),
+          if (trailing != null) trailing!,
+        ]),
+      ),
+    );
+  }
+}
+
+Color corDoNome(String nome) {
+  const cores = [Color(0xFF2F78D4), Color(0xFF2FAE5D), Color(0xFF8E5BD6), Color(0xFFD08A1E), Color(0xFFC2412D), Color(0xFF1B4A7A)];
+  return cores[nome.codeUnits.fold<int>(0, (a, c) => a + c) % cores.length];
+}
+
+/// Abre uma tela com barra de título e botão de voltar.
+void abrirTela(BuildContext context, String titulo, Widget corpo, {List<Widget>? acoes}) {
+  Navigator.push(
+    context,
+    MaterialPageRoute(builder: (_) => Scaffold(appBar: AppBar(title: Text(titulo), actions: acoes), body: corpo)),
+  );
+}
+
+final _cacheFotos = <String, Uint8List?>{};
+
+/// Foto (ou inicial do nome) do barbeiro. A foto fica no cadastro do profissional (campo fotoB64).
+class AvatarProf extends StatelessWidget {
+  final Map<String, dynamic>? dados;
+  final double raio;
+  final bool destaque;
+  const AvatarProf(this.dados, {super.key, this.raio = 22, this.destaque = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final nome = str(dados?['nome']);
+    final b64 = str(dados?['fotoB64']);
+    Uint8List? foto;
+    if (b64.isNotEmpty) {
+      foto = _cacheFotos.putIfAbsent(b64, () {
+        try {
+          return base64Decode(b64);
+        } catch (_) {
+          return null;
+        }
+      });
+    }
+    final av = CircleAvatar(
+      radius: raio,
+      backgroundColor: corDoNome(nome),
+      backgroundImage: foto == null ? null : MemoryImage(foto),
+      child: foto != null
+          ? null
+          : Text(nome.isEmpty ? '?' : nome[0].toUpperCase(),
+              style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: raio * .8)),
+    );
+    if (!destaque) return av;
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xFF0D2240)),
+      child: av,
+    );
+  }
+}
+
+/// Cabeçalho da barbearia: capa larga (foto da barbearia ou padrão do tema), logo arredondado
+/// sobreposto e nome + endereço ao lado. Com os callbacks, mostra os botões de trocar capa e logo.
+class CapaPerfil extends StatelessWidget {
+  final VoidCallback? onTrocarCapa;
+  final VoidCallback? onTrocarLogo;
+  const CapaPerfil({super.key, this.onTrocarCapa, this.onTrocarLogo});
+
+  @override
+  Widget build(BuildContext context) {
+    final cfg = ConfigScope.of(context);
+    final cor = Theme.of(context).colorScheme.primary;
+    final sub = [cfg.endereco, if (cfg.telefone.isNotEmpty) cfg.telefone].where((x) => x.isNotEmpty).join(' · ');
+    return SizedBox(
+      height: 196,
+      child: Stack(clipBehavior: Clip.none, children: [
+        Positioned(
+          left: 0,
+          right: 0,
+          top: 0,
+          height: 140,
+          child: Container(
+            decoration: BoxDecoration(
+              gradient: cfg.capa == null ? LinearGradient(colors: [cor, Color.lerp(cor, Colors.white, .25)!], begin: Alignment.topLeft, end: Alignment.bottomRight) : null,
+              image: cfg.capa == null ? null : DecorationImage(image: MemoryImage(cfg.capa!), fit: BoxFit.cover),
+            ),
+            foregroundDecoration: const BoxDecoration(
+              gradient: LinearGradient(colors: [Color(0x00000000), Color(0x59000000)], begin: Alignment.center, end: Alignment.bottomCenter),
+            ),
+          ),
+        ),
+        if (onTrocarCapa != null)
+          Positioned(
+            right: 10,
+            top: 10,
+            child: Material(
+              color: const Color(0x8C000000),
+              shape: const StadiumBorder(),
+              child: InkWell(
+                customBorder: const StadiumBorder(),
+                onTap: onTrocarCapa,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    const Icon(Icons.photo_camera_outlined, color: Colors.white, size: 16),
+                    const SizedBox(width: 6),
+                    Text(cfg.capa == null ? 'Adicionar capa' : 'Trocar capa',
+                        style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600)),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        Positioned(
+          left: 14,
+          top: 100,
+          child: Container(
+            width: 88,
+            height: 88,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: Colors.white, width: 3),
+              boxShadow: const [BoxShadow(color: Color(0x330D2240), blurRadius: 16, offset: Offset(0, 6))],
+            ),
+            child: Stack(children: [
+              ClipRRect(borderRadius: BorderRadius.circular(19), child: const LogoBarbearia(tamanho: 82)),
+              if (onTrocarLogo != null)
+                Positioned(
+                  right: 3,
+                  bottom: 3,
+                  child: Material(
+                    color: Colors.white,
+                    shape: const CircleBorder(),
+                    elevation: 2,
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: onTrocarLogo,
+                      child: const Padding(padding: EdgeInsets.all(5), child: Icon(Icons.photo_camera_outlined, size: 16)),
+                    ),
+                  ),
+                ),
+            ]),
+          ),
+        ),
+        Positioned(
+          left: 114,
+          right: 12,
+          top: 146,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(cfg.nome, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+            if (sub.isNotEmpty)
+              Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFF6B7684), fontSize: 13)),
+          ]),
+        ),
+      ]),
+    );
+  }
+}

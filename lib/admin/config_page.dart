@@ -1,0 +1,194 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+
+import '../core/config.dart';
+import '../core/util.dart';
+import '../core/widgets.dart';
+
+const _nomesDias = {1: 'Seg', 2: 'Ter', 3: 'Qua', 4: 'Qui', 5: 'Sex', 6: 'Sáb', 7: 'Dom'};
+
+/// Personalização: logo, nome, cor de destaque, dados fiscais, horário e assinatura.
+class ConfigPage extends StatefulWidget {
+  const ConfigPage({super.key});
+  @override
+  State<ConfigPage> createState() => _ConfigPageState();
+}
+
+class _ConfigPageState extends State<ConfigPage> {
+  final _nome = TextEditingController();
+  final _tel = TextEditingController();
+  final _end = TextEditingController();
+  final _cnpj = TextEditingController();
+  final _razao = TextEditingController();
+  final _abre = TextEditingController();
+  final _fecha = TextEditingController();
+  final _intervalo = TextEditingController();
+  late List<int> _dias;
+  bool _iniciado = false;
+  bool _salvando = false;
+
+  void _iniciar(AppConfig c) {
+    if (_iniciado) return;
+    _iniciado = true;
+    _nome.text = c.nome;
+    _tel.text = c.telefone;
+    _end.text = c.endereco;
+    _cnpj.text = c.cnpj;
+    _razao.text = c.razaoSocial;
+    _abre.text = c.abre;
+    _fecha.text = c.fecha;
+    _intervalo.text = '${c.intervalo}';
+    _dias = [...c.dias];
+  }
+
+  Future<void> _trocarLogo() async {
+    final img = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 600, maxHeight: 600, imageQuality: 85);
+    if (img == null) return;
+    final bytes = await img.readAsBytes();
+    if (bytes.length > 700 * 1024) {
+      if (mounted) aviso(context, 'Imagem muito grande. Use uma imagem menor (até 700 KB).');
+      return;
+    }
+    await configRef.update({'logoB64': base64Encode(bytes)});
+    if (mounted) aviso(context, 'Logo atualizado.');
+  }
+
+  Future<void> _hora(TextEditingController ctl) async {
+    final m = hhmmParaMin(ctl.text);
+    final t = await showTimePicker(context: context, initialTime: TimeOfDay(hour: m ~/ 60, minute: m % 60));
+    if (t != null) setState(() => ctl.text = minParaHhmm(t.hour * 60 + t.minute));
+  }
+
+  Future<void> _salvar() async {
+    setState(() => _salvando = true);
+    try {
+      await configRef.update({
+        'nome': _nome.text.trim().isEmpty ? 'BarberBill' : _nome.text.trim(),
+        'telefone': _tel.text.trim(),
+        'endereco': _end.text.trim(),
+        'cnpj': _cnpj.text.trim(),
+        'razaoSocial': _razao.text.trim(),
+        'abre': _abre.text.trim(),
+        'fecha': _fecha.text.trim(),
+        'intervalo': int.tryParse(_intervalo.text.trim()) ?? 30,
+        'dias': _dias..sort(),
+      });
+      if (mounted) aviso(context, 'Configurações salvas.');
+    } catch (e) {
+      if (mounted) aviso(context, 'Erro ao salvar: $e');
+    } finally {
+      if (mounted) setState(() => _salvando = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cfg = ConfigScope.of(context);
+    _iniciar(cfg);
+    return ListView(padding: const EdgeInsets.all(16), children: [
+      Center(
+        child: Column(children: [
+          const LogoBarbearia(tamanho: 150),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, children: [
+            OutlinedButton.icon(onPressed: _trocarLogo, icon: const Icon(Icons.image), label: const Text('Trocar logo')),
+            if (cfg.logo != null)
+              TextButton(
+                onPressed: () => configRef.update({'logoB64': null}),
+                child: const Text('Usar logo BarberBill'),
+              ),
+          ]),
+        ]),
+      ),
+      const SizedBox(height: 16),
+      Card(
+        margin: EdgeInsets.zero,
+        child: SwitchListTile(
+          secondary: const Icon(Icons.phone_android),
+          title: const Text('Barbearia usa só um celular', style: TextStyle(fontWeight: FontWeight.w700)),
+          subtitle: const Text('O Início mostra todos os barbeiros; tocando em um, abre a agenda dele.'),
+          value: cfg.modoUmCelular,
+          onChanged: (v) => configRef.update({'modoUmCelular': v}),
+        ),
+      ),
+      const SizedBox(height: 16),
+      const Text('Cor do tema', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+      const SizedBox(height: 8),
+      Wrap(spacing: 10, runSpacing: 10, children: [
+        for (final e in temasCor.entries)
+          InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: () => configRef.update({'tema': e.key}),
+            child: Container(
+              width: 96,
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: cfg.tema == e.key ? e.value.primaria : const Color(0xFFE6E9EE), width: cfg.tema == e.key ? 2.5 : 1),
+              ),
+              child: Column(children: [
+                Container(
+                  height: 34,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(9),
+                    gradient: LinearGradient(colors: [e.value.primaria, e.value.grad1, e.value.grad2]),
+                  ),
+                  child: cfg.tema == e.key ? const Icon(Icons.check, color: Colors.white) : null,
+                ),
+                const SizedBox(height: 4),
+                Text(e.value.nome, textAlign: TextAlign.center, style: const TextStyle(fontSize: 11.5)),
+              ]),
+            ),
+          ),
+      ]),
+      const SizedBox(height: 16),
+      const Text('Barbearia', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+      espaco,
+      TextField(controller: _nome, decoration: rotulo('Nome da barbearia (aparece no app do cliente)')),
+      espaco,
+      TextField(controller: _tel, keyboardType: TextInputType.phone, decoration: rotulo('Telefone / WhatsApp')),
+      espaco,
+      TextField(controller: _end, decoration: rotulo('Endereço')),
+      espaco,
+      const SizedBox(height: 20),
+      const Text('Dados para o contador', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+      espaco,
+      TextField(controller: _razao, decoration: rotulo('Razão social')),
+      espaco,
+      TextField(controller: _cnpj, keyboardType: TextInputType.number, decoration: rotulo('CNPJ')),
+      const SizedBox(height: 20),
+      const Text('Horário de atendimento', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+      espaco,
+      Row(children: [
+        Expanded(child: TextField(controller: _abre, readOnly: true, onTap: () => _hora(_abre), decoration: rotulo('Abre'))),
+        const SizedBox(width: 8),
+        Expanded(child: TextField(controller: _fecha, readOnly: true, onTap: () => _hora(_fecha), decoration: rotulo('Fecha'))),
+      ]),
+      espaco,
+      TextField(controller: _intervalo, keyboardType: TextInputType.number, decoration: rotulo('Intervalo entre horários (min)')),
+      espaco,
+      Wrap(spacing: 6, children: [
+        for (final e in _nomesDias.entries)
+          FilterChip(
+            label: Text(e.value),
+            selected: _dias.contains(e.key),
+            onSelected: (v) => setState(() {
+              if (v) {
+                _dias.add(e.key);
+              } else {
+                _dias.remove(e.key);
+              }
+            }),
+          ),
+      ]),
+      const SizedBox(height: 24),
+      FilledButton.icon(
+        onPressed: _salvando ? null : _salvar,
+        icon: const Icon(Icons.save),
+        label: const Text('Salvar configurações'),
+      ),
+    ]);
+  }
+}

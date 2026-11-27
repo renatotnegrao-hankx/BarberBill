@@ -1,0 +1,409 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/material.dart';
+
+import '../admin/faturamento_page.dart';
+import '../core/config.dart';
+import '../core/util.dart';
+import '../core/widgets.dart';
+
+String _chaveDia(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+/// Caixa do dia: movimentações (comandas, entradas e saídas), valor inicial e saldo.
+class CaixaPage extends StatefulWidget {
+  const CaixaPage({super.key});
+  @override
+  State<CaixaPage> createState() => _CaixaPageState();
+}
+
+class _CaixaPageState extends State<CaixaPage> {
+  DateTime _dia = inicioDia(DateTime.now());
+
+  DocumentReference<Map<String, dynamic>> get _caixaRef => col('caixas').doc(_chaveDia(_dia));
+
+  Future<void> _movimento(bool entrada) async {
+    final desc = TextEditingController();
+    final valor = TextEditingController();
+    String forma = 'Dinheiro';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, setS) => AlertDialog(
+          title: Text(entrada ? 'Entrada no caixa' : 'Saída do caixa'),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              TextField(
+                controller: desc,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: rotulo(entrada ? 'Descrição (ex.: venda avulsa)' : 'Descrição (ex.: vale, compra de café)'),
+              ),
+              espaco,
+              TextField(controller: valor, keyboardType: tecladoValor, decoration: rotulo('Valor', prefixo: r'R$ ')),
+              espaco,
+              DropdownButtonFormField<String>(
+                initialValue: forma,
+                decoration: rotulo('Forma'),
+                items: [for (final f in formasPagamento) DropdownMenuItem(value: f, child: Text(f))],
+                onChanged: (v) => forma = v ?? forma,
+              ),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Voltar')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Lançar')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || parseNum(valor.text) <= 0) return;
+    final agora = DateTime.now();
+    final quando = Timestamp.fromDate(DateTime(_dia.year, _dia.month, _dia.day, agora.hour, agora.minute));
+    await col('lancamentos').add({
+      'tipo': entrada ? 'receber' : 'pagar',
+      'descricao': desc.text.trim().isEmpty ? (entrada ? 'Entrada no caixa' : 'Saída do caixa') : desc.text.trim(),
+      'categoria': entrada ? 'Outras receitas' : 'Outras despesas',
+      'valor': parseNum(valor.text),
+      'vencimento': quando,
+      'status': 'pago',
+      'dataPagamento': quando,
+      'formaPagamento': forma,
+      'origem': 'caixa',
+      'criadoEm': FieldValue.serverTimestamp(),
+    });
+  }
+
+  Future<void> _valorInicial(double atual) async {
+    final ctl = TextEditingController(text: atual.toStringAsFixed(2).replaceAll('.', ','));
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Valor inicial (troco)'),
+        content: TextField(controller: ctl, keyboardType: tecladoValor, decoration: rotulo('Valor', prefixo: r'R$ ')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Voltar')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Salvar')),
+        ],
+      ),
+    );
+    if (ok == true) {
+      await _caixaRef.set({'valorInicial': parseNum(ctl.text), 'abertoEm': FieldValue.serverTimestamp()}, SetOptions(merge: true));
+    }
+  }
+
+  Future<void> _encerrar(double saldo, Map<String, double> porForma) async {
+    if (!await confirmar(context, 'Encerrar o caixa de ${fmtData(_dia)} com saldo de ${brl(saldo)}?', ok: 'Encerrar')) return;
+    await _caixaRef.set({
+      'status': 'fechado',
+      'saldoFinal': saldo,
+      'porForma': porForma,
+      'fechadoEm': FieldValue.serverTimestamp(),
+      'fechadoPor': auth.currentUser?.email,
+    }, SetOptions(merge: true));
+    if (mounted) aviso(context, 'Caixa encerrado.');
+  }
+
+  Widget _botaoRedondo(IconData icone, Color fundo, Color cor, String dica, VoidCallback onTap) => Padding(
+        padding: const EdgeInsets.only(left: 14),
+        child: Tooltip(
+          message: dica,
+          child: Material(
+            color: fundo,
+            shape: const CircleBorder(),
+            elevation: 2,
+            child: InkWell(customBorder: const CircleBorder(), onTap: onTap, child: SizedBox(width: 54, height: 54, child: Icon(icone, color: cor))),
+          ),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final fim = _dia.add(const Duration(days: 1));
+    final nome = str(auth.currentUser?.displayName).isNotEmpty ? auth.currentUser!.displayName! : 'Caixa';
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: _caixaRef.snapshots(),
+      builder: (c, cs) {
+        final caixa = cs.data?.data() ?? {};
+        final inicial = toDouble(caixa['valorInicial']);
+        final fechado = caixa['status'] == 'fechado';
+        return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: col('lancamentos')
+              .where('dataPagamento', isGreaterThanOrEqualTo: Timestamp.fromDate(_dia))
+              .where('dataPagamento', isLessThan: Timestamp.fromDate(fim))
+              .snapshots(),
+          builder: (c, s) {
+            final docs = (s.data?.docs ?? <Doc>[]).where((d) => d.data()['status'] == 'pago').toList()
+              ..sort((a, b) => toDate(a.data()['dataPagamento'])!.compareTo(toDate(b.data()['dataPagamento'])!));
+            double saldo = inicial;
+            final porForma = <String, double>{};
+            for (final d in docs) {
+              final v = toDouble(d.data()['valor']);
+              final ent = d.data()['tipo'] == 'receber';
+              saldo += ent ? v : -v;
+              final f = str(d.data()['formaPagamento']).isEmpty ? 'Outro' : str(d.data()['formaPagamento']);
+              porForma[f] = (porForma[f] ?? 0) + (ent ? v : -v);
+            }
+            return Scaffold(
+              appBar: AppBar(
+                title: Text('Caixa: $nome'),
+                actions: [
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: FilledButton.tonal(
+                      onPressed: fechado ? null : () => _encerrar(saldo, porForma),
+                      child: Text(fechado ? 'Encerrado' : 'Encerrar'),
+                    ),
+                  ),
+                ],
+              ),
+              body: Column(children: [
+                SeletorDia(dia: _dia, onChanged: (d) => setState(() => _dia = d)),
+                const Secao('Movimentações'),
+                Expanded(
+                  child: s.hasError
+                      ? ErroTela(s.error)
+                      : docs.isEmpty
+                          ? const Vazio('Nenhuma movimentação neste dia. As O.S. finalizadas aparecem aqui.', icone: Icons.point_of_sale)
+                          : ListView(children: [
+                              for (final d in docs)
+                                LinhaBorda(
+                                  cor: d.data()['tipo'] == 'receber' ? verdeOk : vermelho,
+                                  titulo: str(d.data()['descricao']),
+                                  subtitulo: '${fmtHora(toDate(d.data()['dataPagamento'])!)} • ${str(d.data()['formaPagamento'])}',
+                                  trailing: Text(brl(toDouble(d.data()['valor'])),
+                                      style: TextStyle(
+                                          fontWeight: FontWeight.w700, color: d.data()['tipo'] == 'receber' ? verdeOk : vermelho)),
+                                ),
+                            ]),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
+                  child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                    _botaoRedondo(Icons.description_outlined, const Color(0xFFDBE7FB), const Color(0xFF1D4FA0), 'Relatório',
+                        () => abrirTela(context, 'Relatório do contador', const FaturamentoPage())),
+                    if (!fechado)
+                      _botaoRedondo(Icons.local_bar_outlined, const Color(0xFFFFF0D6), const Color(0xFFB5651D), 'Venda de consumíveis',
+                          () => Navigator.push(context, MaterialPageRoute(builder: (_) => const VendaConsumiveisPage()))),
+                    if (!fechado) _botaoRedondo(Icons.add, const Color(0xFFD4F4DC), verdeOk, 'Entrada', () => _movimento(true)),
+                    if (!fechado) _botaoRedondo(Icons.remove, const Color(0xFFF8D3D0), vermelho, 'Saída', () => _movimento(false)),
+                    if (!fechado)
+                      _botaoRedondo(Icons.edit_outlined, const Color(0xFF26292E), Colors.white, 'Valor inicial', () => _valorInicial(inicial)),
+                  ]),
+                ),
+                Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 10),
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+                    boxShadow: [BoxShadow(color: azulMarinho.withAlpha(20), blurRadius: 16, offset: const Offset(0, -4))],
+                  ),
+                  child: Column(children: [
+                    _linha('Data', fmtData(_dia)),
+                    _linha('Valor inicial', brl(inicial)),
+                    Row(children: [
+                      const Expanded(child: Text('Saldo', style: TextStyle(color: Color(0xFF6B7684)))),
+                      Text(brl(saldo), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
+                    ]),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: () => showModalBottomSheet(
+                          context: context,
+                          showDragHandle: true,
+                          builder: (c) => SafeArea(
+                            child: Column(mainAxisSize: MainAxisSize.min, children: [
+                              const ListTile(title: Text('Saldo por forma de pagamento', style: TextStyle(fontWeight: FontWeight.w700))),
+                              for (final e in porForma.entries) ListTile(title: Text(e.key), trailing: Text(brl(e.value))),
+                              if (porForma.isEmpty) const ListTile(title: Text('Sem movimentos.')),
+                            ]),
+                          ),
+                        ),
+                        child: const Text('Detalhes →'),
+                      ),
+                    ),
+                  ]),
+                ),
+              ]),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _linha(String a, String b) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Row(children: [
+          Expanded(child: Text(a, style: const TextStyle(color: Color(0xFF6B7684)))),
+          Text(b, style: const TextStyle(fontWeight: FontWeight.w600)),
+        ]),
+      );
+}
+
+/// Seletor de dia com setas (‹ hoje ›).
+class SeletorDia extends StatelessWidget {
+  final DateTime dia;
+  final ValueChanged<DateTime> onChanged;
+  const SeletorDia({super.key, required this.dia, required this.onChanged});
+  @override
+  Widget build(BuildContext context) {
+    final hoje = mesmoDia(dia, DateTime.now());
+    return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+      IconButton(icon: const Icon(Icons.chevron_left, color: azulAcao), onPressed: () => onChanged(dia.subtract(const Duration(days: 1)))),
+      TextButton(
+        onPressed: () async {
+          final d = await escolherData(context, dia);
+          if (d != null) onChanged(inicioDia(d));
+        },
+        child: Text(hoje ? 'Hoje, ${fmtData(dia)}' : fmtData(dia), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+      ),
+      IconButton(icon: const Icon(Icons.chevron_right, color: azulAcao), onPressed: () => onChanged(dia.add(const Duration(days: 1)))),
+    ]);
+  }
+}
+
+/// Venda de consumíveis no caixa (cervejas, refrigerantes, salgadinhos...).
+/// Os produtos são os itens do Estoque com "preço de venda". A venda entra no caixa,
+/// no fluxo de caixa e no faturamento, e dá baixa no estoque.
+class VendaConsumiveisPage extends StatefulWidget {
+  const VendaConsumiveisPage({super.key});
+  @override
+  State<VendaConsumiveisPage> createState() => _VendaConsumiveisPageState();
+}
+
+class _VendaConsumiveisPageState extends State<VendaConsumiveisPage> {
+  final Map<String, int> _qtd = {};
+  final _cliente = TextEditingController();
+  String _forma = 'Dinheiro';
+  bool _salvando = false;
+
+  Future<void> _registrar(List<Doc> itens) async {
+    final vendidos = itens.where((d) => (_qtd[d.id] ?? 0) > 0).toList();
+    if (vendidos.isEmpty) return aviso(context, 'Escolha pelo menos um produto.');
+    setState(() => _salvando = true);
+    try {
+      final agora = Timestamp.now();
+      final total = vendidos.fold<double>(0, (a, d) => a + _qtd[d.id]! * toDouble(d.data()['precoVenda']));
+      final descricao = vendidos.map((d) => '${_qtd[d.id]}x ${d.data()['nome']}').join(', ');
+      final batch = db.batch();
+      final lanc = col('lancamentos').doc();
+      batch.set(lanc, {
+        'tipo': 'receber',
+        'descricao': 'Venda: $descricao',
+        'categoria': 'Venda de produtos',
+        'cliente': _cliente.text.trim(),
+        'valor': total,
+        'vencimento': agora,
+        'status': 'pago',
+        'dataPagamento': agora,
+        'formaPagamento': _forma,
+        'origem': 'venda',
+        'itens': [
+          for (final d in vendidos)
+            {'itemId': d.id, 'nome': d.data()['nome'], 'qtd': _qtd[d.id], 'preco': toDouble(d.data()['precoVenda'])},
+        ],
+        'criadoEm': FieldValue.serverTimestamp(),
+      });
+      for (final d in vendidos) {
+        batch.update(d.reference, {'quantidade': FieldValue.increment(-_qtd[d.id]!)});
+        batch.set(col('estoque_movs').doc(), {
+          'itemId': d.id,
+          'itemNome': d.data()['nome'],
+          'tipo': 'saida',
+          'origem': 'venda',
+          'qtd': _qtd[d.id],
+          'data': agora,
+          'obs': 'Venda no caixa${_cliente.text.trim().isEmpty ? '' : ' — ${_cliente.text.trim()}'}',
+        });
+      }
+      await batch.commit();
+      if (!mounted) return;
+      aviso(context, 'Venda de ${brl(total)} registrada no caixa.');
+      Navigator.pop(context);
+    } catch (e) {
+      if (mounted) aviso(context, 'Erro ao registrar: $e');
+    } finally {
+      if (mounted) setState(() => _salvando = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Venda de consumíveis')),
+      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: col('estoque_itens').orderBy('nome').snapshots(),
+        builder: (c, s) {
+          if (s.hasError) return ErroTela(s.error);
+          if (!s.hasData) return const Center(child: CircularProgressIndicator());
+          final itens = s.data!.docs.where((d) => toDouble(d.data()['precoVenda']) > 0).toList();
+          if (itens.isEmpty) {
+            return const Vazio(
+              'Cadastre os produtos de venda em Estoque (cerveja, refrigerante, salgadinho...) e preencha o "preço de venda".',
+              icone: Icons.local_bar_outlined,
+            );
+          }
+          final total = itens.fold<double>(0, (a, d) => a + (_qtd[d.id] ?? 0) * toDouble(d.data()['precoVenda']));
+          return Column(children: [
+            Expanded(
+              child: ListView(children: [
+                for (final d in itens)
+                  Builder(builder: (context) {
+                    final n = _qtd[d.id] ?? 0;
+                    final saldo = toDouble(d.data()['quantidade']);
+                    return ListTile(
+                      title: Text(str(d.data()['nome']), style: const TextStyle(fontWeight: FontWeight.w600)),
+                      subtitle: Text('${brl(toDouble(d.data()['precoVenda']))} • estoque ${fmtNum(saldo)}',
+                          style: TextStyle(color: saldo <= 0 ? vermelho : null)),
+                      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                        IconButton(
+                          icon: const Icon(Icons.remove_circle_outline),
+                          onPressed: n == 0 ? null : () => setState(() => _qtd[d.id] = n - 1),
+                        ),
+                        SizedBox(width: 26, child: Text('$n', textAlign: TextAlign.center, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
+                        IconButton(
+                          icon: const Icon(Icons.add_circle, color: verdeOk),
+                          onPressed: () => setState(() => _qtd[d.id] = n + 1),
+                        ),
+                      ]),
+                    );
+                  }),
+              ]),
+            ),
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: Column(children: [
+                  TextField(controller: _cliente, decoration: rotulo('Cliente (opcional)')),
+                  const SizedBox(height: 8),
+                  Row(children: [
+                    const Expanded(child: Text('Pagamento', style: TextStyle(color: Color(0xFF6B7684)))),
+                    DropdownButton<String>(
+                      value: _forma,
+                      underline: const SizedBox(),
+                      items: [for (final f in formasPagamento) DropdownMenuItem(value: f, child: Text(f))],
+                      onChanged: (v) => setState(() => _forma = v ?? _forma),
+                    ),
+                  ]),
+                  Row(children: [
+                    const Expanded(child: Text('Total', style: TextStyle(fontSize: 18, color: Color(0xFF6B7684)))),
+                    Text(brl(total), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
+                  ]),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: (_salvando || total <= 0) ? null : () => _registrar(itens),
+                      icon: const Icon(Icons.point_of_sale),
+                      label: const Text('Registrar venda no caixa'),
+                    ),
+                  ),
+                ]),
+              ),
+            ),
+          ]);
+        },
+      ),
+    );
+  }
+}
