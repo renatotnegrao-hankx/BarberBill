@@ -498,10 +498,10 @@ class _BarraInferior extends StatelessWidget {
 PreferredSizeWidget barraAzul(BuildContext context, String titulo, {List<Widget>? acoes}) {
   return AppBar(
     backgroundColor: fundoApp,
-    foregroundColor: Colors.white,
+    foregroundColor: textoApp,
     centerTitle: false,
-    titleTextStyle: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w700),
-    iconTheme: const IconThemeData(color: Colors.white),
+    titleTextStyle: TextStyle(color: textoApp, fontSize: 19, fontWeight: FontWeight.w700),
+    iconTheme: IconThemeData(color: textoApp),
     leading: Padding(
       padding: const EdgeInsets.all(9),
       child: ClipRRect(borderRadius: BorderRadius.circular(9), child: const LogoBarbearia(tamanho: 38)),
@@ -518,10 +518,10 @@ void abrirTelaAzul(BuildContext context, String titulo, Widget corpo) {
       builder: (_) => Scaffold(
         appBar: AppBar(
           backgroundColor: fundoApp,
-          foregroundColor: Colors.white,
+          foregroundColor: textoApp,
           centerTitle: false,
-          iconTheme: const IconThemeData(color: Colors.white),
-          titleTextStyle: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700),
+          iconTheme: IconThemeData(color: textoApp),
+          titleTextStyle: TextStyle(color: textoApp, fontSize: 18, fontWeight: FontWeight.w700),
           title: Text(titulo),
         ),
         body: corpo,

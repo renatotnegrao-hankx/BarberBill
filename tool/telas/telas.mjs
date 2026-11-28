@@ -51,6 +51,7 @@ await rotulos();
 await foto('inicio');
 await p.mouse.wheel({ deltaY: 700 }); await foto('inicio-agenda');
 await toque('Agenda', { exato: true }); await foto('agenda-dia');
+await toque('Dia', { exato: true }); await foto('agenda-dia2');
 await toque('Semana', { exato: true }); await foto('agenda-semana');
 await toque('O.S.', { exato: true }); await foto('os');
 await toque('Caixa', { exato: true }); await foto('caixa');
@@ -61,7 +62,8 @@ for (const item of ['Clientes', 'Financeiro', 'Produtos', 'Serviços', 'Aluguel 
 }
 // desktop
 await p.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1.5 });
-await espera(3000);
-await toque('Agenda', { exato: true }); await foto('desktop-agenda');
-await toque('Início', { exato: true }); await foto('desktop-inicio');
+await espera(9000);
+await foto('desktop-inicio');
+await toque('Agendas', { exato: true, espera: 6000 }); await toque('Dia', { exato: true, espera: 4000 }); await foto('desktop-agenda');
+await toque('Financeiro', { exato: true, espera: 5000 }); await foto('desktop-financeiro');
 await b.close();
