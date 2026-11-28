@@ -109,7 +109,10 @@ class _BarbeiroShellState extends State<BarbeiroShell> {
             onPressed: () => abrirTelaAzul(context, 'Bloquear minha agenda', BloqueioAgendaPage(profissionalId: meuProfissionalId)),
           ),
         ]),
-        body: AgendaProPage(profissionalId: meuProfissionalId, fixo: true),
+        body: Column(children: [
+          const _ProximoClienteBarbeiro(),
+          Expanded(child: AgendaProPage(profissionalId: meuProfissionalId, fixo: true)),
+        ]),
       ),
       Scaffold(appBar: barraAzul(context, 'Minhas comissões'), body: const MinhasComissoesPage()),
       Scaffold(appBar: barraAzul(context, 'Perfil'), body: const _PerfilBarbeiro()),
@@ -231,6 +234,66 @@ class _PerfilBarbeiro extends StatelessWidget {
             child: const Text('Sair da equipe', style: TextStyle(color: vermelho)),
           ),
         ]);
+      },
+    );
+  }
+}
+
+
+/// Próximo cliente do próprio barbeiro, no topo da agenda dele.
+class _ProximoClienteBarbeiro extends StatelessWidget {
+  const _ProximoClienteBarbeiro();
+
+  @override
+  Widget build(BuildContext context) {
+    final agora = DateTime.now();
+    final hoje = inicioDia(agora);
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: col('agendamentos')
+          .where('profissionalId', isEqualTo: meuProfissionalId)
+          .where('data', isGreaterThanOrEqualTo: Timestamp.fromDate(agora))
+          .orderBy('data')
+          .limit(10)
+          .snapshots(),
+      builder: (c, s) {
+        final prox = primeiroOuNulo((s.data?.docs ?? <Doc>[])
+            .where((d) => d.data()['status'] == 'agendado' && d.data()['tipo'] != 'bloqueio'));
+        final quando = prox == null ? null : toDate(prox.data()['data'])!;
+        final dia = quando == null
+            ? ''
+            : mesmoDia(quando, hoje)
+                ? 'Hoje'
+                : mesmoDia(quando, hoje.add(const Duration(days: 1)))
+                    ? 'Amanhã'
+                    : fmtData(quando);
+        return Container(
+          margin: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(colors: gradEscuro),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: linhaCor),
+          ),
+          child: Row(children: [
+            Container(
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(color: dourado, borderRadius: BorderRadius.circular(14)),
+              child: const Icon(Icons.person, color: corSobreAcao),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('Próximo cliente', style: TextStyle(color: textoSuave, fontSize: 13)),
+                Text(prox == null ? 'Nenhum horário marcado' : str(prox.data()['clienteNome']),
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+                if (prox != null)
+                  Text('$dia às ${fmtHora(quando!)} · ${str(prox.data()['servicoNome'])}',
+                      style: const TextStyle(color: dourado, fontWeight: FontWeight.w600, fontSize: 13)),
+              ]),
+            ),
+          ]),
+        );
       },
     );
   }

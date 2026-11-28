@@ -594,7 +594,7 @@ class InicioProPage extends StatelessWidget {
             final docs = (s.data?.docs ?? <Doc>[]).where((d) => d.data()['status'] != 'cancelado' && d.data()['tipo'] != 'bloqueio').toList();
             final deHoje = docs.where((d) => mesmoDia(toDate(d.data()['data'])!, hoje)).toList();
             final concluidos = deHoje.where((d) => d.data()['status'] == 'concluido').length;
-            final prox = primeiroOuNulo(docs.where((d) => d.data()['status'] == 'agendado' && toDate(d.data()['data'])!.isAfter(agora)));
+            final proxGeral = primeiroOuNulo(docs.where((d) => d.data()['status'] == 'agendado' && toDate(d.data()['data'])!.isAfter(agora)));
             final amanha = hoje.add(const Duration(days: 1));
             final pend = docs.where((d) =>
                 mesmoDia(toDate(d.data()['data'])!, amanha) && d.data()['status'] == 'agendado' && d.data()['confirmado'] != true).length;
@@ -620,7 +620,20 @@ class InicioProPage extends StatelessWidget {
                     ),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: Container(
+                      child: ValueListenableBuilder<String?>(
+                        valueListenable: barbeiroEmFoco,
+                        builder: (context, foco, _) {
+                        final usarFoco = cfg.modoUmCelular && foco != null;
+                        final prox = usarFoco
+                            ? primeiroOuNulo(docs.where((d) =>
+                                d.data()['profissionalId'] == foco &&
+                                d.data()['status'] == 'agendado' &&
+                                toDate(d.data()['data'])!.isAfter(agora)))
+                            : proxGeral;
+                        return AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 250),
+                        child: Container(
+                        key: ValueKey('prox_${foco ?? ''}_${prox?.id ?? ''}'),
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
                           color: superficie,
@@ -631,7 +644,7 @@ class InicioProPage extends StatelessWidget {
                           const Text('Próximo cliente', style: TextStyle(color: textoSuave)),
                           const SizedBox(height: 4),
                           if (prox == null)
-                            const Text('—')
+                            Text(usarFoco ? 'Sem horários marcados' : '—', style: const TextStyle(color: textoSuave))
                           else ...[
                             Text(str(prox.data()['clienteNome']), maxLines: 1, overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
@@ -642,6 +655,9 @@ class InicioProPage extends StatelessWidget {
                             ),
                           ],
                         ]),
+                      ),
+                        );
+                        },
                       ),
                     ),
                   ]),
@@ -709,6 +725,9 @@ class InicioProPage extends StatelessWidget {
 
 /// Modo "um só celular": carrossel de barbeiros no Início. O do meio fica maior e destacado;
 /// os laterais ficam menores. Tocando num lateral, ele vem para o meio; tocando no do meio, abre a agenda dele.
+/// Barbeiro em destaque no carrossel do Início (o "Próximo cliente" acompanha).
+final barbeiroEmFoco = ValueNotifier<String?>(null);
+
 class _BarbeirosHoje extends StatefulWidget {
   final List<Doc> agendamentosHoje;
   const _BarbeirosHoje({required this.agendamentosHoje});
@@ -761,6 +780,10 @@ class _BarbeirosHojeState extends State<_BarbeirosHoje> {
         final profs = (s.data?.docs ?? <Doc>[]).where((d) => d.data()['ativo'] != false).toList();
         if (profs.isEmpty) return const SizedBox();
         if (_atual >= profs.length) _atual = 0;
+        final idFoco = profs[_atual].id;
+        if (barbeiroEmFoco.value != idFoco) {
+          WidgetsBinding.instance.addPostFrameCallback((_) => barbeiroEmFoco.value = idFoco);
+        }
         return Padding(
           padding: const EdgeInsets.only(top: 8),
           child: Column(children: [
@@ -772,7 +795,10 @@ class _BarbeirosHojeState extends State<_BarbeirosHoje> {
               child: PageView.builder(
                 controller: _pagina,
                 itemCount: profs.length,
-                onPageChanged: (i) => setState(() => _atual = i),
+                onPageChanged: (i) {
+                  setState(() => _atual = i);
+                  barbeiroEmFoco.value = profs[i].id;
+                },
                 itemBuilder: (context, i) {
                   final p = profs[i];
                   final nome = str(p.data()['nome']);
