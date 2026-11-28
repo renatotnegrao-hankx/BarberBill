@@ -5,6 +5,20 @@ import '../core/util.dart';
 import '../core/widgets.dart';
 
 /// Cadastro de serviços (tabela de preços) e pacotes de serviços.
+/// Página só de serviços (menu "Serviços").
+class ServicosSoPage extends StatelessWidget {
+  const ServicosSoPage({super.key});
+  @override
+  Widget build(BuildContext context) => _ListaServicos();
+}
+
+/// Página só de pacotes (menu "Pacotes").
+class PacotesPage extends StatelessWidget {
+  const PacotesPage({super.key});
+  @override
+  Widget build(BuildContext context) => _ListaPacotes();
+}
+
 class ServicosPage extends StatelessWidget {
   const ServicosPage({super.key});
 
@@ -71,6 +85,7 @@ class _ServicoFormState extends State<ServicoForm> {
   late final _nome = TextEditingController(text: str(m['nome']));
   late final _preco = TextEditingController(text: m['preco'] == null ? '' : toDouble(m['preco']).toStringAsFixed(2).replaceAll('.', ','));
   late final _duracao = TextEditingController(text: m['duracaoMin'] == null ? '30' : '${toInt(m['duracaoMin'])}');
+  late final _descServ = TextEditingController(text: str(m['descricao']));
   late bool _ativo = m['ativo'] != false;
   late final List<Map<String, dynamic>> _consumos =
       ((m['consumos'] as List?) ?? []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
@@ -120,6 +135,7 @@ class _ServicoFormState extends State<ServicoForm> {
       'preco': parseNum(_preco.text),
       'duracaoMin': int.tryParse(_duracao.text.trim()) ?? 30,
       'ativo': _ativo,
+      'descricao': _descServ.text.trim(),
       'consumos': _consumos,
     };
     if (widget.doc == null) {
@@ -154,6 +170,8 @@ class _ServicoFormState extends State<ServicoForm> {
         TextField(controller: _preco, keyboardType: tecladoValor, decoration: rotulo('Preço', prefixo: r'R$ ')),
         espaco,
         TextField(controller: _duracao, keyboardType: TextInputType.number, decoration: rotulo('Duração (minutos)')),
+        espaco,
+        TextField(controller: _descServ, maxLines: 2, textCapitalization: TextCapitalization.sentences, decoration: rotulo('Descrição (aparece para o cliente)')),
         SwitchListTile(title: const Text('Ativo (aparece para agendar)'), value: _ativo, onChanged: (v) => setState(() => _ativo = v)),
         const Divider(),
         const Text('Materiais consumidos (baixa automática ao concluir)', style: TextStyle(fontWeight: FontWeight.bold)),
@@ -227,6 +245,7 @@ class _PacoteFormState extends State<PacoteForm> {
   late final _desc = TextEditingController(text: str(m['descricao']));
   late final _preco = TextEditingController(text: m['preco'] == null ? '' : toDouble(m['preco']).toStringAsFixed(2).replaceAll('.', ','));
   late final _validade = TextEditingController(text: m['validadeDias'] == null ? '30' : '${toInt(m['validadeDias'])}');
+  late final _condicoes = TextEditingController(text: str(m['condicoes']));
   late bool _ativo = m['ativo'] != false;
   late final Map<String, int> _qtd = {
     for (final e in ((m['itens'] as List?) ?? []).whereType<Map>()) str(e['servicoId']): toInt(e['qtd']),
@@ -243,6 +262,7 @@ class _PacoteFormState extends State<PacoteForm> {
     final dados = {
       'nome': _nome.text.trim(),
       'descricao': _desc.text.trim(),
+      'condicoes': _condicoes.text.trim(),
       'preco': parseNum(_preco.text),
       'validadeDias': int.tryParse(_validade.text.trim()) ?? 30,
       'ativo': _ativo,
@@ -320,6 +340,8 @@ class _PacoteFormState extends State<PacoteForm> {
             ),
             espaco,
             TextField(controller: _validade, keyboardType: TextInputType.number, decoration: rotulo('Validade (dias)')),
+            espaco,
+            TextField(controller: _condicoes, maxLines: 2, textCapitalization: TextCapitalization.sentences, decoration: rotulo('Condições de uso (ex.: não cumulativo, agendar com 1 dia)')),
             SwitchListTile(title: const Text('Ativo (visível para clientes)'), value: _ativo, onChanged: (v) => setState(() => _ativo = v)),
             const SizedBox(height: 12),
             FilledButton(onPressed: () => _salvar(servicos), child: const Text('Salvar')),

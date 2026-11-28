@@ -226,7 +226,7 @@ class _LoginPageState extends State<LoginPage> {
                         label: const Text('Ver demonstração (dados de exemplo)'),
                       ),
                       const SizedBox(height: 4),
-                      const Text('Abre uma barbearia fictícia completa, sem cadastro.',
+                      Text('Abre uma barbearia fictícia completa, sem cadastro.',
                           textAlign: TextAlign.center, style: TextStyle(color: textoSuave, fontSize: 12)),
                     ],
                     if (widget.podeTrocarPerfil) ...[

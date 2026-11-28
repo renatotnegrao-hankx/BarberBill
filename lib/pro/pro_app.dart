@@ -13,11 +13,13 @@ import '../admin/estoque_page.dart';
 import '../admin/faturamento_page.dart';
 import '../admin/financeiro_page.dart';
 import '../admin/fluxo_caixa_page.dart';
+import '../admin/produtos_page.dart';
 import '../admin/servicos_page.dart';
 import '../auth/login_page.dart';
 import '../chat/chat_pages.dart';
 import '../core/agenda_service.dart';
 import '../core/config.dart';
+import '../core/perfil.dart' show ItemTema, BotaoTema;
 import '../core/demo.dart';
 import '../core/util.dart';
 import '../core/widgets.dart';
@@ -227,26 +229,31 @@ class _ProShellState extends State<ProShell> {
 
   /// Versão para computador (navegador) e tablet deitado: menu lateral com todos os módulos.
   Widget _desktop(AppConfig cfg) {
-    final secoes = <(String?, String, IconData, Widget Function())>[
-      ('PRINCIPAL', 'Início', Icons.home_outlined, () => InicioProPage(irPara: (i) => setState(() => _secao = const [0, 2, 1, 3, 17][i]), assinatura: _assinatura, semBarra: true)),
-      (null, 'Agenda', Icons.calendar_month, () => const AgendaProPage()),
+    late final List<(String?, String, IconData, Widget Function())> secoes;
+    int idx(String nome) => secoes.indexWhere((x) => x.$2 == nome);
+    secoes = <(String?, String, IconData, Widget Function())>[
+      ('OPERAÇÃO', 'Início', Icons.home_outlined,
+          () => InicioProPage(irPara: (i) => setState(() => _secao = idx(const ['Início', 'O.S.', 'Agendas', 'Caixa', 'Empresa'][i])), assinatura: _assinatura, semBarra: true)),
+      (null, 'Agendas', Icons.calendar_month, () => const AgendaProPage()),
       (null, 'O.S.', Icons.receipt_long_outlined, () => const ComandasPage()),
       (null, 'Caixa', Icons.attach_money, () => const CaixaPage()),
       (null, 'Venda de consumíveis', Icons.local_bar_outlined, () => const VendaConsumiveisPage()),
-      (null, 'Clientes', Icons.people_outline, () => const ClientesPage()),
       (null, 'Lembretes', Icons.notifications_none, () => const LembretesPage()),
       (null, 'Chat', Icons.chat_bubble_outline, () => const ChatListaAdminPage()),
-      ('FINANCEIRO', 'Calendário financeiro', Icons.event_note, () => const FluxoCaixaPage()),
+      ('GESTÃO', 'Barbeiros', Icons.groups_outlined, () => const EquipePage()),
+      (null, 'Clientes', Icons.people_outline, () => const ClientesPage()),
+      (null, 'Serviços', Icons.content_cut, () => const ServicosSoPage()),
+      (null, 'Pacotes', Icons.card_giftcard, () => const PacotesPage()),
+      (null, 'Produtos', Icons.sell_outlined, () => const ProdutosPage()),
+      (null, 'Estoque', Icons.inventory_2_outlined, () => const EstoquePage()),
+      ('FINANCEIRO', 'Financeiro', Icons.event_note, () => const FluxoCaixaPage()),
       (null, 'Contas a receber', Icons.download_for_offline_outlined, () => const FinanceiroPage(inicial: 0)),
       (null, 'Contas a pagar', Icons.credit_card, () => const FinanceiroPage(inicial: 1)),
       (null, 'Relatório do contador', Icons.insert_chart_outlined, () => const FaturamentoPage()),
-      ('BARBEARIA', 'Estoque', Icons.inventory_2_outlined, () => const EstoquePage()),
-      (null, 'Equipe e comissões', Icons.groups_outlined, () => const EquipePage()),
-      (null, 'Jornada dos barbeiros', Icons.schedule, () => const JornadaPage()),
+      ('ESPAÇOS', 'Aluguel de Espaços', Icons.chair_outlined, () => const DonoCadeirasPage()),
+      ('AJUSTES', 'Horário de trabalho', Icons.schedule, () => const JornadaPage()),
       (null, 'Bloquear agenda', Icons.block, () => const BloqueioAgendaPage()),
-      (null, 'Serviços e pacotes', Icons.content_cut, () => const ServicosPage()),
       (null, 'Empresa', Icons.info_outline, () => const ConfigPage()),
-      (null, 'Aluguel de cadeiras', Icons.chair_outlined, () => const DonoCadeirasPage()),
       (null, 'Assinatura', Icons.workspace_premium_outlined, () => AssinaturaProPage(servico: _assinatura)),
     ];
     if (_secao >= secoes.length) _secao = 0;
@@ -317,6 +324,8 @@ class _ProShellState extends State<ProShell> {
                   Expanded(
                     child: Text(temBarraPropria ? '' : atual.$2, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
                   ),
+                  const BotaoTema(),
+                  const SizedBox(width: 6),
                   OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(minimumSize: const Size(40, 42)),
                     onPressed: () async {
@@ -960,18 +969,26 @@ class _MenuProPageState extends State<MenuProPage> {
           destaque: cfg.emTeste,
           onTap: () => abrir('Assinatura', AssinaturaProPage(servico: widget.assinatura)),
         ),
-        CartaoMenu(cor: const Color(0xFF3AA64C), icone: Icons.info_outline, titulo: 'Empresa', subtitulo: 'Nome, logo, endereço, horário e dados fiscais', onTap: () => abrir('Empresa', const ConfigPage())),
-        CartaoMenu(cor: const Color(0xFF8FB33A), icone: Icons.list, titulo: 'Serviços e pacotes', subtitulo: 'Tabela de preços e pacotes de serviços', onTap: () => abrir('Serviços e pacotes', const ServicosPage())),
-        CartaoMenu(cor: const Color(0xFFC2412D), icone: Icons.groups_outlined, titulo: 'Equipe e comissões', subtitulo: 'Barbeiros terceirizados, fechamento e histórico', onTap: () => abrir('Equipe e comissões', const EquipePage())),
-        CartaoMenu(cor: const Color(0xFF2E5A2F), icone: Icons.schedule, titulo: 'Horário de trabalho', subtitulo: 'Jornada de cada barbeiro', onTap: () => abrir('Horário de trabalho', const JornadaPage())),
-        CartaoMenu(cor: const Color(0xFF0F9D9A), icone: Icons.chair_outlined, titulo: 'Aluguel de cadeiras', subtitulo: 'Alugue cadeiras por dia, turno ou mês para outros barbeiros', onTap: () => abrir('Aluguel de cadeiras', const DonoCadeirasPage())),
-        CartaoMenu(cor: const Color(0xFF3F3F46), icone: Icons.block, titulo: 'Bloquear agenda', subtitulo: 'Folga, férias ou compromisso: um período, um dia ou vários dias', onTap: () => abrir('Bloquear agenda', const BloqueioAgendaPage())),
-        CartaoMenu(cor: const Color(0xFF6B2FB5), icone: Icons.attach_money, titulo: 'Financeiro', subtitulo: 'Calendário financeiro, contas a pagar e a receber', onTap: () => abrir('Calendário financeiro', const FluxoCaixaPage())),
+        const _TituloMenu('Gestão'),
+        CartaoMenu(cor: const Color(0xFFC2412D), icone: Icons.groups_outlined, titulo: 'Barbeiros', subtitulo: 'Equipe, fotos, comissões e acessos', onTap: () => abrir('Barbeiros', const EquipePage())),
+        CartaoMenu(cor: const Color(0xFF1B4A7A), icone: Icons.people_outline, titulo: 'Clientes', subtitulo: 'Clientes da barbearia', onTap: () => abrir('Clientes', const ClientesPage())),
+        CartaoMenu(cor: const Color(0xFF8FB33A), icone: Icons.content_cut, titulo: 'Serviços', subtitulo: 'Preço, duração e descrição', onTap: () => abrir('Serviços', const ServicosSoPage())),
+        CartaoMenu(cor: const Color(0xFFD08A1E), icone: Icons.card_giftcard, titulo: 'Pacotes', subtitulo: 'Combos de serviços com condições', onTap: () => abrir('Pacotes', const PacotesPage())),
+        CartaoMenu(cor: const Color(0xFF0E7C86), icone: Icons.sell_outlined, titulo: 'Produtos', subtitulo: 'Produtos à venda e materiais', onTap: () => abrir('Produtos', const ProdutosPage())),
         CartaoMenu(cor: const Color(0xFF1F6FBF), icone: Icons.inventory_2_outlined, titulo: 'Estoque', subtitulo: 'Nota fiscal, entrada manual e baixa de consumo', onTap: () => abrir('Estoque', const EstoquePage())),
-        CartaoMenu(cor: const Color(0xFF25A55A), icone: Icons.notifications_none, titulo: 'Lembretes', subtitulo: 'Confirme os horários pelo WhatsApp', onTap: () => abrir('Lembretes', const LembretesPage())),
+        const _TituloMenu('Financeiro'),
+        CartaoMenu(cor: const Color(0xFF6B2FB5), icone: Icons.attach_money, titulo: 'Financeiro', subtitulo: 'Calendário financeiro, contas a pagar e a receber', onTap: () => abrir('Financeiro', const FluxoCaixaPage())),
         CartaoMenu(cor: const Color(0xFFD08A1E), icone: Icons.insert_chart_outlined, titulo: 'Relatório do contador', subtitulo: 'Recebimentos e despesas do mês', onTap: () => abrir('Relatório do contador', const FaturamentoPage())),
-        CartaoMenu(cor: const Color(0xFF1B4A7A), icone: Icons.people_outline, titulo: 'Clientes', subtitulo: 'Clientes que usam o app BarberBill', onTap: () => abrir('Clientes', const ClientesPage())),
+        const _TituloMenu('Espaços'),
+        CartaoMenu(cor: const Color(0xFF0F9D9A), icone: Icons.chair_outlined, titulo: 'Aluguel de Espaços', subtitulo: 'Anuncie cadeiras e salas e aprove pedidos', onTap: () => abrir('Aluguel de Espaços', const DonoCadeirasPage())),
+        const _TituloMenu('Atendimento'),
+        CartaoMenu(cor: const Color(0xFF25A55A), icone: Icons.notifications_none, titulo: 'Lembretes', subtitulo: 'Confirme os horários pelo WhatsApp', onTap: () => abrir('Lembretes', const LembretesPage())),
         CartaoMenu(cor: const Color(0xFF0E7C86), icone: Icons.chat_bubble_outline, titulo: 'Chat com clientes', subtitulo: 'Mensagens enviadas pelo app do cliente', onTap: () => abrir('Chat com clientes', const ChatListaAdminPage())),
+        const _TituloMenu('Ajustes'),
+        CartaoMenu(cor: const Color(0xFF2E5A2F), icone: Icons.schedule, titulo: 'Horário de trabalho', subtitulo: 'Jornada de cada barbeiro', onTap: () => abrir('Horário de trabalho', const JornadaPage())),
+        CartaoMenu(cor: const Color(0xFF3F3F46), icone: Icons.block, titulo: 'Bloquear agenda', subtitulo: 'Folga, férias ou compromisso', onTap: () => abrir('Bloquear agenda', const BloqueioAgendaPage())),
+        CartaoMenu(cor: const Color(0xFF3AA64C), icone: Icons.info_outline, titulo: 'Empresa', subtitulo: 'Nome, logo, endereço, horário e localização', onTap: () => abrir('Empresa', const ConfigPage())),
+        const ItemTema(),
         if (_admin)
           CartaoMenu(cor: const Color(0xFF3F3F46), icone: Icons.admin_panel_settings_outlined, titulo: 'Painel do administrador', subtitulo: 'Barbearias, testes, assinaturas e cortesias', onTap: () => abrir('Painel do administrador', const AdminSistemaPage())),
         const SizedBox(height: 8),
@@ -987,4 +1004,15 @@ class _MenuProPageState extends State<MenuProPage> {
       ]),
     );
   }
+}
+
+
+class _TituloMenu extends StatelessWidget {
+  final String texto;
+  const _TituloMenu(this.texto);
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(18, 14, 18, 4),
+        child: Text(texto.toUpperCase(), style: TextStyle(color: textoSuave, fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: .6)),
+      );
 }
