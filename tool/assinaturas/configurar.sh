@@ -15,7 +15,7 @@ gcloud pubsub topics add-iam-policy-binding play-billing \
 echo "== Publicando as funções"
 rm -rf ~/bb && git clone -q --depth 1 https://github.com/renatotnegrao-hankx/BarberBill ~/bb
 cd ~/bb/functions && npm install --silent --no-audit --no-fund
-cd ~/bb && npx -y firebase-tools@13 deploy --only functions --project $P --non-interactive --force
+cd ~/bb && npx -y firebase-tools@latest deploy --only functions --project $P --non-interactive --force
 NUM=$(gcloud projects describe $P --format='value(projectNumber)')
 echo
 echo "PRONTO. Conta de servico das funcoes: ${NUM}-compute@developer.gserviceaccount.com"
