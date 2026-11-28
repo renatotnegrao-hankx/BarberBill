@@ -16,7 +16,9 @@ async function toque(texto, opc = {}) {
   await semantica();
   const ok = await p.evaluate((t, exato) => {
     const els = [...document.querySelectorAll('flt-semantics, [role], flt-semantics-container *')];
-    const alvo = els.find(e => { const l = (e.getAttribute('aria-label') || e.innerText || '').trim(); return exato ? l === t : l.includes(t); });
+    const ok = els.filter(e => { const l = (e.getAttribute('aria-label') || e.innerText || '').trim(); const r = e.getBoundingClientRect(); return r.width > 0 && (exato ? (l === t || l.split('\n')[0] === t) : l.startsWith(t)); });
+    ok.sort((a, b) => { const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect(); return ra.width * ra.height - rb.width * rb.height; });
+    const alvo = ok[0];
     if (!alvo) return false;
     alvo.scrollIntoView({ block: 'center' });
     const r = alvo.getBoundingClientRect();
@@ -31,7 +33,7 @@ async function toque(texto, opc = {}) {
 }
 async function rotulos() {
   await semantica();
-  const l = await p.evaluate(() => [...document.querySelectorAll('flt-semantics')].map(e => (e.getAttribute('aria-label') || e.innerText || '').trim()).filter(Boolean).slice(0, 80));
+  const l = await p.evaluate(() => [...document.querySelectorAll('flt-semantics')].map(e => (e.getAttribute('aria-label') || e.innerText || '').trim()).filter(Boolean).filter(x => x.length < 60).slice(0, 80));
   console.log('ROTULOS', JSON.stringify(l));
 }
 import fs from 'fs'; fs.mkdirSync('out', { recursive: true });
