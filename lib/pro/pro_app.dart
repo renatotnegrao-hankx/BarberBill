@@ -567,7 +567,7 @@ class InicioProPage extends StatelessWidget {
       appBar: semBarra ? null : barraAzul(context, 'Início'),
       backgroundColor: superficie2,
       body: ListView(padding: const EdgeInsets.only(bottom: 20), children: [
-        if (cfg.emTeste && !semBarra)
+        if (cfg.emTeste && !semBarra && !emDemonstracao)
           Material(
             color: superficie2,
             child: InkWell(
@@ -576,8 +576,11 @@ class InicioProPage extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                 child: Row(children: [
                   Expanded(
-                    child: Text('Teste grátis: faltam ${cfg.diasRestantesTeste} dias',
-                        style: TextStyle(color: azulMarinho, fontWeight: FontWeight.w600)),
+                    child: Text(
+                        cfg.diasRestantesTeste <= 5
+                            ? 'Seu teste grátis termina em ${cfg.diasRestantesTeste} dia(s). Assine para não perder o acesso.'
+                            : 'Teste grátis: faltam ${cfg.diasRestantesTeste} dias',
+                        style: TextStyle(color: cfg.diasRestantesTeste <= 5 ? vermelho : azulMarinho, fontWeight: FontWeight.w600)),
                   ),
                   const Text('Assinar', style: TextStyle(color: azulAcao, fontWeight: FontWeight.w700)),
                 ]),
@@ -608,7 +611,7 @@ class InicioProPage extends StatelessWidget {
               if (MediaQuery.sizeOf(context).width >= 900) _BarbeirosGrade(agendamentosHoje: deHoje) else _BarbeirosHoje(agendamentosHoje: deHoje),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                child: IntrinsicHeight(
+                child: Align(alignment: Alignment.centerLeft, child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 760), child: IntrinsicHeight(
                   child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     Expanded(
                       child: ValueListenableBuilder<String?>(
@@ -674,7 +677,7 @@ class InicioProPage extends StatelessWidget {
                       ),
                     ),
                   ]),
-                ),
+                ))),
               ),
               const _AgendaDoBarbeiroEmFoco(),
               if (pend > 0)
