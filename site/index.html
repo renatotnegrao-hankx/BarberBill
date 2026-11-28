@@ -7,7 +7,7 @@
 <meta name="description" content="Agenda da equipe, barbeiros, clientes, financeiro, produtos, serviços, pacotes e aluguel de cadeiras e salas. Um app para a barbearia, o barbeiro e o cliente.">
 <meta property="og:title" content="BarberBill — sua barbearia mais organizada">
 <meta property="og:description" content="Seu negócio preparado para crescer. Um app para barbearia, barbeiro e cliente.">
-<meta property="og:image" content="img/apps-barberbill.webp">
+<meta property="og:image" content="img/app/desktop-agenda.webp">
 <meta name="theme-color" content="#0B0B0D">
 <link rel="icon" href="favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -19,7 +19,7 @@
 html{scroll-behavior:smooth}
 body{font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--preto);color:var(--branco);line-height:1.55;-webkit-font-smoothing:antialiased}
 a{color:inherit;text-decoration:none}
-img{max-width:100%;display:block}
+img{max-width:100%;height:auto;display:block}
 .wrap{width:min(1180px,92vw);margin:0 auto}
 .ouro{color:var(--ouro)}
 .btn{display:inline-flex;align-items:center;gap:10px;padding:15px 26px;border-radius:14px;font-weight:800;font-size:15.5px;transition:.2s;border:1.5px solid transparent;cursor:pointer}
@@ -50,13 +50,19 @@ header{position:fixed;inset:0 0 auto 0;z-index:50;background:rgba(11,11,13,.72);
 .hero .acoes{display:flex;gap:14px;flex-wrap:wrap}
 .hero .nota{margin-top:22px;color:var(--suave);font-size:14px}
 .hero-img{position:relative}
-.hero-img img{border-radius:24px;box-shadow:0 40px 90px -30px rgba(0,0,0,.9),0 0 0 1px rgba(255,255,255,.06)}
+.hero-img{padding:0 0 60px 0}
+.navegador{background:#101013;border-radius:16px;overflow:hidden;box-shadow:0 40px 90px -30px rgba(0,0,0,.9),0 0 0 1px rgba(255,255,255,.08)}
+.navegador .barra{display:flex;align-items:center;gap:6px;padding:9px 12px;background:#1a1a1f}
+.navegador .barra i{width:10px;height:10px;border-radius:50%;background:#3a3a42}
+.navegador .barra span{margin-left:10px;flex:1;background:#0c0c0e;border-radius:6px;padding:3px 10px;font-size:12px;color:var(--suave)}
+.cel-hero{position:absolute;right:-14px;bottom:0;width:30%;border:7px solid #0f0f12;border-radius:28px;overflow:hidden;box-shadow:0 30px 60px -20px #000,0 0 0 1px var(--linha)}
+@media(max-width:960px){.cel-hero{right:6px}}
 @media(max-width:960px){.hero-grid{grid-template-columns:1fr}.hero{padding-top:120px}.hero-logo{height:110px}}
 /* conheça */
 .conheca{background:linear-gradient(180deg,var(--preto),var(--grafite))}
 .dispositivos{margin-top:60px;display:grid;grid-template-columns:1.6fr 1fr;gap:34px;align-items:end}
 .notebook{background:#0f0f12;border:1px solid var(--linha);border-radius:18px 18px 6px 6px;padding:14px 14px 0;box-shadow:0 40px 80px -30px #000}
-.notebook .tela{background:#F6F6F7;border-radius:8px 8px 0 0;overflow:hidden;color:#111;font-size:11.5px}
+.notebook .tela{background:#0e0e10;border-radius:8px 8px 0 0;overflow:hidden;color:#111;font-size:11.5px}
 .notebook .base{height:16px;background:linear-gradient(180deg,#2b2b31,#151518);margin:0 -40px;border-radius:0 0 14px 14px}
 .app-topo{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:#fff;border-bottom:1px solid #e6e6ea}
 .app-topo b{font-size:13px}
@@ -99,9 +105,9 @@ header{position:fixed;inset:0 0 auto 0;z-index:50;background:rgba(11,11,13,.72);
 .galeria-grid figure img{width:100%;aspect-ratio:9/18;object-fit:cover;object-position:top;transition:.4s}
 .galeria-grid figure:hover img{transform:scale(1.03)}
 .galeria-grid figcaption{padding:12px 16px;font-size:14px;font-weight:700;color:var(--medio)}
-.galeria-larga{margin-top:18px;display:grid;grid-template-columns:1.8fr 1fr;gap:18px}
+.galeria-larga{margin-top:18px;display:grid;grid-template-columns:1fr 1fr;gap:18px}
 .galeria-larga figure{background:var(--grafite);border:1px solid var(--linha);border-radius:22px;overflow:hidden;cursor:zoom-in}
-.galeria-larga img{width:100%;height:100%;object-fit:cover}
+.galeria-larga img{width:100%;aspect-ratio:16/10;object-fit:cover;object-position:top left}.galeria-larga figcaption{padding:12px 16px;font-size:14px;font-weight:700;color:var(--medio)}
 @media(max-width:900px){.galeria-grid{grid-template-columns:repeat(2,1fr)}.galeria-larga{grid-template-columns:1fr}}
 .zoom{position:fixed;inset:0;background:rgba(0,0,0,.92);display:none;align-items:center;justify-content:center;z-index:99;padding:24px;cursor:zoom-out}
 .zoom.on{display:flex}.zoom img{max-height:92vh;border-radius:16px}
@@ -151,7 +157,10 @@ footer{border-top:1px solid var(--linha);padding:46px 0 36px;color:var(--suave);
       </div>
       <p class="nota">No navegador do computador, tablet ou celular — e no app Android pela Google Play.</p>
     </div>
-    <div class="hero-img"><img src="img/apps-barberbill.webp" alt="Telas do aplicativo BarberBill" width="900" height="600"></div>
+    <div class="hero-img">
+      <div class="navegador"><div class="barra"><i></i><i></i><i></i><span>barberbill.com.br/app</span></div><img src="img/app/desktop-agenda.webp" alt="Agenda da equipe no computador" width="1800" height="1125"></div>
+      <div class="cel-hero"><img src="img/app/inicio.webp" alt="Início da barbearia no celular" width="620" height="1377"></div>
+    </div>
   </div>
 </section>
 
@@ -163,25 +172,11 @@ footer{border-top:1px solid var(--linha);padding:46px 0 36px;color:var(--suave);
     <div class="dispositivos revela">
       <div>
         <div class="notebook">
-          <div class="tela">
-            <div class="app-topo"><b>Agenda da equipe</b><div class="seg"><span>Mês</span><span>Semana</span><span class="on">Dia</span></div></div>
-            <div class="grade">
-              <div class="cab" style="border-left:0"></div>
-              <div class="cab"><i style="background:#3B6FD8">R</i>Rafael</div>
-              <div class="cab"><i style="background:#2E9E50">D</i>Diego</div>
-              <div class="cab"><i style="background:#8E5BD6">T</i>Thiago</div>
-              <div class="cab"><i style="background:#D08A16">B</i>Bruno</div>
-              <div><div class="hr">09:00</div><div class="hr">10:00</div><div class="hr">11:00</div><div class="hr">12:00</div><div class="hr">13:00</div></div>
-              <div class="col"><div class="ev cf" style="top:2px;height:38px"><b>André L.</b>Corte + barba</div><div class="ev ag" style="top:65px;height:38px"><b>Caio S.</b>Degradê</div><div class="ev lv" style="top:128px;height:18px">11:30 · livre</div></div>
-              <div class="col"><div class="ev ok" style="top:2px;height:18px"><b>Felipe R.</b></div><div class="ev ag" style="top:44px;height:58px"><b>Marcos P.</b>Corte + sobrancelha</div><div class="ev lv" style="top:128px;height:18px">11:30 · livre</div></div>
-              <div class="col"><div class="ev lv" style="top:2px;height:18px">09:00 · livre</div><div class="ev cf" style="top:86px;height:38px"><b>Lucas M.</b>Barba</div><div class="ev ag" style="top:170px;height:38px"><b>João V.</b>Corte</div></div>
-              <div class="col"><div class="ev ag" style="top:23px;height:38px"><b>Pedro A.</b>Platinado</div><div class="ev lv" style="top:107px;height:18px">11:00 · livre</div><div class="ev cf" style="top:149px;height:38px"><b>Igor T.</b>Corte</div></div>
-            </div>
-          </div>
+          <div class="tela"><img src="img/app/desktop-inicio.webp" alt="Início da barbearia no computador" loading="lazy"></div>
           <div class="base"></div>
         </div>
       </div>
-      <div class="celular"><img src="img/tela-inicio.webp" alt="Tela inicial da barbearia no celular" loading="lazy"></div>
+      <div class="celular"><img src="img/app/agenda-dia.webp" alt="Agenda do dia com colunas por barbeiro no celular" loading="lazy"></div>
     </div>
   </div>
 </section>
@@ -224,15 +219,20 @@ footer{border-top:1px solid var(--linha);padding:46px 0 36px;color:var(--suave);
     <span class="rotulo">Galeria</span>
     <h2>Veja as telas do aplicativo.</h2>
     <div class="galeria-grid">
-      <figure class="revela"><img src="img/tela-perfis.webp" alt="Escolha de perfil" loading="lazy"><figcaption>Escolha do perfil</figcaption></figure>
-      <figure class="revela"><img src="img/tela-inicio.webp" alt="Início da barbearia" loading="lazy"><figcaption>Início da barbearia</figcaption></figure>
-      <figure class="revela"><img src="img/tela-agenda.webp" alt="Agenda" loading="lazy"><figcaption>Agenda</figcaption></figure>
-      <figure class="revela"><img src="img/tela-cliente.webp" alt="Área do cliente" loading="lazy"><figcaption>Área do cliente</figcaption></figure>
+      <figure class="revela"><img src="img/app/perfis.webp" alt="Escolha de perfil" loading="lazy"><figcaption>Escolha do perfil</figcaption></figure>
+      <figure class="revela"><img src="img/app/inicio.webp" alt="Início da barbearia" loading="lazy"><figcaption>Início da barbearia</figcaption></figure>
+      <figure class="revela"><img src="img/app/agenda-dia.webp" alt="Agenda da equipe" loading="lazy"><figcaption>Agenda da equipe</figcaption></figure>
+      <figure class="revela"><img src="img/app/menu.webp" alt="Menu da barbearia" loading="lazy"><figcaption>Menu</figcaption></figure>
+      <figure class="revela"><img src="img/app/clientes.webp" alt="Clientes" loading="lazy"><figcaption>Clientes</figcaption></figure>
+      <figure class="revela"><img src="img/app/financeiro.webp" alt="Financeiro" loading="lazy"><figcaption>Financeiro</figcaption></figure>
+      <figure class="revela"><img src="img/app/servicos.webp" alt="Serviços" loading="lazy"><figcaption>Serviços</figcaption></figure>
+      <figure class="revela"><img src="img/app/espacos.webp" alt="Aluguel de espaços" loading="lazy"><figcaption>Aluguel de Espaços</figcaption></figure>
     </div>
     <div class="galeria-larga">
-      <figure class="revela"><img src="img/apps-barberbill.webp" alt="BarberBill em vários aparelhos" loading="lazy"></figure>
-      <figure class="revela"><img src="img/telas-agenda.webp" alt="Início e agenda" loading="lazy"></figure>
+      <figure class="revela"><img src="img/app/desktop-agenda.webp" alt="Agenda da equipe no computador" loading="lazy"><figcaption>Agenda da equipe no computador</figcaption></figure>
+      <figure class="revela"><img src="img/app/desktop-financeiro.webp" alt="Financeiro no computador" loading="lazy"><figcaption>Financeiro no computador</figcaption></figure>
     </div>
+    <p style="color:var(--suave);font-size:13px;margin-top:14px">Telas reais do aplicativo no modo demonstração (dados fictícios).</p>
   </div>
 </section>
 
@@ -273,7 +273,7 @@ document.getElementById('ano').textContent=new Date().getFullYear();
 const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('on');io.unobserve(e.target)}}),{threshold:.12});
 document.querySelectorAll('.revela').forEach(el=>io.observe(el));
 const z=document.getElementById('zoom');
-document.querySelectorAll('#galeria figure img').forEach(i=>i.addEventListener('click',()=>{z.querySelector('img').src=i.src;z.classList.add('on')}));
+document.querySelectorAll('#galeria figure img, .hero-img img, .notebook img, .celular img').forEach(i=>i.addEventListener('click',()=>{z.querySelector('img').src=i.src;z.classList.add('on')}));
 z.addEventListener('click',()=>z.classList.remove('on'));
 </script>
 </body>

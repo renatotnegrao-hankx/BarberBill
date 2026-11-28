@@ -47,6 +47,12 @@ await foto('perfis');
 await toque('Barbearia');
 await rotulos();
 await toque('Ver demonstração', { espera: 9000 });
+for (let i = 0; i < 20; i++) {
+  await semantica();
+  const pronto = await p.evaluate(() => [...document.querySelectorAll('flt-semantics')].some(e => /Barbeiros hoje|Próximo cliente/.test(e.getAttribute('aria-label') || e.innerText || '')));
+  if (pronto) break; await espera(2000);
+}
+await espera(3000);
 await rotulos();
 await foto('inicio');
 await p.mouse.wheel({ deltaY: 700 }); await foto('inicio-agenda');
