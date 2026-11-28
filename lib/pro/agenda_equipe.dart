@@ -24,22 +24,35 @@ class AgendaEquipeView extends StatefulWidget {
   State<AgendaEquipeView> createState() => _AgendaEquipeViewState();
 }
 
+/// Mostrar agendamentos cancelados na grade (esmaecidos).
+final verCanceladosAgenda = ValueNotifier<bool>(false);
+
 const _px = 72.0; // altura de 1 hora
 const _gutter = 52.0;
 
-enum StatusAg { agendado, confirmado, concluido, bloqueio }
+enum StatusAg { agendado, confirmado, emAtendimento, concluido, cancelado, faltou, bloqueio }
 
 StatusAg statusDe(Map<String, dynamic> m) {
   if (m['tipo'] == 'bloqueio') return StatusAg.bloqueio;
-  if (m['status'] == 'concluido') return StatusAg.concluido;
-  if (m['confirmado'] == true) return StatusAg.confirmado;
-  return StatusAg.agendado;
+  return switch (str(m['status'])) {
+    'concluido' => StatusAg.concluido,
+    'cancelado' => StatusAg.cancelado,
+    'faltou' => StatusAg.faltou,
+    'em_atendimento' => StatusAg.emAtendimento,
+    _ => m['confirmado'] == true ? StatusAg.confirmado : StatusAg.agendado,
+  };
 }
 
+/// Ocupa o horário? (cancelado e "não compareceu" liberam a grade)
+bool ocupaHorario(Map<String, dynamic> m) => !const ['cancelado', 'faltou'].contains(str(m['status']));
+
 (Color fundo, Color borda, String nome) estiloStatus(StatusAg s) => switch (s) {
-      StatusAg.agendado => (tintAmarelo, dourado, 'Agendado'),
+      StatusAg.agendado => (tintAmarelo, dourado, 'Aguardando confirmação'),
       StatusAg.confirmado => (tintVerde, verdeOk, 'Confirmado'),
+      StatusAg.emAtendimento => (tintAzul, const Color(0xFF3B82F6), 'Em atendimento'),
       StatusAg.concluido => (superficie2, textoSuave, 'Concluído'),
+      StatusAg.cancelado => (superficie2, vermelho, 'Cancelado'),
+      StatusAg.faltou => (tintVermelho, const Color(0xFFB45309), 'Não compareceu'),
       StatusAg.bloqueio => (linhaCor, textoSuave, 'Bloqueado'),
     };
 
@@ -62,7 +75,40 @@ Future<void> acoesAgendamento(BuildContext context, Doc d) async {
               '${str(m['clienteTelefone']).isEmpty ? '' : '\nTel: ${m['clienteTelefone']}'}'),
           isThreeLine: true,
         ),
-        if (!bloqueio && m['status'] == 'agendado' && !souBarbeiroApp)
+        if (!bloqueio && m['status'] == 'agendado')
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Wrap(spacing: 8, children: [
+              if (m['confirmado'] != true)
+                ActionChip(
+                  avatar: const Icon(Icons.check_circle_outline, size: 18, color: verdeOk),
+                  label: const Text('Confirmar'),
+                  onPressed: () {
+                    Navigator.pop(c);
+                    AgendaService.mudarStatus(d, 'confirmado');
+                  },
+                ),
+              ActionChip(
+                avatar: const Icon(Icons.content_cut, size: 18, color: Color(0xFF3B82F6)),
+                label: const Text('Em atendimento'),
+                onPressed: () {
+                  Navigator.pop(c);
+                  AgendaService.mudarStatus(d, 'em_atendimento');
+                },
+              ),
+              ActionChip(
+                avatar: const Icon(Icons.person_off_outlined, size: 18, color: Color(0xFFB45309)),
+                label: const Text('Não compareceu'),
+                onPressed: () async {
+                  Navigator.pop(c);
+                  if (await confirmar(context, 'Marcar que ${m['clienteNome']} não compareceu?')) {
+                    await AgendaService.mudarStatus(d, 'faltou');
+                  }
+                },
+              ),
+            ]),
+          ),
+        if (!bloqueio && (m['status'] == 'agendado' || m['status'] == 'em_atendimento') && !souBarbeiroApp)
           ListTile(
             leading: Icon(Icons.receipt_long, color: douradoTexto),
             title: Text(str(m['comandaId']).isEmpty ? 'Abrir O.S.' : 'Ver O.S.'),
@@ -91,7 +137,11 @@ Future<void> acoesAgendamento(BuildContext context, Doc d) async {
             onTap: () async {
               Navigator.pop(c);
               if (await confirmar(context, bloqueio ? 'Desbloquear este horário?' : 'Cancelar este agendamento?')) {
-                await AgendaService.cancelar(d.id);
+                try {
+                  await AgendaService.cancelar(d.id, por: souBarbeiroApp ? 'barbeiro' : 'barbearia');
+                } catch (e) {
+                  if (context.mounted) aviso(context, '$e');
+                }
               }
             },
           ),
@@ -139,6 +189,17 @@ class LegendaStatus extends StatelessWidget {
           const SizedBox(width: 4),
           Text('Livre (toque para agendar)', style: TextStyle(fontSize: 12, color: textoSuave)),
         ]),
+        ValueListenableBuilder<bool>(
+          valueListenable: verCanceladosAgenda,
+          builder: (context, v, _) => InkWell(
+            onTap: () => verCanceladosAgenda.value = !v,
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(v ? Icons.check_box : Icons.check_box_outline_blank, size: 15, color: textoSuave),
+              const SizedBox(width: 3),
+              Text('Mostrar cancelados', style: TextStyle(fontSize: 12, color: textoSuave)),
+            ]),
+          ),
+        ),
       ]);
 }
 
@@ -217,7 +278,7 @@ class _AgendaEquipeViewState extends State<AgendaEquipeView> {
     if (widget.profs.isEmpty) {
       return const Vazio('Cadastre os barbeiros em Menu › Barbeiros para usar a agenda.', icone: Icons.badge);
     }
-    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+    return ValueListenableBuilder<bool>(valueListenable: verCanceladosAgenda, builder: (context, _, __) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: agendamentosQ()
           .where('data', isGreaterThanOrEqualTo: Timestamp.fromDate(_ini))
           .where('data', isLessThan: Timestamp.fromDate(_fim))
@@ -227,7 +288,7 @@ class _AgendaEquipeViewState extends State<AgendaEquipeView> {
         if (!s.hasData) return const Center(child: CircularProgressIndicator());
         final ids = widget.profs.map((p) => p.id).toSet();
         final evs = s.data!.docs
-            .where((d) => d.data()['status'] != 'cancelado' && ids.contains(str(d.data()['profissionalId'])))
+            .where((d) => ids.contains(str(d.data()['profissionalId'])) && (verCanceladosAgenda.value || d.data()['status'] != 'cancelado'))
             .toList()
           ..sort((a, b) => (a.data()['tipo'] == 'bloqueio' ? 0 : 1) - (b.data()['tipo'] == 'bloqueio' ? 0 : 1));
         final (h0, h1) = _faixa(cfg, evs);
@@ -267,7 +328,7 @@ class _AgendaEquipeViewState extends State<AgendaEquipeView> {
           );
         });
       },
-    );
+    ));
   }
 
   Widget _cabecalho(double colW, List<Doc> evs) {
@@ -362,7 +423,7 @@ class _AgendaEquipeViewState extends State<AgendaEquipeView> {
         final ini = dia.add(Duration(minutes: m));
         final fim = ini.add(Duration(minutes: passo));
         if (fim.isBefore(agora)) continue;
-        final ocupado = meus.any((e) {
+        final ocupado = meus.where((e) => ocupaHorario(e.data())).any((e) {
           final i = toDate(e.data()['data'])!;
           final f = toDate(e.data()['fim']) ?? i.add(const Duration(minutes: 30));
           return ini.isBefore(f) && fim.isAfter(i);
@@ -405,7 +466,7 @@ class _AgendaEquipeViewState extends State<AgendaEquipeView> {
               ),
             ),
           ),
-        for (final d in meus) _evento(d, h0, 3, colW - 6),
+        for (final d in meus) _evento(d, h0, 3, colW - 6, prof: p.data()),
         if (agora2 != null) agora2,
       ]),
     );
@@ -431,7 +492,7 @@ class _AgendaEquipeViewState extends State<AgendaEquipeView> {
     );
   }
 
-  Widget _evento(Doc d, int h0, double esquerda, double largura, {bool compacto = false, Color? corBarbeiro}) {
+  Widget _evento(Doc d, int h0, double esquerda, double largura, {bool compacto = false, Color? corBarbeiro, Map<String, dynamic>? prof}) {
     final m = d.data();
     final ini = toDate(m['data'])!;
     final fim = toDate(m['fim']) ?? ini.add(const Duration(minutes: 30));
@@ -446,7 +507,7 @@ class _AgendaEquipeViewState extends State<AgendaEquipeView> {
       left: esquerda,
       width: largura,
       height: h,
-      child: Tooltip(
+      child: Opacity(opacity: ocupaHorario(m) ? 1 : .55, child: Tooltip(
         message: '${fmtHora(ini)}–${fmtHora(fim)} · ${m['profissionalNome']}\n$titulo${bloqueio ? '' : ' · ${m['servicoNome']}'}',
         child: Material(
           color: fundo,
@@ -460,16 +521,33 @@ class _AgendaEquipeViewState extends State<AgendaEquipeView> {
               child: compacto
                   ? Text(bloqueio ? 'Bloq.' : '${fmtHora(ini)} ${titulo.split(' ').first}',
                       maxLines: h > 30 ? 2 : 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10.5, color: textoApp))
-                  : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('${fmtHora(ini)}–${fmtHora(fim)} · ${dur}min', maxLines: 1, style: TextStyle(fontSize: 10.5, color: textoSuave)),
-                      Text(titulo, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: textoApp)),
-                      if (!bloqueio && h > 44)
-                        Text(str(m['servicoNome']), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: textoMedio)),
+                  : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      if (prof != null && h > 40 && largura > 150)
+                        Padding(padding: const EdgeInsets.only(right: 6, top: 2), child: AvatarProf(prof, raio: 11)),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text('${fmtHora(ini)}–${fmtHora(fim)} · ${dur}min${h > 58 || bloqueio ? '' : ' · ${estiloStatus(st).$3}'}',
+                              maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10.5, color: textoSuave)),
+                          Text(titulo,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13,
+                                color: textoApp,
+                                decoration: st == StatusAg.cancelado ? TextDecoration.lineThrough : null,
+                              )),
+                          if (!bloqueio && h > 44)
+                            Text(str(m['servicoNome']), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: textoMedio)),
+                          if (!bloqueio && h > 58)
+                            Text(estiloStatus(st).$3, maxLines: 1, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: borda)),
+                        ]),
+                      ),
                     ]),
             ),
           ),
         ),
       ),
-    );
+    ));
   }
 }

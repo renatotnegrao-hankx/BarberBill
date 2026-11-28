@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../core/config.dart';
 import '../core/util.dart';
@@ -32,13 +33,9 @@ class AssinaturaProService {
       if (p.productID != produtoAssinaturaPro && !anual) continue;
       if (p.status == PurchaseStatus.purchased || p.status == PurchaseStatus.restored) {
         try {
-          final batch = db.batch();
-          batch.update(configRef, {
-            'assinaturaAte': Timestamp.fromDate(DateTime.now().add(Duration(days: anual ? 366 : 31))),
-            'assinaturaOrigem': 'google_play',
-            'assinaturaPlano': anual ? 'anual' : 'mensal',
-          });
-          batch.set(db.collection('compras').doc(), {
+          // O app NÃO libera a assinatura sozinho: grava o comprovante e o servidor confere no Google Play.
+          final id = (p.purchaseID ?? '').isNotEmpty ? p.purchaseID! : p.verificationData.serverVerificationData.hashCode.toString();
+          await db.collection('compras').doc(id.replaceAll('/', '_')).set({
             'barbeariaId': barbeariaId,
             'uid': auth.currentUser?.uid,
             'produto': p.productID,
@@ -47,10 +44,10 @@ class AssinaturaProService {
             'status': p.status.name,
             'em': FieldValue.serverTimestamp(),
           });
-          await batch.commit();
-          if (p.status == PurchaseStatus.purchased) onMensagem?.call('Assinatura ativada! Obrigado.');
+          if (p.status == PurchaseStatus.purchased) onMensagem?.call('Pagamento recebido! Confirmando com o Google Play — leva alguns segundos.');
         } catch (e) {
-          onMensagem?.call('Pagamento aprovado, mas não consegui ativar: $e');
+          // Já registrada antes (restauração da mesma compra): nada a fazer.
+          if (!e.toString().contains('permission-denied')) onMensagem?.call('Pagamento aprovado, mas não consegui registrar: $e');
         }
       } else if (p.status == PurchaseStatus.error) {
         onMensagem?.call('Pagamento não concluído: ${p.error?.message ?? ''}');
@@ -136,6 +133,7 @@ class _AssinaturaProPageState extends State<AssinaturaProPage> {
           ),
         ]),
       ),
+      _DetalhesAssinatura(cfg: cfg),
       for (final t in const [
         'Agenda por profissional e jornada de trabalho',
         'Ordens de serviço (O.S.), caixa e comissões dos terceirizados',
@@ -161,6 +159,19 @@ class _AssinaturaProPageState extends State<AssinaturaProPage> {
           ),
           const SizedBox(height: 8),
           Text('Cancele quando quiser pela Google Play.', textAlign: TextAlign.center, style: TextStyle(color: textoSuave)),
+          if (!kIsWeb && cfg.assinaturaStatus.isNotEmpty)
+            TextButton.icon(
+              onPressed: () => launchUrl(
+                Uri.parse('https://play.google.com/store/account/subscriptions?package=com.barberbill.pro'
+                    '${cfg.assinaturaPlano.isEmpty ? '' : '&sku=barberbill_pro_${cfg.assinaturaPlano}'}'),
+                mode: LaunchMode.externalApplication,
+              ),
+              icon: const Icon(Icons.manage_accounts_outlined),
+              label: const Text('Gerenciar assinatura no Google Play'),
+            ),
+          if (kIsWeb)
+            Text('No computador, a assinatura é contratada pelo app BarberBill no celular Android (mesma conta).',
+                textAlign: TextAlign.center, style: TextStyle(color: textoSuave, fontSize: 12.5)),
           if (widget.bloqueado) ...[
             const SizedBox(height: 16),
             TextButton.icon(onPressed: () => auth.signOut(), icon: const Icon(Icons.logout), label: const Text('Sair')),
@@ -216,6 +227,54 @@ class _Plano extends StatelessWidget {
           const SizedBox(height: 8),
           Text(preco, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17, color: textoApp)),
           Text(detalhe, style: TextStyle(color: textoSuave, fontSize: 12.5)),
+        ]),
+      ),
+    );
+  }
+}
+
+
+/// Situação da conta: plano, status, datas e dias restantes do teste.
+class _DetalhesAssinatura extends StatelessWidget {
+  final AppConfig cfg;
+  const _DetalhesAssinatura({required this.cfg});
+  @override
+  Widget build(BuildContext context) {
+    final agora = DateTime.now();
+    final pago = cfg.assinaturaAte?.isAfter(agora) ?? false;
+    final situacao = pago
+        ? switch (cfg.assinaturaStatus) {
+            'SUBSCRIPTION_STATE_CANCELED' => 'Cancelada — vale até o vencimento',
+            'SUBSCRIPTION_STATE_IN_GRACE_PERIOD' => 'Pagamento pendente (período de carência)',
+            _ => 'Ativa',
+          }
+        : cfg.emTeste
+            ? 'Teste grátis'
+            : switch (cfg.assinaturaStatus) {
+                'SUBSCRIPTION_STATE_ON_HOLD' => 'Suspensa: pagamento recusado',
+                'SUBSCRIPTION_STATE_PAUSED' => 'Pausada',
+                'SUBSCRIPTION_STATE_PENDING' => 'Pagamento em processamento',
+                _ => cfg.assinaturaAte != null ? 'Expirada' : 'Teste grátis encerrado',
+              };
+    Widget linha(String a, String b) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Row(children: [
+            Expanded(child: Text(a, style: TextStyle(color: textoSuave))),
+            Text(b, style: TextStyle(fontWeight: FontWeight.w700, color: textoApp)),
+          ]),
+        );
+    return Card(
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(children: [
+          linha('Situação', situacao),
+          linha('Plano', cfg.assinaturaPlano.isEmpty ? (pago ? 'BarberBill Pro' : '—') : 'BarberBill Pro ${cfg.assinaturaPlano}'),
+          if (cfg.trialInicio != null) linha('Início do teste', fmtData(cfg.trialInicio!)),
+          if (cfg.trialAte != null) linha('Fim do teste', fmtData(cfg.trialAte!)),
+          if (cfg.emTeste) linha('Dias restantes do teste', '${cfg.diasRestantesTeste}'),
+          if (cfg.assinaturaAte != null)
+            linha(pago && cfg.assinaturaRenova ? 'Próxima renovação' : 'Vencimento', fmtData(cfg.assinaturaAte!)),
         ]),
       ),
     );

@@ -1,7 +1,11 @@
 import 'dart:math';
 
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'dart:convert';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/services.dart' show rootBundle;
+
+import 'agenda_service.dart' show travasDe;
 import 'config.dart';
 import 'util.dart';
 
@@ -28,7 +32,7 @@ Future<void> entrarDemonstracao() async {
     'intervalo': 30,
     'dias': [2, 3, 4, 5, 6],
     'modoUmCelular': true,
-    'trialAte': Timestamp.fromDate(DateTime.now().add(const Duration(days: 30))),
+    'trialAte': Timestamp.fromDate(DateTime.now().add(const Duration(days: 2))), // demo: curta e separada das reais
     'assinaturaAte': null,
     'proximaComanda': 1001,
     'criadoEm': FieldValue.serverTimestamp(),
@@ -50,6 +54,18 @@ Future<void> entrarDemonstracao() async {
 class _Lotes {
   final List<WriteBatch> _lotes = [db.batch()];
   int _n = 0;
+  /// Grava um grupo de documentos sempre no mesmo lote (agendamento + horário + travas).
+  void grupo(List<(DocumentReference<Map<String, dynamic>>, Map<String, dynamic>)> itens) {
+    if (_n + itens.length > 450) {
+      _lotes.add(db.batch());
+      _n = 0;
+    }
+    for (final (r, d) in itens) {
+      _lotes.last.set(r, d);
+      _n++;
+    }
+  }
+
   void set(DocumentReference<Map<String, dynamic>> ref, Map<String, dynamic> dados) {
     if (_n >= 450) {
       _lotes.add(db.batch());
@@ -82,6 +98,15 @@ Future<int> _popular(DocumentReference<Map<String, dynamic>> bref, String uid) a
     ('Thiago Rocha', 40.0, '(11) 97777-1004'),
   ];
   final profIds = <String>[];
+  // Fotos fictícias (geradas para a demonstração, uma pessoa diferente por barbeiro).
+  final fotos = <String?>[];
+  for (var i = 1; i <= barbeiros.length; i++) {
+    try {
+      fotos.add(base64Encode((await rootBundle.load('assets/demo/barbeiro$i.jpg')).buffer.asUint8List()));
+    } catch (_) {
+      fotos.add(null);
+    }
+  }
   for (final (nome, pct, tel) in barbeiros) {
     final r = c('profissionais').doc();
     profIds.add(r.id);
@@ -92,7 +117,7 @@ Future<int> _popular(DocumentReference<Map<String, dynamic>> bref, String uid) a
       'pix': tel,
       'comissaoPct': pct,
       'ativo': true,
-      'fotoB64': null,
+      'fotoB64': fotos[profIds.length - 1],
     });
   }
 
@@ -196,7 +221,9 @@ Future<int> _popular(DocumentReference<Map<String, dynamic>> bref, String uid) a
     final dur = servicos[serv].$3;
     final fim = ini.add(Duration(minutes: dur));
     final r = c('agendamentos').doc();
-    w.set(r, {
+    final ocupa = status == 'agendado' || status == 'em_atendimento';
+    w.grupo([
+      (r, {
       'data': ts(ini),
       'fim': ts(fim),
       'tipo': 'atendimento',
@@ -210,13 +237,17 @@ Future<int> _popular(DocumentReference<Map<String, dynamic>> bref, String uid) a
       'profissionalId': profIds[prof],
       'profissionalNome': barbeiros[prof].$1,
       'status': status,
+      'confirmado': status == 'agendado' && rnd.nextDouble() < 0.45,
+      if (status == 'cancelado') 'canceladoPor': 'cliente',
       'obs': '',
       'origem': rnd.nextBool() ? 'app' : 'balcao',
       'criadoEm': ts(ini.subtract(const Duration(days: 2))),
-    });
-    if (status == 'agendado') {
-      w.set(c('ocupados').doc(r.id), {'inicio': ts(ini), 'fim': ts(fim), 'profissionalId': profIds[prof], 'clienteUid': null});
-    }
+    }),
+      if (ocupa) (c('ocupados').doc(r.id), {'inicio': ts(ini), 'fim': ts(fim), 'profissionalId': profIds[prof], 'clienteUid': null}),
+      if (ocupa)
+        for (final t in travasDe(profIds[prof], ini, fim))
+          (c('travas').doc(t), {'agendamentoId': r.id, 'profissionalId': profIds[prof], 'clienteUid': null}),
+    ]);
   }
 
   // ---------- Agenda de hoje e dos próximos dias ----------
@@ -226,10 +257,17 @@ Future<int> _popular(DocumentReference<Map<String, dynamic>> bref, String uid) a
     for (var p = 0; p < profIds.length; p++) {
       var min = 9 * 60 + (p * 30) % 60;
       while (min < 18 * 60) {
-        if (rnd.nextDouble() < (dia == 0 ? 0.65 : 0.5)) {
+        final folgaThiago = dia == 3 && p == 3 && min + 90 > 14 * 60; // tarde bloqueada abaixo
+        if (!folgaThiago && rnd.nextDouble() < (dia == 0 ? 0.65 : 0.5)) {
           final s = [0, 0, 1, 2, 2, 3, 4, 5, 6, 7][rnd.nextInt(10)];
           final ini = d.add(Duration(minutes: min));
-          final status = dia == 0 && ini.isBefore(agora) ? 'concluido' : 'agendado';
+          final fimS = ini.add(Duration(minutes: servicos[s].$3));
+          final sorte = rnd.nextDouble();
+          final status = dia == 0 && fimS.isBefore(agora)
+              ? (sorte < 0.08 ? 'faltou' : 'concluido')
+              : dia == 0 && ini.isBefore(agora)
+                  ? 'em_atendimento'
+                  : (sorte < 0.06 ? 'cancelado' : 'agendado');
           agendar(ini, p, s, clientes[rnd.nextInt(clientes.length)], status);
           min += servicos[s].$3;
         }
@@ -243,7 +281,7 @@ Future<int> _popular(DocumentReference<Map<String, dynamic>> bref, String uid) a
   final bIni = DateTime(folga.year, folga.month, folga.day, 14);
   final bFim = DateTime(folga.year, folga.month, folga.day, 19);
   final br = c('agendamentos').doc();
-  w.set(br, {
+  final bDados = <String, dynamic>{
     'data': ts(bIni),
     'fim': ts(bFim),
     'tipo': 'bloqueio',
@@ -261,8 +299,12 @@ Future<int> _popular(DocumentReference<Map<String, dynamic>> bref, String uid) a
     'origem': 'bloqueio',
     'grupoBloqueio': grupo,
     'criadoEm': ts(hoje),
-  });
-  w.set(c('ocupados').doc(br.id), {'inicio': ts(bIni), 'fim': ts(bFim), 'profissionalId': profIds[3], 'clienteUid': null});
+  };
+  w.grupo([
+    (br, bDados),
+    (c('ocupados').doc(br.id), {'inicio': ts(bIni), 'fim': ts(bFim), 'profissionalId': profIds[3], 'clienteUid': null}),
+    for (final t in travasDe(profIds[3], bIni, bFim)) (c('travas').doc(t), {'agendamentoId': br.id, 'profissionalId': profIds[3], 'clienteUid': null}),
+  ]);
 
   // ---------- Histórico dos últimos 30 dias: O.S. fechadas, caixa e comissões ----------
   const formas = ['Pix', 'Pix', 'Cartão de crédito', 'Cartão de débito', 'Dinheiro'];

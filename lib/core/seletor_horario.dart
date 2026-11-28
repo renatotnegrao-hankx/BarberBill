@@ -11,7 +11,9 @@ class SeletorHorario extends StatefulWidget {
   final int duracaoMin;
   final DateTime? selecionado;
   final ValueChanged<DateTime> onSelect;
+  final String? ignorarId; // reagendamento: o horário atual do próprio agendamento aparece livre
   const SeletorHorario({
+    this.ignorarId,
     super.key,
     required this.profissionalId,
     required this.dia,
@@ -37,6 +39,7 @@ class _SeletorHorarioState extends State<SeletorHorario> {
       profissionalId: widget.profissionalId,
       dia: widget.dia,
       duracaoMin: widget.duracaoMin,
+      ignorarId: widget.ignorarId,
     );
   }
 

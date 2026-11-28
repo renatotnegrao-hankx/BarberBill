@@ -677,6 +677,21 @@ class _NovoAgendamentoProPageState extends State<NovoAgendamentoProPage> {
     if (!_bloqueio && nome.isEmpty) nome = 'Sem cadastro';
     setState(() => _salvando = true);
     try {
+      if (widget.remarcar != null && !_bloqueio) {
+        await AgendaService.reagendar(
+          widget.remarcar!,
+          inicio: _hora!,
+          por: souBarbeiroApp ? 'barbeiro' : 'barbearia',
+          profissionalId: prof.id,
+          profissionalNome: str(prof.data()['nome']),
+          servico: _servico!.data(),
+          servicoId: _servico!.id,
+          clienteNome: nome,
+          clienteTelefone: tel,
+        );
+        if (mounted) Navigator.pop(context);
+        return;
+      }
       await AgendaService.criar(
         clienteUid: _bloqueio ? null : _clienteId,
         clienteNome: nome,
@@ -693,7 +708,6 @@ class _NovoAgendamentoProPageState extends State<NovoAgendamentoProPage> {
         origem: 'balcao',
         bloqueio: _bloqueio,
       );
-      if (widget.remarcar != null) await AgendaService.cancelar(widget.remarcar!.id);
       if (mounted) Navigator.pop(context);
     } catch (e) {
       if (mounted) aviso(context, 'Erro ao agendar: $e');
@@ -797,6 +811,7 @@ class _NovoAgendamentoProPageState extends State<NovoAgendamentoProPage> {
               const Text('Horários livres (pela jornada do profissional)', style: TextStyle(fontWeight: FontWeight.w600)),
               const SizedBox(height: 8),
               SeletorHorario(
+                    ignorarId: widget.remarcar?.id,
                 profissionalId: _profId!,
                 dia: _dia,
                 duracaoMin: toInt(_servico!.data()['duracaoMin']) <= 0 ? 30 : toInt(_servico!.data()['duracaoMin']),

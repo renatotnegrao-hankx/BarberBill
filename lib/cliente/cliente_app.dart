@@ -750,27 +750,15 @@ class _MeusHorarios extends StatelessWidget {
           const Secao('Próximos'),
           if (proximos.isEmpty) const Padding(padding: EdgeInsets.all(16), child: Text('Nenhum horário marcado.')),
           for (final d in proximos)
-            LinhaBorda(
-              cor: azulMarinho,
-              titulo: '${fmtData(toDate(d.data()['data'])!)} às ${fmtHora(toDate(d.data()['data'])!)}',
-              subtitulo: '${d.data()['servicoNome']} com ${d.data()['profissionalNome']}${d.data()['confirmado'] == true ? ' • confirmado' : ''}',
-              trailing: TextButton(
-                onPressed: () async {
-                  if (await confirmar(context, 'Cancelar este horário?', ok: 'Cancelar horário')) await AgendaService.cancelar(d.id);
-                },
-                child: const Text('Cancelar', style: TextStyle(color: vermelho)),
-              ),
-            ),
+            _CartaoHorario(d: d),
           const Secao('Histórico'),
           for (final d in historico)
             ListTile(
               dense: true,
               title: Text('${fmtData(toDate(d.data()['data'])!)} • ${d.data()['servicoNome']}'),
-              subtitle: Text(switch (str(d.data()['status'])) {
-                'concluido' => 'Concluído',
-                'cancelado' => 'Cancelado',
-                _ => 'Pendente',
-              }),
+              subtitle: Text('${statusAgendamento[str(d.data()['status'])] ?? 'Pendente'}'
+                  '${d.data()['reagendadoEm'] != null ? ' · reagendado' : ''}'
+                  '${d.data()['status'] == 'cancelado' && d.data()['canceladoEm'] != null ? ' em ${fmtDataHora(toDate(d.data()['canceladoEm'])!)}' : ''}'),
             ),
         ]);
       },
@@ -921,6 +909,142 @@ class HistoricoClientePage extends StatelessWidget {
           ]);
         },
       ),
+    );
+  }
+}
+
+
+/// Próximo horário do cliente com Reagendar e Cancelar (respeitando a antecedência da barbearia).
+class _CartaoHorario extends StatelessWidget {
+  final Doc d;
+  const _CartaoHorario({required this.d});
+  @override
+  Widget build(BuildContext context) {
+    final cfg = ConfigScope.of(context);
+    final m = d.data();
+    final ini = toDate(m['data'])!;
+    final limite = ini.subtract(Duration(hours: cfg.antecedenciaCancelHoras));
+    final pode = DateTime.now().isBefore(limite);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 8, 6),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('${fmtData(ini)} às ${fmtHora(ini)}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+          Text('${m['servicoNome']} com ${m['profissionalNome']} · ${toInt(m['duracaoMin'])} min'),
+          Text(m['confirmado'] == true ? 'Confirmado pela barbearia' : 'Aguardando confirmação',
+              style: TextStyle(color: m['confirmado'] == true ? verdeOk : douradoTexto, fontWeight: FontWeight.w600, fontSize: 13)),
+          if (!pode)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text('Para alterar com menos de ${cfg.antecedenciaCancelHoras}h, fale com a barbearia.',
+                  style: TextStyle(color: textoSuave, fontSize: 12.5)),
+            ),
+          Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+            TextButton.icon(
+              onPressed: !pode
+                  ? null
+                  : () => Navigator.push(context, MaterialPageRoute(builder: (_) => ConfigScope(config: cfg, child: ReagendarClientePage(ag: d)))),
+              icon: const Icon(Icons.edit_calendar, size: 18),
+              label: const Text('Reagendar'),
+            ),
+            TextButton.icon(
+              onPressed: !pode
+                  ? null
+                  : () async {
+                      if (!await confirmar(context, 'Cancelar o horário de ${fmtData(ini)} às ${fmtHora(ini)}?', ok: 'Cancelar horário')) return;
+                      try {
+                        await AgendaService.cancelar(d.id, por: 'cliente');
+                        if (context.mounted) aviso(context, 'Horário cancelado. Ele fica no seu histórico.');
+                      } catch (e) {
+                        if (context.mounted) aviso(context, '$e');
+                      }
+                    },
+              icon: const Icon(Icons.event_busy, size: 18, color: vermelho),
+              label: const Text('Cancelar', style: TextStyle(color: vermelho)),
+            ),
+          ]),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Reagendamento pelo cliente: nova data → só horários realmente livres → confirmar. Atualiza o mesmo agendamento.
+class ReagendarClientePage extends StatefulWidget {
+  final Doc ag;
+  const ReagendarClientePage({super.key, required this.ag});
+  @override
+  State<ReagendarClientePage> createState() => _ReagendarClientePageState();
+}
+
+class _ReagendarClientePageState extends State<ReagendarClientePage> {
+  late final m = widget.ag.data();
+  late DateTime _dia = inicioDia(toDate(m['data'])!.isBefore(DateTime.now()) ? DateTime.now() : toDate(m['data'])!);
+  DateTime? _hora;
+  bool _salvando = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final cfg = ConfigScope.of(context);
+    final dur = toDate(m['fim'])!.difference(toDate(m['data'])!).inMinutes;
+    final hoje = inicioDia(DateTime.now());
+    final dias = [for (var i = 0; i < 30; i++) hoje.add(Duration(days: i))].where((d) => cfg.dias.contains(d.weekday)).toList();
+    return Scaffold(
+      appBar: AppBar(title: const Text('Reagendar')),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        Text('${m['servicoNome']} com ${m['profissionalNome']} · $dur min', style: const TextStyle(fontWeight: FontWeight.w700)),
+        Text('Horário atual: ${fmtData(toDate(m['data'])!)} às ${fmtHora(toDate(m['data'])!)}', style: TextStyle(color: textoSuave)),
+        const SizedBox(height: 16),
+        const Text('1. Escolha a nova data', style: TextStyle(fontWeight: FontWeight.w800)),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 66,
+          child: ListView(scrollDirection: Axis.horizontal, children: [
+            for (final d in dias)
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: ChoiceChip(
+                  label: Text('${fmtDiaSemana(d)}\n${d.day}/${d.month}', textAlign: TextAlign.center),
+                  selected: mesmoDia(d, _dia),
+                  onSelected: (_) => setState(() {
+                    _dia = d;
+                    _hora = null;
+                  }),
+                ),
+              ),
+          ]),
+        ),
+        const SizedBox(height: 16),
+        const Text('2. Escolha um horário livre', style: TextStyle(fontWeight: FontWeight.w800)),
+        const SizedBox(height: 8),
+        SeletorHorario(
+          key: ValueKey('r_${_dia.toIso8601String()}'),
+          profissionalId: str(m['profissionalId']),
+          dia: _dia,
+          duracaoMin: dur,
+          selecionado: _hora,
+          ignorarId: widget.ag.id,
+          onSelect: (h) => setState(() => _hora = h),
+        ),
+        const SizedBox(height: 20),
+        FilledButton(
+          onPressed: _hora == null || _salvando
+              ? null
+              : () async {
+                  setState(() => _salvando = true);
+                  try {
+                    await AgendaService.reagendar(widget.ag, inicio: _hora!, por: 'cliente');
+                    if (!context.mounted) return;
+                    aviso(context, 'Reagendado para ${fmtData(_hora!)} às ${fmtHora(_hora!)}.');
+                    Navigator.pop(context);
+                  } catch (e) {
+                    if (context.mounted) aviso(context, '$e');
+                    setState(() => _salvando = false);
+                  }
+                },
+          child: Text(_hora == null ? 'Escolha um horário' : '3. Confirmar ${fmtData(_hora!)} às ${fmtHora(_hora!)}'),
+        ),
+      ]),
     );
   }
 }

@@ -35,6 +35,19 @@ service cloud.firestore {
     function barbeiroAtivo(bid) { return souBarbeiro(bid) && ativa(bid); }
     function convite() { return get(/databases/$(database)/documents/convites/$(request.auth.token.email.lower())).data; }
     function soMuda(campos) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(campos); }
+    // Campos de cobrança: só o administrador ou o servidor (Cloud Functions, que não passa por estas regras) mudam.
+    function camposCobranca() { return ['trialAte', 'trialInicio', 'assinaturaAte', 'assinaturaOrigem', 'assinaturaPlano',
+                                        'assinaturaStatus', 'assinaturaRenova', 'assinaturaInicio', 'assinaturaTokenId']; }
+    // Travas de 5 em 5 minutos (ID = profissional + "_" + minutos desde 1970 / 5)
+    function idTrava(prof, ts) { return prof + '_' + string(ts.toMillis() / 300000); }
+    function idTravaFim(prof, ts) { return prof + '_' + string((ts.toMillis() - 1) / 300000); }
+    function travaDepois(bid, id) { return existsAfter(/databases/$(database)/documents/barbearias/$(bid)/travas/$(id)); }
+    function horarioTravado(bid, d) {
+      return travaDepois(bid, idTrava(d.profissionalId, d.data)) && travaDepois(bid, idTravaFim(d.profissionalId, d.fim));
+    }
+    function antecedenciaOk(bid, inicio) {
+      return inicio > request.time + duration.value(barb(bid).get('antecedenciaCancelHoras', 0), 'h');
+    }
 
     match /admins/{email} {
       allow read: if logado() && request.auth.token.email.lower() == email;
@@ -123,22 +136,40 @@ service cloud.firestore {
     }
 
     // Registro das compras de assinatura pelo Google Play
+    // O app grava o token da compra; o servidor (Cloud Function) confere no Google Play e libera a assinatura.
     match /compras/{id} {
-      allow create: if logado() && request.resource.data.uid == request.auth.uid;
-      allow read: if adminSistema();
+      allow create: if logado() && request.resource.data.uid == request.auth.uid
+        && souDono(request.resource.data.barbeariaId);
+      allow read: if adminSistema() || (logado() && resource.data.uid == request.auth.uid);
+      allow update, delete: if false;
+    }
+
+    // Uma conta só abre UM teste grátis (marca gravada junto com a barbearia; não pode ser apagada).
+    match /testes/{uid} {
+      allow read: if logado() && request.auth.uid == uid;
+      allow create: if logado() && request.auth.uid == uid
+        && existsAfter(/databases/$(database)/documents/barbearias/$(request.resource.data.barbeariaId))
+        && getAfter(/databases/$(database)/documents/barbearias/$(request.resource.data.barbeariaId)).data.donoUid == uid;
+      allow update, delete: if false;
     }
 
     match /barbearias/{bid} {
       // Nome, logo e endereço aparecem para os clientes escolherem a barbearia
       allow read: if logado();
       // Nova barbearia: no máximo 31 dias de teste e sem assinatura
+      // Demonstração: barbearia marcada demo=true, com teste curto, separada das reais.
       allow create: if logado() && request.resource.data.donoUid == request.auth.uid
         && request.resource.data.trialAte <= request.time + duration.value(31, 'd')
-        && request.resource.data.assinaturaAte == null;
-      // Dono altera os dados (o teste grátis não pode ser estendido por ele)
+        && request.resource.data.assinaturaAte == null
+        && ((request.resource.data.get('demo', false) == true
+             && request.auth.token.firebase.sign_in_provider == 'anonymous'
+             && request.resource.data.trialAte <= request.time + duration.value(3, 'd'))
+            || (request.resource.data.get('demo', false) != true && !exists(/databases/$(database)/documents/testes/$(request.auth.uid))
+                && existsAfter(/databases/$(database)/documents/testes/$(request.auth.uid))));
+      // Dono altera os dados, mas nunca teste grátis nem assinatura
       allow update: if (souDono(bid) && request.resource.data.donoUid == resource.data.donoUid
-                        && request.resource.data.trialAte == resource.data.trialAte)
-                    || (adminSistema() && soMuda(['trialAte', 'assinaturaAte', 'assinaturaOrigem', 'assinaturaPlano']));
+                        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(camposCobranca()))
+                    || (adminSistema() && soMuda(camposCobranca()));
       allow delete: if false;
 
       // Catálogo: clientes leem; o dono grava
@@ -149,21 +180,40 @@ service cloud.firestore {
       match /agendamentos/{id} {
         allow read: if souDono(bid) || (logado() && resource.data.clienteUid == request.auth.uid)
                     || (souBarbeiro(bid) && resource.data.profissionalId == meuProf());
-        allow create: if donoAtivo(bid)
+        // Todo agendamento precisa reservar as travas do horário na mesma gravação (impede conflito).
+        allow create: if request.resource.data.fim > request.resource.data.data
+          && request.resource.data.fim <= request.resource.data.data + duration.value(16, 'h')
+          && (request.resource.data.status != 'agendado' || horarioTravado(bid, request.resource.data))
+          && (donoAtivo(bid)
           || (barbeiroAtivo(bid) && request.resource.data.profissionalId == meuProf())
           || (
           logado() && ativa(bid)
           && request.resource.data.clienteUid == request.auth.uid
           && request.resource.data.status == 'agendado'
-          && request.resource.data.tipo == 'atendimento');
+          && request.resource.data.tipo == 'atendimento'
+          && request.resource.data.data > request.time));
         allow update: if donoAtivo(bid)
           || (barbeiroAtivo(bid) && resource.data.profissionalId == meuProf()
               && request.resource.data.profissionalId == meuProf())
+          // Cliente cancela (com antecedência mínima da barbearia); fica no histórico
           || (
           logado() && resource.data.clienteUid == request.auth.uid
           && resource.data.status == 'agendado'
           && request.resource.data.status == 'cancelado'
-          && soMuda(['status']));
+          && request.resource.data.canceladoEm == request.time
+          && antecedenciaOk(bid, resource.data.data)
+          && soMuda(['status', 'canceladoEm', 'canceladoPor', 'historico']))
+          // Cliente reagenda o mesmo atendimento: mesmo barbeiro e mesma duração, horário futuro e travado
+          || (
+          logado() && ativa(bid) && resource.data.clienteUid == request.auth.uid
+          && resource.data.status == 'agendado'
+          && request.resource.data.status == 'agendado'
+          && request.resource.data.reagendadoEm == request.time
+          && request.resource.data.data > request.time
+          && antecedenciaOk(bid, resource.data.data)
+          && request.resource.data.fim - request.resource.data.data == resource.data.fim - resource.data.data
+          && horarioTravado(bid, request.resource.data)
+          && soMuda(['data', 'fim', 'reagendadoEm', 'confirmado', 'historico']));
         allow delete: if donoAtivo(bid);
       }
 
@@ -175,7 +225,32 @@ service cloud.firestore {
         allow delete: if donoAtivo(bid) || (logado() && resource.data.clienteUid == request.auth.uid)
                       || (barbeiroAtivo(bid) && resource.data.profissionalId == meuProf());
         allow update: if donoAtivo(bid) || (barbeiroAtivo(bid) && resource.data.profissionalId == meuProf()
-                                            && request.resource.data.profissionalId == meuProf());
+                                            && request.resource.data.profissionalId == meuProf())
+                      || (logado() && resource.data.clienteUid == request.auth.uid
+                          && request.resource.data.clienteUid == request.auth.uid
+                          && request.resource.data.profissionalId == resource.data.profissionalId);
+      }
+
+      // Travas de horário (sem dados pessoais). Criar uma trava que já existe vira "update" e é recusado:
+      // é isso que impede dois agendamentos no mesmo horário do mesmo barbeiro, mesmo ao mesmo tempo.
+      match /travas/{id} {
+        function agDepois() {
+          return getAfter(/databases/$(database)/documents/barbearias/$(bid)/agendamentos/$(request.resource.data.agendamentoId)).data;
+        }
+        function agAntesDepois() {
+          return getAfter(/databases/$(database)/documents/barbearias/$(bid)/agendamentos/$(resource.data.agendamentoId)).data;
+        }
+        allow read: if false;
+        allow create: if logado() && id.matches('^' + request.resource.data.profissionalId + '_[0-9]+$')
+          && agDepois().profissionalId == request.resource.data.profissionalId
+          && (donoAtivo(bid)
+              || (barbeiroAtivo(bid) && request.resource.data.profissionalId == meuProf())
+              || (ativa(bid) && agDepois().clienteUid == request.auth.uid && request.resource.data.clienteUid == request.auth.uid));
+        allow update: if false;
+        allow delete: if donoAtivo(bid)
+          || (barbeiroAtivo(bid) && resource.data.profissionalId == meuProf())
+          || (logado() && resource.data.clienteUid == request.auth.uid
+              && (agAntesDepois().status == 'cancelado' || agAntesDepois().get('reagendadoEm', null) == request.time));
       }
 
       // Clientes da barbearia: o próprio cliente se cadastra ao favoritar ou agendar

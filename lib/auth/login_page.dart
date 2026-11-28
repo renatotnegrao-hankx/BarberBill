@@ -12,7 +12,14 @@ import '../core/widgets.dart';
 Future<String> criarBarbearia({required String nomeBarbearia, required String telefone}) async {
   final u = auth.currentUser!;
   final ref = db.collection('barbearias').doc();
-  await ref.set({
+  // O teste grátis é um só por conta: a marca "testes/{uid}" vai na mesma gravação e o banco recusa um segundo.
+  final jaTestou = await db.collection('testes').doc(u.uid).get().then((d) => d.exists).catchError((_) => false);
+  if (jaTestou) {
+    throw 'Esta conta já usou o teste grátis de 30 dias. Para continuar, entre na barbearia já criada ou assine o BarberBill.';
+  }
+  final lote = db.batch();
+  lote.set(db.collection('testes').doc(u.uid), {'barbeariaId': ref.id, 'email': u.email, 'em': FieldValue.serverTimestamp()});
+  lote.set(ref, {
     'donoUid': u.uid,
     'donoEmail': u.email,
     'nome': nomeBarbearia.trim().isEmpty ? 'Minha barbearia' : nomeBarbearia.trim(),
@@ -21,11 +28,13 @@ Future<String> criarBarbearia({required String nomeBarbearia, required String te
     'fecha': '19:00',
     'intervalo': 30,
     'dias': [2, 3, 4, 5, 6],
+    'trialInicio': FieldValue.serverTimestamp(),
     'trialAte': Timestamp.fromDate(DateTime.now().add(const Duration(days: diasTeste))),
     'assinaturaAte': null,
     'proximaComanda': 1001,
     'criadoEm': FieldValue.serverTimestamp(),
   });
+  await lote.commit();
   await usersRef.doc(u.uid).set({'role': 'dono', 'barbeariaId': ref.id}, SetOptions(merge: true));
   return ref.id;
 }

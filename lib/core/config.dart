@@ -86,6 +86,11 @@ class AppConfig {
   final Uint8List? capa;
   final DateTime? trialAte;
   final DateTime? assinaturaAte;
+  final DateTime? trialInicio;
+  final String assinaturaPlano; // mensal | anual
+  final String assinaturaStatus; // estado informado pelo Google Play (servidor)
+  final bool assinaturaRenova;
+  final int antecedenciaCancelHoras; // cliente só cancela/reagenda com essa antecedência
   final String msgLembrete;
   final bool modoUmCelular; // barbearia usa só um celular: Início mostra todos os barbeiros
   final String tema;
@@ -109,6 +114,11 @@ class AppConfig {
     this.capa,
     this.trialAte,
     this.assinaturaAte,
+    this.trialInicio,
+    this.assinaturaPlano = '',
+    this.assinaturaStatus = '',
+    this.assinaturaRenova = false,
+    this.antecedenciaCancelHoras = 0,
     this.msgLembrete = msgLembretePadrao,
     this.modoUmCelular = false,
     this.tema = 'azul',
@@ -170,6 +180,11 @@ class AppConfig {
       capa: capa,
       trialAte: toDate(m['trialAte']),
       assinaturaAte: toDate(m['assinaturaAte']),
+      trialInicio: toDate(m['trialInicio']) ?? toDate(m['criadoEm']),
+      assinaturaPlano: str(m['assinaturaPlano']),
+      assinaturaStatus: str(m['assinaturaStatus']),
+      assinaturaRenova: m['assinaturaRenova'] == true,
+      antecedenciaCancelHoras: toInt(m['antecedenciaCancelHoras']),
       msgLembrete: str(m['msgLembrete']).isEmpty ? msgLembretePadrao : str(m['msgLembrete']),
       modoUmCelular: m['modoUmCelular'] == true,
       tema: temasCor.containsKey(str(m['tema'])) ? str(m['tema']) : 'azul',

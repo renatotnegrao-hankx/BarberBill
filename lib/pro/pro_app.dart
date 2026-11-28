@@ -502,10 +502,7 @@ PreferredSizeWidget barraAzul(BuildContext context, String titulo, {List<Widget>
     centerTitle: false,
     titleTextStyle: TextStyle(color: textoApp, fontSize: 19, fontWeight: FontWeight.w700),
     iconTheme: IconThemeData(color: textoApp),
-    leading: Padding(
-      padding: const EdgeInsets.all(9),
-      child: ClipRRect(borderRadius: BorderRadius.circular(9), child: const LogoBarbearia(tamanho: 38)),
-    ),
+    automaticallyImplyLeading: false,
     title: Text(titulo),
     actions: acoes,
   );
@@ -608,7 +605,7 @@ class InicioProPage extends StatelessWidget {
             final pend = docs.where((d) =>
                 mesmoDia(toDate(d.data()['data'])!, amanha) && d.data()['status'] == 'agendado' && d.data()['confirmado'] != true).length;
             return Column(children: [
-              _BarbeirosHoje(agendamentosHoje: deHoje),
+              if (MediaQuery.sizeOf(context).width >= 900) _BarbeirosGrade(agendamentosHoje: deHoje) else _BarbeirosHoje(agendamentosHoje: deHoje),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 child: IntrinsicHeight(
@@ -1068,6 +1065,105 @@ class _AgendaDoBarbeiroEmFoco extends StatelessWidget {
               ]),
             );
           },
+        );
+      },
+    );
+  }
+}
+
+class _BarbeirosGrade extends StatefulWidget {
+  final List<Doc> agendamentosHoje;
+  const _BarbeirosGrade({required this.agendamentosHoje});
+  @override
+  State<_BarbeirosGrade> createState() => _BarbeirosGradeState();
+}
+
+/// Desktop: todos os barbeiros lado a lado em cartões (sem carrossel).
+class _BarbeirosGradeState extends State<_BarbeirosGrade> {
+  String? _sel;
+
+  @override
+  Widget build(BuildContext context) {
+    final agora = DateTime.now();
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: col('profissionais').orderBy('nome').snapshots(),
+      builder: (c, s) {
+        final profs = (s.data?.docs ?? <Doc>[]).where((d) => d.data()['ativo'] != false).toList();
+        if (profs.isEmpty) return const SizedBox();
+        if (_sel == null || !profs.any((p) => p.id == _sel)) {
+          _sel = profs.first.id;
+          WidgetsBinding.instance.addPostFrameCallback((_) => barbeiroEmFoco.value = _sel);
+        }
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Barbeiros hoje', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            Text('Toque para ver o próximo cliente · "Agenda" abre o dia dele', style: TextStyle(color: textoSuave, fontSize: 12)),
+            const SizedBox(height: 8),
+            LayoutBuilder(builder: (context, box) {
+              final colunas = box.maxWidth >= 900 ? 4 : (box.maxWidth >= 560 ? 3 : 2);
+              final w = (box.maxWidth - (colunas - 1) * 10) / colunas;
+              return Wrap(spacing: 10, runSpacing: 10, children: [
+                for (final p in profs)
+                  Builder(builder: (_) {
+                    final meus = widget.agendamentosHoje.where((a) => a.data()['profissionalId'] == p.id).toList()
+                      ..sort((a, b) => toDate(a.data()['data'])!.compareTo(toDate(b.data()['data'])!));
+                    final feitos = meus.where((a) => a.data()['status'] == 'concluido').length;
+                    final prox = primeiroOuNulo(meus.where((a) => a.data()['status'] == 'agendado' && toDate(a.data()['data'])!.isAfter(agora)));
+                    final sel = p.id == _sel;
+                    return SizedBox(
+                      width: w,
+                      child: Material(
+                        color: superficie,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          side: BorderSide(color: sel ? dourado : linhaCor, width: sel ? 2 : 1),
+                        ),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(16),
+                          onTap: () {
+                            setState(() => _sel = p.id);
+                            barbeiroEmFoco.value = p.id;
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Row(children: [
+                                AvatarProf(p.data(), raio: 20),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(str(p.data()['nome']), maxLines: 1, overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(fontWeight: FontWeight.w800)),
+                                ),
+                              ]),
+                              const SizedBox(height: 8),
+                              Text('${meus.length} hoje · $feitos feito(s)', style: TextStyle(color: textoSuave, fontSize: 12)),
+                              Text(
+                                prox == null ? 'Livre agora' : 'Próx.: ${fmtHora(toDate(prox.data()['data'])!)} ${str(prox.data()['clienteNome']).split(' ').first}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(color: prox == null ? verdeOk : douradoTexto, fontSize: 12.5, fontWeight: FontWeight.w700),
+                              ),
+                              const SizedBox(height: 6),
+                              SizedBox(
+                                height: 32,
+                                child: OutlinedButton.icon(
+                                  style: OutlinedButton.styleFrom(minimumSize: const Size(10, 32), padding: const EdgeInsets.symmetric(horizontal: 10)),
+                                  onPressed: () => abrirTelaAzul(context, 'Agenda de ${str(p.data()['nome']).split(' ').first}',
+                                      AgendaProPage(profissionalId: p.id)),
+                                  icon: const Icon(Icons.calendar_month, size: 16),
+                                  label: const Text('Agenda'),
+                                ),
+                              ),
+                            ]),
+                          ),
+                        ),
+                      ),
+                    );
+                  }),
+              ]);
+            }),
+          ]),
         );
       },
     );

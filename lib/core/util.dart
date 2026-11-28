@@ -92,3 +92,6 @@ int hhmmParaMin(String s) {
 String minParaHhmm(int m) => '${(m ~/ 60).toString().padLeft(2, '0')}:${(m % 60).toString().padLeft(2, '0')}';
 
 T? primeiroOuNulo<T>(Iterable<T> it) => it.isEmpty ? null : it.first;
+
+/// "Seg", "Ter"... para chips de data.
+String fmtDiaSemana(DateTime d) => const ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'][d.weekday - 1];

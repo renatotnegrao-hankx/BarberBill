@@ -26,6 +26,7 @@ class _ConfigPageState extends State<ConfigPage> {
   final _abre = TextEditingController();
   final _fecha = TextEditingController();
   final _intervalo = TextEditingController();
+  final _antecedencia = TextEditingController();
   late List<int> _dias;
   bool _iniciado = false;
   bool _salvando = false;
@@ -56,6 +57,7 @@ class _ConfigPageState extends State<ConfigPage> {
     _abre.text = c.abre;
     _fecha.text = c.fecha;
     _intervalo.text = '${c.intervalo}';
+    _antecedencia.text = '${c.antecedenciaCancelHoras}';
     _dias = [...c.dias];
   }
 
@@ -89,6 +91,7 @@ class _ConfigPageState extends State<ConfigPage> {
         'abre': _abre.text.trim(),
         'fecha': _fecha.text.trim(),
         'intervalo': int.tryParse(_intervalo.text.trim()) ?? 30,
+        'antecedenciaCancelHoras': (int.tryParse(_antecedencia.text.trim()) ?? 0).clamp(0, 72),
         'dias': _dias..sort(),
       });
       if (mounted) aviso(context, 'Configurações salvas.');
@@ -220,6 +223,12 @@ class _ConfigPageState extends State<ConfigPage> {
       ]),
       espaco,
       TextField(controller: _intervalo, keyboardType: TextInputType.number, decoration: rotulo('Intervalo entre horários (min)')),
+      const SizedBox(height: 12),
+      TextField(
+        controller: _antecedencia,
+        keyboardType: TextInputType.number,
+        decoration: rotulo('Antecedência mínima para o cliente cancelar ou reagendar (horas)', ajuda: '0 = até o horário. Ex.: 2 = até 2 horas antes.'),
+      ),
       espaco,
       Wrap(spacing: 6, children: [
         for (final e in _nomesDias.entries)

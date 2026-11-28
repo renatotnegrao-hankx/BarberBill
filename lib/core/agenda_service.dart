@@ -19,14 +19,44 @@ List<(int, int)> periodosDoDia(Map<String, dynamic>? prof, AppConfig cfg, int we
   return [(hhmmParaMin(cfg.abre), hhmmParaMin(cfg.fecha))];
 }
 
+/// Travas de horário: um documento por barbeiro a cada 5 minutos ocupados.
+/// O banco recusa criar uma trava que já existe, então dois agendamentos não
+/// conseguem ocupar o mesmo horário do mesmo barbeiro — nem em gravações simultâneas.
+const minutosTrava = 5;
+List<String> travasDe(String profissionalId, DateTime inicio, DateTime fim) {
+  final passo = minutosTrava * 60000;
+  final a = inicio.millisecondsSinceEpoch ~/ passo;
+  final b = (fim.millisecondsSinceEpoch - 1) ~/ passo;
+  return [for (var i = a; i <= b; i++) '${profissionalId}_$i'];
+}
+
+/// Situações de um agendamento.
+const statusAgendamento = {
+  'agendado': 'Aguardando confirmação',
+  'confirmado': 'Confirmado',
+  'em_atendimento': 'Em atendimento',
+  'concluido': 'Concluído',
+  'cancelado': 'Cancelado',
+  'faltou': 'Não compareceu',
+};
+
 /// Regras de agenda, comanda e caixa compartilhadas entre o app Pro e o app do cliente.
 class AgendaService {
+  static String erroAmigavel(Object e) {
+    final t = e.toString();
+    if (t.contains('permission-denied') || t.contains('PERMISSION_DENIED')) {
+      return 'Esse horário acabou de ser ocupado ou não pode ser alterado. Escolha outro horário.';
+    }
+    return t;
+  }
+
   /// Horários livres de um profissional num dia, respeitando a jornada e os horários já ocupados.
   static Future<List<DateTime>> horariosLivres({
     required AppConfig cfg,
     required String profissionalId,
     required DateTime dia,
     required int duracaoMin,
+    String? ignorarId, // reagendamento: o próprio horário antigo não conta como ocupado
   }) async {
     final prof = (await col('profissionais').doc(profissionalId).get()).data();
     final periodos = periodosDoDia(prof, cfg, dia.weekday);
@@ -38,7 +68,7 @@ class AgendaService {
         .where('inicio', isLessThan: Timestamp.fromDate(fim))
         .get();
     final ocupados = snap.docs
-        .where((d) => d.data()['profissionalId'] == profissionalId)
+        .where((d) => d.data()['profissionalId'] == profissionalId && d.id != ignorarId)
         .map((d) => (toDate(d.data()['inicio'])!, toDate(d.data()['fim'])!))
         .toList();
     final agora = DateTime.now();
@@ -113,14 +143,118 @@ class AgendaService {
       'profissionalId': profissionalId,
       'clienteUid': clienteUid,
     });
-    await batch.commit();
+    for (final t in travasDe(profissionalId, inicio, fim)) {
+      batch.set(col('travas').doc(t), {'agendamentoId': ref.id, 'profissionalId': profissionalId, 'clienteUid': clienteUid});
+    }
+    try {
+      await batch.commit();
+    } catch (e) {
+      throw erroAmigavel(e);
+    }
   }
 
-  static Future<void> cancelar(String id) async {
+  /// Cancela: guarda quando e por quem, libera o horário e mantém o registro no histórico.
+  static Future<void> cancelar(String id, {String por = 'barbearia'}) async {
+    final ref = col('agendamentos').doc(id);
+    final m = (await ref.get()).data() ?? {};
     final batch = db.batch();
-    batch.update(col('agendamentos').doc(id), {'status': 'cancelado'});
+    batch.update(ref, {
+      'status': 'cancelado',
+      'canceladoEm': FieldValue.serverTimestamp(),
+      'canceladoPor': por,
+      'historico': FieldValue.arrayUnion([
+        {'acao': 'cancelado', 'por': por, 'em': Timestamp.now()}
+      ]),
+    });
     batch.delete(col('ocupados').doc(id));
-    await batch.commit();
+    final ini = toDate(m['data']), fim = toDate(m['fim']);
+    if (ini != null && fim != null) {
+      for (final t in travasDe(str(m['profissionalId']), ini, fim)) {
+        batch.delete(col('travas').doc(t));
+      }
+    }
+    try {
+      await batch.commit();
+    } catch (e) {
+      throw erroAmigavel(e);
+    }
+  }
+
+  /// Reagenda o mesmo atendimento (não cria outro): troca horário e, se for a barbearia, também barbeiro/serviço.
+  /// Libera as travas antigas e cria as novas na mesma gravação; se o horário novo estiver ocupado, nada muda.
+  static Future<void> reagendar(
+    Doc ag, {
+    required DateTime inicio,
+    String por = 'cliente',
+    String? profissionalId,
+    String? profissionalNome,
+    Map<String, dynamic>? servico,
+    String? servicoId,
+    String? clienteNome,
+    String? clienteTelefone,
+  }) async {
+    final m = ag.data();
+    final antIni = toDate(m['data'])!, antFim = toDate(m['fim'])!;
+    final antProf = str(m['profissionalId']);
+    final prof = profissionalId ?? antProf;
+    final dur = servico != null
+        ? (toInt(servico['duracaoMin']) <= 0 ? 30 : toInt(servico['duracaoMin']))
+        : antFim.difference(antIni).inMinutes;
+    final fim = inicio.add(Duration(minutes: dur));
+    final antigas = travasDe(antProf, antIni, antFim).toSet();
+    final novas = travasDe(prof, inicio, fim).toSet();
+    final batch = db.batch();
+    batch.update(ag.reference, {
+      'data': Timestamp.fromDate(inicio),
+      'fim': Timestamp.fromDate(fim),
+      'reagendadoEm': FieldValue.serverTimestamp(),
+      'confirmado': false,
+      'historico': FieldValue.arrayUnion([
+        {'acao': 'reagendado', 'por': por, 'de': Timestamp.fromDate(antIni), 'para': Timestamp.fromDate(inicio), 'em': Timestamp.now()}
+      ]),
+      if (prof != antProf) 'profissionalId': prof,
+      if (profissionalNome != null) 'profissionalNome': profissionalNome,
+      if (servico != null) ...{
+        'servicoId': servicoId,
+        'servicoNome': str(servico['nome']),
+        'duracaoMin': dur,
+        'valor': toDouble(servico['preco']),
+      },
+      if (clienteNome != null) 'clienteNome': clienteNome,
+      if (clienteTelefone != null) 'clienteTelefone': clienteTelefone,
+    });
+    batch.set(col('ocupados').doc(ag.id), {
+      'inicio': Timestamp.fromDate(inicio),
+      'fim': Timestamp.fromDate(fim),
+      'profissionalId': prof,
+      'clienteUid': m['clienteUid'],
+    });
+    for (final t in antigas.difference(novas)) {
+      batch.delete(col('travas').doc(t));
+    }
+    for (final t in novas.difference(antigas)) {
+      batch.set(col('travas').doc(t), {'agendamentoId': ag.id, 'profissionalId': prof, 'clienteUid': m['clienteUid']});
+    }
+    try {
+      await batch.commit();
+    } catch (e) {
+      throw erroAmigavel(e);
+    }
+  }
+
+  /// Barbearia/barbeiro mudam a situação: confirmado, em atendimento, não compareceu.
+  static Future<void> mudarStatus(Doc ag, String status) async {
+    final dados = <String, dynamic>{
+      'historico': FieldValue.arrayUnion([
+        {'acao': status, 'em': Timestamp.now()}
+      ]),
+    };
+    if (status == 'confirmado') {
+      dados['confirmado'] = true;
+    } else {
+      dados['status'] = status;
+    }
+    await ag.reference.update(dados);
   }
 
   /// Número sequencial da comanda (contador no documento da barbearia).
