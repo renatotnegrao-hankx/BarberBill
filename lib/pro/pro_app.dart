@@ -157,7 +157,7 @@ class _CriarBarbeariaPageState extends State<CriarBarbeariaPage> {
         OutlinedButton.icon(
           onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LocatarioHomePage())),
           icon: const Icon(Icons.chair_outlined),
-          label: const Text('Alugar uma cadeira (sem assinatura)'),
+          label: const Text('Encontrar Espaço — cadeiras e salas (sem assinatura)'),
         ),
       ]),
     );

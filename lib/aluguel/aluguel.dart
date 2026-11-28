@@ -1,5 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:table_calendar/table_calendar.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -19,6 +23,60 @@ import '../core/widgets.dart';
 const taxaAluguelPct = 2.0;
 const turnos = {'manha': 'Manhã', 'tarde': 'Tarde'};
 const tiposAluguel = {'dia': 'Diária', 'turno': 'Turno', 'mes': 'Mensal'};
+const tiposEspaco = {'cadeira': 'Cadeira', 'sala': 'Sala'};
+const statusAnuncio = {'ativo': 'Ativo', 'pausado': 'Pausado', 'encerrado': 'Encerrado'};
+const diasSemanaCurto = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
+
+/// Status do anúncio (anúncios antigos só tinham "disponivel").
+String statusDoAnuncio(Map<String, dynamic> m) =>
+    statusAnuncio.containsKey(str(m['status'])) ? str(m['status']) : (m['disponivel'] == false ? 'pausado' : 'ativo');
+
+/// Dias da semana em que o espaço pode ser alugado (1 = segunda ... 7 = domingo). Vazio = todos.
+List<int> diasDoAnuncio(Map<String, dynamic> m) => ((m['dias'] as List?) ?? const []).map((e) => toInt(e)).where((d) => d >= 1 && d <= 7).toList();
+
+bool diaPermitido(Map<String, dynamic> m, DateTime d) {
+  final dias = diasDoAnuncio(m);
+  return dias.isEmpty || dias.contains(d.weekday);
+}
+
+final _cacheFotosAnuncio = <String, Uint8List?>{};
+Uint8List? fotoDoAnuncio(Map<String, dynamic> m, [int i = 0]) {
+  final l = (m['fotos'] as List?) ?? const [];
+  if (l.length <= i) return null;
+  final b64 = str(l[i]);
+  return _cacheFotosAnuncio.putIfAbsent(b64, () {
+    try {
+      return base64Decode(b64);
+    } catch (_) {
+      return null;
+    }
+  });
+}
+
+/// Miniatura do espaço (foto ou ícone).
+class FotoEspaco extends StatelessWidget {
+  final Map<String, dynamic> anuncio;
+  final double tamanho;
+  final double raio;
+  const FotoEspaco(this.anuncio, {super.key, this.tamanho = 56, this.raio = 12});
+  @override
+  Widget build(BuildContext context) {
+    final f = fotoDoAnuncio(anuncio);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(raio),
+      child: SizedBox(
+        width: tamanho,
+        height: tamanho,
+        child: f != null
+            ? Image.memory(f, fit: BoxFit.cover)
+            : Container(
+                color: superficie2,
+                child: Icon(anuncio['tipoEspaco'] == 'sala' ? Icons.meeting_room_outlined : Icons.chair_outlined, color: douradoTexto, size: tamanho * .45),
+              ),
+      ),
+    );
+  }
+}
 
 CollectionReference<Map<String, dynamic>> get alugueisRef => db.collection('alugueis');
 CollectionReference<Map<String, dynamic>> cadeirasDe(String bid) => db.collection('barbearias').doc(bid).collection('cadeiras');
@@ -74,10 +132,10 @@ String descricaoItens(Map<String, dynamic> a) {
 }
 
 String statusAluguel(String s) => switch (s) {
-      'solicitado' => 'Aguardando a barbearia',
-      'confirmado' => 'Confirmado',
-      'recusado' => 'Recusado',
-      _ => 'Cancelado',
+      'solicitado' => 'Pendente',
+      'confirmado' => 'Aprovada',
+      'recusado' => 'Recusada',
+      _ => 'Cancelada',
     };
 
 Color corStatus(String s) => switch (s) {
@@ -222,7 +280,7 @@ class DonoCadeirasPage extends StatelessWidget {
     return const DefaultTabController(
       length: 3,
       child: Column(children: [
-        TabBar(tabs: [Tab(text: 'Cadeiras'), Tab(text: 'Pedidos'), Tab(text: 'Taxa')]),
+        TabBar(tabs: [Tab(text: 'Anúncios'), Tab(text: 'Solicitações'), Tab(text: 'Taxa')]),
         Expanded(child: TabBarView(children: [_Cadeiras(), _Pedidos(), _TaxaDono()])),
       ]),
     );
@@ -236,42 +294,116 @@ class _Cadeiras extends StatelessWidget {
     final m = d?.data() ?? {};
     final nome = TextEditingController(text: str(m['nome']));
     final desc = TextEditingController(text: str(m['descricao']));
+    final cond = TextEditingController(text: str(m['condicoes']));
+    final horarios = TextEditingController(text: str(m['horarios']));
     String v(dynamic x) => toDouble(x) > 0 ? fmtNum(toDouble(x)) : '';
     final dia = TextEditingController(text: v(m['precoDia']));
     final turno = TextEditingController(text: v(m['precoTurno']));
     final mes = TextEditingController(text: v(m['precoMes']));
-    bool disponivel = m['disponivel'] != false;
+    var tipo = str(m['tipoEspaco']).isEmpty ? 'cadeira' : str(m['tipoEspaco']);
+    var status = statusDoAnuncio(m);
+    final dias = {...diasDoAnuncio(m)};
+    final fotos = <String>[...((m['fotos'] as List?) ?? const []).map((e) => str(e))];
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => StatefulBuilder(
         builder: (c, setS) => AlertDialog(
-          title: Text(d == null ? 'Nova cadeira para aluguel' : 'Editar cadeira'),
-          content: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              TextField(controller: nome, decoration: rotulo('Nome', ajuda: 'Ex.: Cadeira 3, Cadeira da janela')),
-              espaco,
-              TextField(controller: desc, maxLines: 2, decoration: rotulo('O que está incluído (opcional)', ajuda: 'Ex.: lavatório, toalhas, Wi-Fi, ar-condicionado')),
-              espaco,
-              const Align(alignment: Alignment.centerLeft, child: Text('Preços (deixe em branco o que não oferece)', style: TextStyle(fontWeight: FontWeight.w700))),
-              espaco,
-              TextField(controller: dia, keyboardType: tecladoValor, decoration: rotulo('Diária (R\$)')),
-              espaco,
-              TextField(controller: turno, keyboardType: tecladoValor, decoration: rotulo('Turno — manhã ou tarde (R\$)')),
-              espaco,
-              TextField(controller: mes, keyboardType: tecladoValor, decoration: rotulo('Mensal (R\$)')),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Disponível para aluguel'),
-                value: disponivel,
-                onChanged: (x) => setS(() => disponivel = x),
-              ),
-            ]),
+          title: Text(d == null ? 'Novo anúncio' : 'Editar anúncio'),
+          content: SizedBox(
+            width: 460,
+            child: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                SegmentedButton<String>(
+                  showSelectedIcon: false,
+                  segments: [for (final e in tiposEspaco.entries) ButtonSegment(value: e.key, label: Text(e.value))],
+                  selected: {tipo},
+                  onSelectionChanged: (x) => setS(() => tipo = x.first),
+                ),
+                espaco,
+                TextField(controller: nome, decoration: rotulo('Nome ou identificação', ajuda: tipo == 'sala' ? 'Ex.: Sala 2 (estética)' : 'Ex.: Cadeira 3, Cadeira da janela')),
+                espaco,
+                TextField(controller: desc, maxLines: 2, decoration: rotulo('Descrição', ajuda: 'O que está incluído: lavatório, toalhas, Wi-Fi, ar-condicionado...')),
+                espaco,
+                Text('Fotos (até 3)', style: const TextStyle(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 6),
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  for (var k = 0; k < fotos.length; k++)
+                    Stack(children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: Image.memory(base64Decode(fotos[k]), width: 72, height: 72, fit: BoxFit.cover),
+                      ),
+                      Positioned(
+                        right: 0,
+                        top: 0,
+                        child: InkWell(
+                          onTap: () => setS(() => fotos.removeAt(k)),
+                          child: const CircleAvatar(radius: 11, backgroundColor: Colors.black54, child: Icon(Icons.close, size: 14, color: Colors.white)),
+                        ),
+                      ),
+                    ]),
+                  if (fotos.length < 3)
+                    InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: () async {
+                        final img = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 900, maxHeight: 900, imageQuality: 65);
+                        if (img == null) return;
+                        final bytes = await img.readAsBytes();
+                        if (bytes.length > 260 * 1024) {
+                          if (c.mounted) aviso(c, 'Foto muito grande. Escolha uma imagem menor.');
+                          return;
+                        }
+                        setS(() => fotos.add(base64Encode(bytes)));
+                      },
+                      child: Container(
+                        width: 72,
+                        height: 72,
+                        decoration: BoxDecoration(borderRadius: BorderRadius.circular(10), border: Border.all(color: linhaCor)),
+                        child: Icon(Icons.add_a_photo_outlined, color: douradoTexto),
+                      ),
+                    ),
+                ]),
+                espaco,
+                const Text('Valores (deixe em branco o que não oferece)', style: TextStyle(fontWeight: FontWeight.w700)),
+                espaco,
+                TextField(controller: dia, keyboardType: tecladoValor, decoration: rotulo('Diária (R\$)')),
+                espaco,
+                TextField(controller: turno, keyboardType: tecladoValor, decoration: rotulo('Turno — manhã ou tarde (R\$)')),
+                espaco,
+                TextField(controller: mes, keyboardType: tecladoValor, decoration: rotulo('Mensal (R\$)')),
+                espaco,
+                const Text('Dias disponíveis', style: TextStyle(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 6),
+                Wrap(spacing: 6, runSpacing: 4, children: [
+                  for (var w = 1; w <= 7; w++)
+                    FilterChip(
+                      label: Text(diasSemanaCurto[w - 1]),
+                      selected: dias.contains(w),
+                      onSelected: (x) => setS(() => x ? dias.add(w) : dias.remove(w)),
+                    ),
+                ]),
+                Text('Nenhum marcado = todos os dias.', style: TextStyle(color: textoSuave, fontSize: 12)),
+                espaco,
+                TextField(controller: horarios, decoration: rotulo('Horários', ajuda: 'Ex.: 9h às 19h; manhã 9h-13h, tarde 14h-19h')),
+                espaco,
+                TextField(controller: cond, maxLines: 3, decoration: rotulo('Condições de uso', ajuda: 'Ex.: trazer o próprio material; pagamento adiantado; sem fumar')),
+                espaco,
+                const Text('Status do anúncio', style: TextStyle(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 6),
+                SegmentedButton<String>(
+                  showSelectedIcon: false,
+                  segments: [for (final e in statusAnuncio.entries) ButtonSegment(value: e.key, label: Text(e.value))],
+                  selected: {status},
+                  onSelectionChanged: (x) => setS(() => status = x.first),
+                ),
+              ]),
+            ),
           ),
           actions: [
             if (d != null)
               TextButton(
                 onPressed: () async {
-                  if (await confirmar(c, 'Excluir esta cadeira? Os aluguéis já feitos continuam no histórico.')) {
+                  if (await confirmar(c, 'Excluir este anúncio? As solicitações já feitas continuam no histórico.')) {
                     await d.reference.delete();
                     if (c.mounted) Navigator.pop(c, false);
                   }
@@ -286,15 +418,21 @@ class _Cadeiras extends StatelessWidget {
     );
     if (ok != true) return;
     final dados = {
-      'nome': nome.text.trim().isEmpty ? 'Cadeira' : nome.text.trim(),
+      'tipoEspaco': tipo,
+      'nome': nome.text.trim().isEmpty ? (tipo == 'sala' ? 'Sala' : 'Cadeira') : nome.text.trim(),
       'descricao': desc.text.trim(),
+      'condicoes': cond.text.trim(),
+      'horarios': horarios.text.trim(),
+      'dias': dias.toList()..sort(),
+      'fotos': fotos,
       'precoDia': parseNum(dia.text),
       'precoTurno': parseNum(turno.text),
       'precoMes': parseNum(mes.text),
-      'disponivel': disponivel,
+      'status': status,
+      'disponivel': status == 'ativo',
     };
     if ((dados['precoDia'] as double) <= 0 && (dados['precoTurno'] as double) <= 0 && (dados['precoMes'] as double) <= 0) {
-      if (context.mounted) aviso(context, 'Informe pelo menos um preço (diária, turno ou mensal).');
+      if (context.mounted) aviso(context, 'Informe pelo menos um valor (diária, turno ou mensal).');
       return;
     }
     if (d == null) {
@@ -304,6 +442,9 @@ class _Cadeiras extends StatelessWidget {
     }
   }
 
+  Future<void> _mudarStatus(Doc d, String status) =>
+      d.reference.update({'status': status, 'disponivel': status == 'ativo'});
+
   @override
   Widget build(BuildContext context) {
     final cfg = ConfigScope.of(context);
@@ -311,8 +452,8 @@ class _Cadeiras extends StatelessWidget {
       floatingActionButton: FloatingActionButton.extended(
         heroTag: 'novaCadeira',
         onPressed: () => _form(context),
-        icon: const Icon(Icons.chair_outlined),
-        label: const Text('Cadeira'),
+        icon: const Icon(Icons.add_business_outlined),
+        label: const Text('Anunciar espaço'),
       ),
       body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
         stream: configRef.snapshots(),
@@ -327,10 +468,10 @@ class _Cadeiras extends StatelessWidget {
                 Card(
                   color: ofertando ? tintVerde : null,
                   child: SwitchListTile(
-                    title: const Text('Oferecer cadeiras para aluguel', style: TextStyle(fontWeight: FontWeight.w700)),
+                    title: const Text('Publicar meus anúncios no marketplace', style: TextStyle(fontWeight: FontWeight.w700)),
                     subtitle: Text(ofertando
-                        ? 'Sua barbearia aparece para barbeiros que procuram cadeira.'
-                        : 'Ligue para barbeiros de qualquer lugar encontrarem suas cadeiras no BarberBill Pro.'),
+                        ? 'Seus anúncios ativos aparecem em "Encontrar Espaço" para os barbeiros.'
+                        : 'Ligue para barbeiros encontrarem suas cadeiras e salas no BarberBill.'),
                     value: ofertando,
                     onChanged: cfg.ativa ? (v) => configRef.update({'aluguelCadeiras': v}) : null,
                   ),
@@ -342,22 +483,50 @@ class _Cadeiras extends StatelessWidget {
                         textAlign: TextAlign.center, style: TextStyle(color: textoSuave)),
                   ),
                 for (final d in docs)
-                  Card(
-                    child: ListTile(
-                      leading: CircleAvatar(
-                        backgroundColor: d.data()['disponivel'] == false ? linhaCor : superficie2,
-                        child: Icon(Icons.chair, color: d.data()['disponivel'] == false ? const Color(0xFF9AA3AD) : azulAcao),
+                  Builder(builder: (_) {
+                    final m = d.data();
+                    final st = statusDoAnuncio(m);
+                    final dias = diasDoAnuncio(m);
+                    return Card(
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: () => _form(context, d),
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            FotoEspaco(m, tamanho: 64),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                Row(children: [
+                                  Expanded(child: Text(str(m['nome']), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15))),
+                                  _Pilula(statusAnuncio[st]!, st == 'ativo' ? verdeOk : (st == 'pausado' ? laranja : textoSuave)),
+                                ]),
+                                Text(tiposEspaco[str(m['tipoEspaco']).isEmpty ? 'cadeira' : str(m['tipoEspaco'])] ?? 'Cadeira',
+                                    style: TextStyle(color: douradoTexto, fontWeight: FontWeight.w700, fontSize: 12)),
+                                Text([
+                                  for (final t in tiposAluguel.keys)
+                                    if (precoDoTipo(m, t) > 0) '${tiposAluguel[t]} ${brl(precoDoTipo(m, t))}',
+                                ].join(' • ')),
+                                Text(dias.isEmpty ? 'Todos os dias' : dias.map((w) => diasSemanaCurto[w - 1]).join(', '),
+                                    style: TextStyle(color: textoSuave, fontSize: 12)),
+                              ]),
+                            ),
+                            PopupMenuButton<String>(
+                              tooltip: 'Ações',
+                              onSelected: (x) => x == 'editar' ? _form(context, d) : _mudarStatus(d, x),
+                              itemBuilder: (_) => [
+                                const PopupMenuItem(value: 'editar', child: Text('Editar')),
+                                if (st != 'ativo') const PopupMenuItem(value: 'ativo', child: Text('Reativar')),
+                                if (st == 'ativo') const PopupMenuItem(value: 'pausado', child: Text('Pausar')),
+                                if (st != 'encerrado') const PopupMenuItem(value: 'encerrado', child: Text('Encerrar')),
+                              ],
+                            ),
+                          ]),
+                        ),
                       ),
-                      title: Text(str(d.data()['nome'])),
-                      subtitle: Text([
-                        for (final t in tiposAluguel.keys)
-                          if (precoDoTipo(d.data(), t) > 0) '${tiposAluguel[t]} ${brl(precoDoTipo(d.data(), t))}',
-                        if (d.data()['disponivel'] == false) 'INDISPONÍVEL',
-                      ].join(' • ')),
-                      trailing: const Icon(Icons.edit_outlined),
-                      onTap: () => _form(context, d),
-                    ),
-                  ),
+                    );
+                  }),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                   child: Text(
@@ -417,12 +586,12 @@ class _Pedidos extends StatelessWidget {
               FilledButton(
                 onPressed: () async {
                   if (await confirmar(context,
-                      'Confirmar o aluguel de ${brl(toDouble(a['valor']))}?\n\nEntra em Contas a Receber, e a taxa da BarberBill (${brl(taxaDe(a))}) em Contas a Pagar.',
-                      ok: 'Confirmar')) {
+                      'Aprovar o aluguel de ${brl(toDouble(a['valor']))}?\n\nEntra em Contas a Receber, e a taxa da BarberBill (${brl(taxaDe(a))}) em Contas a Pagar.',
+                      ok: 'Aprovar')) {
                     await AluguelService.confirmar(d);
                   }
                 },
-                child: const Text('Confirmar'),
+                child: const Text('Aprovar'),
               ),
             ],
             if (podeCancelar && ativa)
@@ -455,14 +624,14 @@ class _Pedidos extends StatelessWidget {
         final confirmados = docs.where((d) => d.data()['status'] == 'confirmado').toList();
         final outros = docs.where((d) => d.data()['status'] != 'solicitado' && d.data()['status'] != 'confirmado').toList();
         if (docs.isEmpty) {
-          return const Vazio('Quando um barbeiro pedir uma das suas cadeiras, o pedido aparece aqui para você confirmar.', icone: Icons.chair_outlined);
+          return const Vazio('Quando um barbeiro solicitar um dos seus espaços, a solicitação aparece aqui para você aprovar ou recusar.', icone: Icons.chair_outlined);
         }
         return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
-          if (pendentes.isNotEmpty) Secao('Aguardando sua resposta (${pendentes.length})'),
+          if (pendentes.isNotEmpty) Secao('Pendentes (${pendentes.length})'),
           for (final d in pendentes) _card(context, d, ativa: cfg.ativa),
-          if (confirmados.isNotEmpty) const Secao('Confirmados'),
+          if (confirmados.isNotEmpty) const Secao('Aprovadas'),
           for (final d in confirmados) _card(context, d, ativa: cfg.ativa),
-          if (outros.isNotEmpty) const Secao('Recusados e cancelados'),
+          if (outros.isNotEmpty) const Secao('Histórico: recusadas e canceladas'),
           for (final d in outros.take(30)) _card(context, d, ativa: cfg.ativa),
         ]);
       },
@@ -557,13 +726,13 @@ class LocatarioHomePage extends StatelessWidget {
       child: Scaffold(
         appBar: AppBar(
           backgroundColor: fundoApp,
-          foregroundColor: Colors.white,
-          title: const Text('Alugar cadeira'),
-          bottom: const TabBar(
-            labelColor: Colors.white,
-            unselectedLabelColor: Color(0xFFC6D3E4),
-            indicatorColor: Color(0xFFF2B33D),
-            tabs: [Tab(text: 'Encontrar cadeira'), Tab(text: 'Meus aluguéis')],
+          foregroundColor: textoApp,
+          title: const Text('Encontrar Espaço'),
+          bottom: TabBar(
+            labelColor: douradoTexto,
+            unselectedLabelColor: textoSuave,
+            indicatorColor: dourado,
+            tabs: [Tab(text: 'Cadeiras e salas'), Tab(text: 'Minhas solicitações')],
           ),
         ),
         body: const TabBarView(children: [VitrineCadeirasPage(), MeusAlugueisPage()]),
@@ -580,6 +749,16 @@ class VitrineCadeirasPage extends StatefulWidget {
 
 class _VitrineCadeirasPageState extends State<VitrineCadeirasPage> {
   String _busca = '';
+  String _tipo = ''; // '' = todos, 'cadeira', 'sala'
+  String _modalidade = ''; // '' = todas, 'dia', 'turno', 'mes'
+
+  bool _passa(Map<String, dynamic> b, Map<String, dynamic> a) {
+    final tipo = str(a['tipoEspaco']).isEmpty ? 'cadeira' : str(a['tipoEspaco']);
+    if (_tipo.isNotEmpty && tipo != _tipo) return false;
+    if (_modalidade.isNotEmpty && precoDoTipo(a, _modalidade) <= 0) return false;
+    final q = _busca.toLowerCase();
+    return q.isEmpty || '${b['nome']} ${b['endereco']} ${a['nome']} ${a['descricao']}'.toLowerCase().contains(q);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -589,46 +768,149 @@ class _VitrineCadeirasPageState extends State<VitrineCadeirasPage> {
         if (s.hasError) return ErroTela(s.error);
         if (!s.hasData) return const Center(child: CircularProgressIndicator());
         final agora = DateTime.now();
-        final b = _busca.toLowerCase();
-        final docs = s.data!.docs.where((d) {
+        final barbs = s.data!.docs.where((d) {
           final m = d.data();
           if (m['demo'] == true) return false;
           final cfg = AppConfig.fromMap(d.id, m);
-          final ativa = (cfg.trialAte?.isAfter(agora) ?? false) || (cfg.assinaturaAte?.isAfter(agora) ?? false);
-          if (!ativa) return false;
-          return b.isEmpty || '${m['nome']} ${m['endereco']}'.toLowerCase().contains(b);
+          return (cfg.trialAte?.isAfter(agora) ?? false) || (cfg.assinaturaAte?.isAfter(agora) ?? false);
         }).toList();
         return ListView(padding: const EdgeInsets.fromLTRB(12, 12, 12, 24), children: [
           TextField(
-            decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Buscar por nome, bairro ou cidade', border: OutlineInputBorder()),
+            decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Buscar por barbearia, bairro, cidade ou espaço'),
             onChanged: (v) => setState(() => _busca = v.trim()),
           ),
+          const SizedBox(height: 8),
+          Wrap(spacing: 6, runSpacing: 4, children: [
+            for (final e in {'': 'Todos', ...tiposEspaco}.entries)
+              ChoiceChip(label: Text(e.value), selected: _tipo == e.key, onSelected: (_) => setState(() => _tipo = e.key)),
+            const SizedBox(width: 8),
+            for (final e in {'': 'Qualquer modalidade', ...tiposAluguel}.entries)
+              ChoiceChip(label: Text(e.value), selected: _modalidade == e.key, onSelected: (_) => setState(() => _modalidade = e.key)),
+          ]),
           const SizedBox(height: 10),
-          if (docs.isEmpty)
+          if (barbs.isEmpty)
             Padding(
-              padding: EdgeInsets.all(24),
-              child: Text('Nenhuma barbearia com cadeira para alugar encontrada.', textAlign: TextAlign.center, style: TextStyle(color: textoSuave)),
+              padding: const EdgeInsets.all(24),
+              child: Text('Nenhuma barbearia anunciando espaços no momento.', textAlign: TextAlign.center, style: TextStyle(color: textoSuave)),
             ),
-          for (final d in docs)
-            Builder(builder: (context) {
-              final cfg = AppConfig.fromMap(d.id, d.data());
-              return Card(
-                child: ListTile(
-                  leading: CircleAvatar(
-                    radius: 24,
-                    backgroundColor: superficie2,
-                    backgroundImage: cfg.logo == null ? null : MemoryImage(cfg.logo!),
-                    child: cfg.logo == null ? const Icon(Icons.storefront, color: azulAcao) : null,
-                  ),
-                  title: Text(cfg.nome, style: const TextStyle(fontWeight: FontWeight.w700)),
-                  subtitle: Text(cfg.endereco.isEmpty ? 'Endereço não informado' : cfg.endereco),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CadeirasDaBarbeariaPage(bid: d.id, barbearia: d.data()))),
-                ),
-              );
-            }),
+          for (final b in barbs)
+            StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+              stream: cadeirasDe(b.id).where('disponivel', isEqualTo: true).snapshots(),
+              builder: (c, cs) {
+                final ads = (cs.data?.docs ?? <Doc>[]).where((a) => statusDoAnuncio(a.data()) == 'ativo' && _passa(b.data(), a.data())).toList()
+                  ..sort((x, y) => str(x.data()['nome']).compareTo(str(y.data()['nome'])));
+                return Column(children: [for (final a in ads) _CartaoEspaco(bid: b.id, barbearia: b.data(), anuncio: a)]);
+              },
+            ),
         ]);
       },
+    );
+  }
+}
+
+class _CartaoEspaco extends StatelessWidget {
+  final String bid;
+  final Map<String, dynamic> barbearia;
+  final Doc anuncio;
+  const _CartaoEspaco({required this.bid, required this.barbearia, required this.anuncio});
+
+  @override
+  Widget build(BuildContext context) {
+    final a = anuncio.data();
+    final tipo = str(a['tipoEspaco']).isEmpty ? 'cadeira' : str(a['tipoEspaco']);
+    final dias = diasDoAnuncio(a);
+    return Card(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => DetalheEspacoPage(bid: bid, barbearia: barbearia, anuncio: anuncio))),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            FotoEspaco(a, tamanho: 84),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('${tiposEspaco[tipo]} · ${str(barbearia['nome'])}', style: TextStyle(color: douradoTexto, fontWeight: FontWeight.w700, fontSize: 12)),
+                Text(str(a['nome']), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                if (str(barbearia['endereco']).isNotEmpty)
+                  Text(str(barbearia['endereco']), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: textoSuave, fontSize: 12)),
+                const SizedBox(height: 4),
+                Text([
+                  for (final t in tiposAluguel.keys)
+                    if (precoDoTipo(a, t) > 0) '${tiposAluguel[t]} ${brl(precoDoTipo(a, t))}',
+                ].join(' • '), style: const TextStyle(fontWeight: FontWeight.w700)),
+                Text(dias.isEmpty ? 'Todos os dias' : dias.map((w) => diasSemanaCurto[w - 1]).join(', '),
+                    style: TextStyle(color: textoSuave, fontSize: 12)),
+              ]),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// Detalhes do espaço: fotos, descrição, condições, horários, localização e "Solicitar Aluguel".
+class DetalheEspacoPage extends StatelessWidget {
+  final String bid;
+  final Map<String, dynamic> barbearia;
+  final Doc anuncio;
+  const DetalheEspacoPage({super.key, required this.bid, required this.barbearia, required this.anuncio});
+
+  @override
+  Widget build(BuildContext context) {
+    final a = anuncio.data();
+    final tipo = str(a['tipoEspaco']).isEmpty ? 'cadeira' : str(a['tipoEspaco']);
+    final fotos = [for (var i = 0; i < ((a['fotos'] as List?)?.length ?? 0); i++) fotoDoAnuncio(a, i)].whereType<Uint8List>().toList();
+    final dias = diasDoAnuncio(a);
+    Widget linha(IconData ic, String t, String v) => v.isEmpty
+        ? const SizedBox()
+        : ListTile(contentPadding: EdgeInsets.zero, leading: Icon(ic, color: douradoTexto), title: Text(t, style: TextStyle(color: textoSuave, fontSize: 12)), subtitle: Text(v, style: TextStyle(color: textoApp, fontSize: 14.5)));
+    return Scaffold(
+      appBar: AppBar(backgroundColor: fundoApp, foregroundColor: textoApp, title: Text(str(a['nome']))),
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          child: FilledButton.icon(
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => AlugarCadeiraPage(bid: bid, barbearia: barbearia, cadeira: anuncio))),
+            icon: const Icon(Icons.send_outlined),
+            label: const Text('Solicitar Aluguel'),
+          ),
+        ),
+      ),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        if (fotos.isEmpty)
+          FotoEspaco(a, tamanho: 160)
+        else
+          SizedBox(
+            height: 200,
+            child: PageView(children: [
+              for (final f in fotos) ClipRRect(borderRadius: BorderRadius.circular(16), child: Image.memory(f, fit: BoxFit.cover)),
+            ]),
+          ),
+        const SizedBox(height: 12),
+        Text('${tiposEspaco[tipo]} em ${str(barbearia['nome'])}', style: TextStyle(color: douradoTexto, fontWeight: FontWeight.w700)),
+        Text(str(a['nome']), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 6, children: [
+          for (final t in tiposAluguel.keys)
+            if (precoDoTipo(a, t) > 0) Chip(label: Text('${tiposAluguel[t]} ${brl(precoDoTipo(a, t))}')),
+        ]),
+        linha(Icons.notes, 'Descrição', str(a['descricao'])),
+        linha(Icons.event_available, 'Dias disponíveis', dias.isEmpty ? 'Todos os dias' : dias.map((w) => diasSemanaCurto[w - 1]).join(', ')),
+        linha(Icons.schedule, 'Horários', str(a['horarios'])),
+        linha(Icons.rule, 'Condições', str(a['condicoes'])),
+        linha(Icons.place_outlined, 'Localização', str(barbearia['endereco'])),
+        if (str(barbearia['telefone']).isNotEmpty)
+          OutlinedButton.icon(
+            onPressed: () => abrirWhats(str(barbearia['telefone']), 'Olá! Vi o anúncio "${a['nome']}" no BarberBill.'),
+            icon: const Icon(Icons.chat_outlined),
+            label: const Text('Tirar dúvidas pelo WhatsApp'),
+          ),
+        const SizedBox(height: 8),
+        Text('Datas já aprovadas para outros barbeiros aparecem bloqueadas no calendário. '
+            'A solicitação fica Pendente até a barbearia aprovar.', style: TextStyle(color: textoSuave, fontSize: 12)),
+      ]),
     );
   }
 }
@@ -808,7 +1090,9 @@ class _AlugarCadeiraPageState extends State<AlugarCadeiraPage> {
                 startingDayOfWeek: StartingDayOfWeek.sunday,
                 availableCalendarFormats: const {CalendarFormat.month: 'Mês'},
                 headerStyle: const HeaderStyle(titleCentered: true, formatButtonVisible: false),
-                enabledDayPredicate: (d) => _tipo == 'dia'
+                enabledDayPredicate: (d) => !diaPermitido(widget.cadeira.data(), d)
+                    ? false
+                    : _tipo == 'dia'
                     ? _livre(ocup, chaveDia(d))
                     : (_livre(ocup, chaveDia(d), 'manha') || _livre(ocup, chaveDia(d), 'tarde')),
                 selectedDayPredicate: (d) => _tipo == 'dia'
@@ -890,7 +1174,7 @@ class MeusAlugueisPage extends StatelessWidget {
         final hoje = DateTime.now();
         final docs = s.data!.docs.toList()
           ..sort((a, b) => (toDate(b.data()['inicio']) ?? hoje).compareTo(toDate(a.data()['inicio']) ?? hoje));
-        if (docs.isEmpty) return const Vazio('Você ainda não pediu nenhuma cadeira. Procure na aba "Encontrar cadeira".', icone: Icons.chair_outlined);
+        if (docs.isEmpty) return const Vazio('Você ainda não solicitou nenhum espaço. Procure na aba "Cadeiras e salas".', icone: Icons.chair_outlined);
         return ListView(padding: const EdgeInsets.all(12), children: [
           for (final d in docs)
             Builder(builder: (context) {
@@ -1027,4 +1311,17 @@ class _TaxasAluguelAdminState extends State<TaxasAluguelAdmin> {
       },
     );
   }
+}
+
+
+class _Pilula extends StatelessWidget {
+  final String texto;
+  final Color cor;
+  const _Pilula(this.texto, this.cor);
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(color: cor.withValues(alpha: .15), borderRadius: BorderRadius.circular(20)),
+        child: Text(texto, style: TextStyle(color: cor, fontWeight: FontWeight.w700, fontSize: 12)),
+      );
 }

@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import '../core/config.dart';
+import '../core/perfil.dart' show ItemTema;
 import '../core/util.dart';
 import '../core/widgets.dart';
 import '../aluguel/aluguel.dart';
@@ -115,6 +116,7 @@ class _BarbeiroShellState extends State<BarbeiroShell> {
         ]),
       ),
       Scaffold(appBar: barraAzul(context, 'Minhas comissões'), body: const MinhasComissoesPage()),
+      const LocatarioHomePage(),
       Scaffold(appBar: barraAzul(context, 'Perfil'), body: const _PerfilBarbeiro()),
     ];
     return Scaffold(
@@ -145,6 +147,7 @@ class _BarbeiroShellState extends State<BarbeiroShell> {
         destinations: const [
           NavigationDestination(icon: Icon(Icons.calendar_month_outlined), selectedIcon: Icon(Icons.calendar_month), label: 'Agenda'),
           NavigationDestination(icon: Icon(Icons.payments_outlined), selectedIcon: Icon(Icons.payments), label: 'Comissões'),
+          NavigationDestination(icon: Icon(Icons.storefront_outlined), selectedIcon: Icon(Icons.storefront), label: 'Espaços'),
           NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Perfil'),
         ],
       ),
@@ -219,11 +222,7 @@ class _PerfilBarbeiro extends StatelessWidget {
           Text('Nome, foto, comissão e Pix são alterados pelo dono da barbearia.',
               textAlign: TextAlign.center, style: TextStyle(color: textoSuave, fontSize: 12)),
           const SizedBox(height: 20),
-          OutlinedButton.icon(
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LocatarioHomePage())),
-            icon: const Icon(Icons.chair_outlined),
-            label: const Text('Alugar cadeira em outra barbearia'),
-          ),
+          const ItemTema(),
           const SizedBox(height: 8),
           FilledButton.icon(onPressed: () => auth.signOut(), icon: const Icon(Icons.logout), label: const Text('Sair')),
           TextButton(
