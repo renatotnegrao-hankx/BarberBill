@@ -188,28 +188,34 @@ class _Plano extends StatelessWidget {
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.all(12),
+        constraints: const BoxConstraints(minHeight: 132),
+        padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: selecionado ? superficie2 : superficie,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: selecionado ? azulMarinho : linhaCor, width: selecionado ? 2 : 1),
+          color: selecionado ? dourado.withAlpha(30) : superficie,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: selecionado ? dourado : linhaCor, width: 2),
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            Icon(selecionado ? Icons.radio_button_checked : Icons.radio_button_off, color: azulMarinho, size: 20),
+            Icon(selecionado ? Icons.radio_button_checked : Icons.radio_button_off, color: selecionado ? douradoTexto : textoSuave, size: 20),
             const SizedBox(width: 6),
-            Text(titulo, style: TextStyle(fontWeight: FontWeight.w800, color: azulMarinho)),
+            Text(titulo, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: textoApp)),
           ]),
-          if (selo != null)
-            Container(
-              margin: const EdgeInsets.only(top: 6),
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(color: const Color(0xFFF2B33D), borderRadius: BorderRadius.circular(6)),
-              child: Text(selo!, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF0A1A31))),
+          const SizedBox(height: 8),
+          Visibility(
+            visible: selo != null,
+            maintainSize: true,
+            maintainAnimation: true,
+            maintainState: true,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+              decoration: BoxDecoration(color: dourado, borderRadius: BorderRadius.circular(6)),
+              child: Text(selo ?? '—', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: corSobreAcao)),
             ),
-          const SizedBox(height: 6),
-          Text(preco, style: const TextStyle(fontWeight: FontWeight.w700)),
-          Text(detalhe, style: TextStyle(color: textoSuave, fontSize: 12)),
+          ),
+          const SizedBox(height: 8),
+          Text(preco, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17, color: textoApp)),
+          Text(detalhe, style: TextStyle(color: textoSuave, fontSize: 12.5)),
         ]),
       ),
     );
