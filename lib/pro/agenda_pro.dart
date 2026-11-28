@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../chat/chat_pages.dart';
 import '../core/agenda_service.dart';
@@ -9,6 +10,7 @@ import '../core/config.dart';
 import '../core/seletor_horario.dart';
 import '../core/util.dart';
 import '../core/widgets.dart';
+import 'agenda_equipe.dart';
 import 'comandas_page.dart';
 import 'bloqueio_page.dart';
 import 'lembretes_page.dart';
@@ -29,6 +31,8 @@ class AgendaProPage extends StatefulWidget {
 class _AgendaProPageState extends State<AgendaProPage> {
   DateTime _dia = inicioDia(DateTime.now());
   late bool _mes = widget.profissionalId == null;
+  bool _semana = false;
+  late final Set<String> _filtro = {if (widget.profissionalId != null && !widget.fixo) widget.profissionalId!}; // vazio = todos
   late String? _profId = widget.profissionalId;
   final _scroll = ScrollController();
   Timer? _relogio;
@@ -431,6 +435,7 @@ class _AgendaProPageState extends State<AgendaProPage> {
                     onTap: () => setState(() {
                       _dia = data;
                       _mes = false;
+                      _semana = false;
                       _rolou = false;
                     }),
                     child: Container(
@@ -486,81 +491,132 @@ class _AgendaProPageState extends State<AgendaProPage> {
         final profs = (ps.data?.docs ?? <Doc>[]).where(profVisivel).toList();
         if (_profId == null && profs.isNotEmpty) _profId = profs.first.id;
         final prof = primeiroOuNulo(profs.where((p) => p.id == _profId));
-        final largo = MediaQuery.sizeOf(context).width >= 1000 && !widget.fixo;
+        final visiveis = widget.fixo
+            ? profs.where((p) => p.id == (widget.profissionalId ?? _profId)).toList()
+            : (_filtro.isEmpty ? profs : profs.where((p) => _filtro.contains(p.id)).toList());
+        final modo = _mes ? 0 : (_semana ? 1 : 2);
+        final rotulo = _mes
+            ? fmtMes(_dia)
+            : _semana
+                ? 'Semana de ${fmtData(_dia.subtract(Duration(days: _dia.weekday % 7)))}'
+                : DateFormat("EEEE, d 'de' MMMM", 'pt_BR').format(_dia);
+        void mover(int sinal) => setState(() {
+              _rolou = false;
+              if (_mes) {
+                _dia = DateTime(_dia.year, _dia.month + sinal, 1);
+              } else {
+                _dia = _dia.add(Duration(days: (_semana ? 7 : 1) * sinal));
+              }
+            });
         return Scaffold(
           floatingActionButton: prof == null
               ? null
               : FloatingActionButton(
+                  tooltip: 'Novo agendamento',
                   onPressed: () => Navigator.push(context, MaterialPageRoute(
-                    builder: (_) => NovoAgendamentoProPage(dia: _dia, profissionalId: prof.id),
+                    builder: (_) => NovoAgendamentoProPage(dia: _dia, profissionalId: visiveis.length == 1 ? visiveis.first.id : prof.id),
                   )),
                   child: const Icon(Icons.add),
                 ),
           body: SafeArea(
             bottom: false,
             child: Column(children: [
-              if (!widget.fixo) Padding(
+              Padding(
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-                child: Row(children: [
-                  SegmentedButton<bool>(
+                child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  SegmentedButton<int>(
                     showSelectedIcon: false,
-                    segments: const [ButtonSegment(value: true, label: Text('Mês')), ButtonSegment(value: false, label: Text('Dia'))],
-                    selected: {_mes},
+                    segments: [
+                      if (!widget.fixo) const ButtonSegment(value: 0, label: Text('Mês')),
+                      const ButtonSegment(value: 1, label: Text('Semana')),
+                      const ButtonSegment(value: 2, label: Text('Dia')),
+                    ],
+                    selected: {widget.fixo && modo == 0 ? 2 : modo},
                     onSelectionChanged: (v) => setState(() {
-                      _mes = v.first;
+                      _mes = v.first == 0;
+                      _semana = v.first == 1;
                       _rolou = false;
                     }),
                   ),
-                  const Spacer(),
-                  IconButton(
-                    tooltip: 'Bloquear agenda',
-                    icon: const Icon(Icons.block),
-                    onPressed: () => abrirTela(context, 'Bloquear agenda', BloqueioAgendaPage(profissionalId: _profId, dia: _dia)),
+                  IconButton(tooltip: 'Anterior', icon: Icon(Icons.chevron_left, color: douradoTexto), onPressed: () => mover(-1)),
+                  TextButton(
+                    onPressed: () => setState(() {
+                      _dia = inicioDia(DateTime.now());
+                      _rolou = false;
+                    }),
+                    child: const Text('Hoje'),
                   ),
-                  OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(minimumSize: const Size(40, 40)),
-                    onPressed: () => abrirTela(context, 'Lembretes', const LembretesPage()),
-                    icon: const Icon(Icons.notifications_none, size: 18),
-                    label: const Text('Lembretes'),
+                  IconButton(tooltip: 'Próximo', icon: Icon(Icons.chevron_right, color: douradoTexto), onPressed: () => mover(1)),
+                  InkWell(
+                    onTap: () async {
+                      final d = await showDatePicker(
+                        context: context,
+                        initialDate: _dia,
+                        firstDate: DateTime(2020),
+                        lastDate: DateTime.now().add(const Duration(days: 730)),
+                      );
+                      if (d != null) setState(() => _dia = inicioDia(d));
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                      child: Text(rotulo[0].toUpperCase() + rotulo.substring(1), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                    ),
                   ),
+                  if (!widget.fixo) ...[
+                    IconButton(
+                      tooltip: 'Bloquear agenda',
+                      icon: const Icon(Icons.block),
+                      onPressed: () => abrirTela(context, 'Bloquear agenda', BloqueioAgendaPage(profissionalId: visiveis.length == 1 ? visiveis.first.id : null, dia: _dia)),
+                    ),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(minimumSize: const Size(40, 40)),
+                      onPressed: () => abrirTela(context, 'Lembretes', const LembretesPage()),
+                      icon: const Icon(Icons.notifications_none, size: 18),
+                      label: const Text('Lembretes'),
+                    ),
+                  ],
                 ]),
               ),
-              if (_mes) Expanded(child: _visaoMes(profs)) else ...[
-              _cabecalho(profs, mostrarProfs: !largo),
+              if (!widget.fixo && profs.length > 1 && !_mes)
+                SizedBox(
+                  height: 46,
+                  child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12), children: [
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: FilterChip(
+                        label: const Text('Todos'),
+                        selected: _filtro.isEmpty,
+                        onSelected: (_) => setState(() => _filtro.clear()),
+                      ),
+                    ),
+                    for (final p in profs)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: FilterChip(
+                          avatar: AvatarProf(p.data(), raio: 11),
+                          label: Text(str(p.data()['nome']).split(' ').first),
+                          selected: _filtro.contains(p.id),
+                          onSelected: (v) => setState(() => v ? _filtro.add(p.id) : _filtro.remove(p.id)),
+                        ),
+                      ),
+                  ]),
+                ),
+              if (!_mes) const Padding(padding: EdgeInsets.fromLTRB(14, 2, 14, 6), child: LegendaStatus()),
+              Divider(height: 1, color: linhaCor),
               Expanded(
-                child: prof == null
-                    ? const Vazio('Cadastre os profissionais em Menu > Equipe e comissões para usar a agenda.', icone: Icons.badge)
-                    : StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-                        stream: agendamentosQ()
-                            .where('data', isGreaterThanOrEqualTo: Timestamp.fromDate(_dia))
-                            .where('data', isLessThan: Timestamp.fromDate(_dia.add(const Duration(days: 1))))
-                            .snapshots(),
-                        builder: (c, s) {
-                          if (s.hasError) return ErroTela(s.error);
-                          if (!s.hasData) return const Center(child: CircularProgressIndicator());
-                          if (largo) {
-                            return _colunas(profs, _bloqueiosAtras(s.data!.docs.where((d) => d.data()['status'] != 'cancelado').toList()), cfg);
-                          }
-                          final ev = _bloqueiosAtras(s.data!.docs
-                              .where((d) => d.data()['profissionalId'] == prof.id && d.data()['status'] != 'cancelado')
-                              .toList());
-                          return GestureDetector(
-                            onHorizontalDragEnd: (det) {
-                              final v = det.primaryVelocity ?? 0;
-                              if (v.abs() < 300 || profs.length < 2) return;
-                              final i = profs.indexWhere((p) => p.id == prof.id);
-                              final n = (i + (v < 0 ? 1 : -1) + profs.length) % profs.length;
-                              setState(() {
-                                _profId = profs[n].id;
-                                _rolou = false;
-                              });
-                            },
-                            child: _linhaDoTempo(ev, cfg),
-                          );
-                        },
+                child: _mes && !widget.fixo
+                    ? _visaoMes(profs)
+                    : AgendaEquipeView(
+                        profs: visiveis,
+                        dia: _dia,
+                        semana: _semana,
+                        aoAbrirDia: (d) => setState(() {
+                          _dia = inicioDia(d);
+                          _semana = false;
+                          _rolou = false;
+                        }),
                       ),
               ),
-              ],
             ]),
           ),
         );
@@ -574,7 +630,8 @@ class NovoAgendamentoProPage extends StatefulWidget {
   final DateTime dia;
   final String? profissionalId;
   final Doc? remarcar;
-  const NovoAgendamentoProPage({super.key, required this.dia, this.profissionalId, this.remarcar});
+  final DateTime? hora; // horário já escolhido (toque num horário livre da agenda)
+  const NovoAgendamentoProPage({super.key, required this.dia, this.profissionalId, this.remarcar, this.hora});
   @override
   State<NovoAgendamentoProPage> createState() => _NovoAgendamentoProPageState();
 }
@@ -589,7 +646,7 @@ class _NovoAgendamentoProPageState extends State<NovoAgendamentoProPage> {
   final _obs = TextEditingController();
   Doc? _servico;
   late String? _profId = widget.profissionalId;
-  DateTime? _hora;
+  late DateTime? _hora = widget.hora;
   int _duracaoBloqueio = 60;
   bool _salvando = false;
 
@@ -629,6 +686,7 @@ class _NovoAgendamentoProPageState extends State<NovoAgendamentoProPage> {
         profissional: prof.data(),
         profissionalId: prof.id,
         inicio: _hora!,
+        ignorarId: widget.remarcar?.id,
         valor: _bloqueio ? 0 : (_valor.text.trim().isEmpty ? null : parseNum(_valor.text)),
         duracaoMin: _bloqueio ? _duracaoBloqueio : null,
         obs: _obs.text.trim(),

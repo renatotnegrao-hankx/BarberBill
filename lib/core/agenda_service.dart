@@ -69,9 +69,24 @@ class AgendaService {
     String obs = '',
     String origem = 'app',
     bool bloqueio = false,
+    String? ignorarId, // ao remarcar, o horário antigo não conta como conflito
   }) async {
     final duracao = duracaoMin ?? (toInt(servico?['duracaoMin']) <= 0 ? 30 : toInt(servico?['duracaoMin']));
     final fim = inicio.add(Duration(minutes: duracao));
+    // Evita dois atendimentos no mesmo horário para o mesmo barbeiro.
+    if (!bloqueio) {
+      final dia = inicioDia(inicio);
+      final snap = await col('ocupados')
+          .where('inicio', isGreaterThanOrEqualTo: Timestamp.fromDate(dia))
+          .where('inicio', isLessThan: Timestamp.fromDate(dia.add(const Duration(days: 1))))
+          .get();
+      final conflito = snap.docs.any((o) {
+        if (o.id == ignorarId || o.data()['profissionalId'] != profissionalId) return false;
+        final a = toDate(o.data()['inicio'])!, b = toDate(o.data()['fim'])!;
+        return inicio.isBefore(b) && fim.isAfter(a);
+      });
+      if (conflito) throw 'Este horário já está ocupado para ${str(profissional['nome'])}. Escolha outro.';
+    }
     final ref = col('agendamentos').doc();
     final batch = db.batch();
     batch.set(ref, {
