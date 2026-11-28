@@ -10,6 +10,7 @@ import '../chat/chat_pages.dart';
 import '../core/agenda_service.dart';
 import '../core/config.dart';
 import '../core/localizacao.dart';
+import '../core/perfil.dart' show BotaoTema, ItemTema;
 import '../core/seletor_horario.dart';
 import '../core/util.dart';
 import '../core/widgets.dart';
@@ -178,6 +179,7 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
   Position? _pos; // posição do cliente (busca "Perto de mim")
   bool _buscandoPos = false;
   double _raioKm = 10;
+  bool _semLocalizacao = false; // permissão negada → busca manual por cidade/endereço
 
   Future<void> _pertoDeMim(bool ligar) async {
     if (!ligar) {
@@ -187,9 +189,15 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
     setState(() => _buscandoPos = true);
     try {
       final p = await posicaoAtual();
-      if (mounted) setState(() => _pos = p);
+      if (mounted) setState(() {
+        _pos = p;
+        _semLocalizacao = false;
+      });
     } catch (e) {
-      if (mounted) aviso(context, e is String ? e : 'Não foi possível pegar sua localização.');
+      if (mounted) {
+        setState(() => _semLocalizacao = true);
+        aviso(context, e is String ? e : 'Não foi possível pegar sua localização.');
+      }
     } finally {
       if (mounted) setState(() => _buscandoPos = false);
     }
@@ -200,35 +208,65 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
 
   Widget _ultimos(List<Map<String, dynamic>> ultimos, Map<String, AppConfig> porId) {
     final agora = DateTime.now();
-    return Column(children: [
-      for (final u in ultimos.take(5))
-        Builder(builder: (context) {
-          final quando = toDate(u['data']);
-          final b = porId[str(u['bid'])];
-          final futuro = quando != null && quando.isAfter(agora);
-          return Card(
-            child: ListTile(
-              contentPadding: const EdgeInsets.fromLTRB(12, 4, 8, 4),
-              leading: CircleAvatar(
-                backgroundColor: futuro ? azulMarinho : superficie2,
-                child: Icon(futuro ? Icons.event_available : Icons.history, color: futuro ? corSobreAcao : azulMarinho),
-              ),
-              title: Text('${str(u['servicoNome'])} · ${str(u['barbeariaNome'])}', style: const TextStyle(fontWeight: FontWeight.w700)),
-              subtitle: Text([
-                if (quando != null) '${fmtData(quando)} às ${fmtHora(quando)}',
-                if (str(u['profissionalNome']).isNotEmpty) 'com ${str(u['profissionalNome'])}',
-                if (futuro) '• marcado',
-              ].join(' ')),
-              trailing: b == null
-                  ? null
-                  : TextButton(
-                      onPressed: () => widget.aoAbrir(b.id, futuro ? {'aba': 2} : {'servicoId': u['servicoId'], 'profissionalId': u['profissionalId']}),
-                      child: Text(futuro ? 'Ver' : 'Agendar\nde novo', textAlign: TextAlign.center),
-                    ),
-              onTap: b == null ? null : () => widget.aoAbrir(b.id),
+    final prox = ultimos.where((u) => toDate(u['data'])?.isAfter(agora) ?? false).toList()
+      ..sort((a, b) => toDate(a['data'])!.compareTo(toDate(b['data'])!));
+    final ant = ultimos.where((u) => !(toDate(u['data'])?.isAfter(agora) ?? false)).toList();
+    Widget card(Map<String, dynamic> u) {
+      final quando = toDate(u['data']);
+      final b = porId[str(u['bid'])];
+      final futuro = quando != null && quando.isAfter(agora);
+      return Card(
+        child: ListTile(
+          contentPadding: const EdgeInsets.fromLTRB(12, 4, 8, 4),
+          leading: CircleAvatar(
+            backgroundColor: futuro ? dourado : superficie2,
+            child: Icon(futuro ? Icons.event_available : Icons.history, color: futuro ? corSobreAcao : douradoTexto),
+          ),
+          title: Text(str(u['barbeariaNome']), style: const TextStyle(fontWeight: FontWeight.w700)),
+          subtitle: Text([
+            if (quando != null) '${fmtData(quando)} às ${fmtHora(quando)}',
+            '${str(u['servicoNome'])}${str(u['profissionalNome']).isEmpty ? '' : ' com ${str(u['profissionalNome'])}'}',
+            futuro ? 'Status: agendado' : 'Status: realizado/encerrado',
+          ].join('\n')),
+          isThreeLine: true,
+          trailing: b == null
+              ? null
+              : TextButton(
+                  onPressed: () => widget.aoAbrir(b.id, futuro ? {'aba': 2} : {'servicoId': u['servicoId'], 'profissionalId': u['profissionalId']}),
+                  child: Text(futuro ? 'Ver' : 'Agendar\nde novo', textAlign: TextAlign.center),
+                ),
+          onTap: b == null ? null : () => widget.aoAbrir(b.id),
+        ),
+      );
+    }
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (prox.isNotEmpty) ...[
+        Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 2), child: Text('Próximos', style: TextStyle(color: douradoTexto, fontWeight: FontWeight.w800))),
+        for (final u in prox) card(u),
+      ],
+      if (ant.isNotEmpty) ...[
+        Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 2), child: Text('Anteriores', style: TextStyle(color: textoSuave, fontWeight: FontWeight.w800))),
+        for (final u in ant.take(4)) card(u),
+      ],
+      Align(
+        alignment: Alignment.centerRight,
+        child: TextButton.icon(
+          onPressed: () => Navigator.push(context, MaterialPageRoute(
+            builder: (_) => HistoricoClientePage(
+              uid: auth.currentUser!.uid,
+              barbearias: {
+                for (final u in ultimos)
+                  if (str(u['bid']).isNotEmpty) str(u['bid']): str(u['barbeariaNome']),
+                for (final f in ((widget.dados['favoritas'] as List?) ?? const []))
+                  if (porId[str(f)] != null) str(f): porId[str(f)]!.nome,
+              },
             ),
-          );
-        }),
+          )),
+          icon: const Icon(Icons.history),
+          label: const Text('Ver histórico completo'),
+        ),
+      ),
     ]);
   }
 
@@ -253,11 +291,13 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
           contentPadding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
           leading: _logo(b),
           title: Text(b.nome, style: const TextStyle(fontWeight: FontWeight.w700)),
-          subtitle: Text([
-            if (_km(b) != null) '📍 ${fmtDistancia(_km(b)!)} de você',
-            b.endereco,
-            if (b.telefone.isNotEmpty) b.telefone,
-          ].where((x) => x.isNotEmpty).join('\n')),
+          subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text([
+              if (_km(b) != null) '📍 ${fmtDistancia(_km(b)!)} de você',
+              b.endereco,
+            ].where((x) => x.isNotEmpty).join('\n')),
+            ResumoBarbearia(bid: b.id),
+          ]),
           trailing: Row(mainAxisSize: MainAxisSize.min, children: [
             if (b.lat != null || b.endereco.isNotEmpty)
               IconButton(
@@ -286,7 +326,7 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
           child: ClipOval(child: Image.asset('assets/logo.png', width: 38, height: 38, fit: BoxFit.cover)),
         ),
         title: const Text('Minhas barbearias'),
-        actions: [IconButton(tooltip: 'Sair', onPressed: () => auth.signOut(), icon: const Icon(Icons.logout))],
+        actions: [const BotaoTema(), IconButton(tooltip: 'Sair', onPressed: () => auth.signOut(), icon: const Icon(Icons.logout))],
       ),
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: db.collection('barbearias').snapshots(),
@@ -319,7 +359,7 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
               child: Text('Toque numa barbearia para agendar. A estrela guarda nas suas favoritas.', style: TextStyle(color: textoSuave)),
             ),
             if (ultimos.isNotEmpty) ...[
-              const Secao('Últimos agendamentos'),
+              const Secao('Meus últimos agendamentos'),
               _ultimos(ultimos, porId),
             ],
             const Secao('Favoritas'),
@@ -333,7 +373,7 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
               child: TextField(
-                decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Filtrar por nome, bairro ou cidade'),
+                decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Buscar por nome, cidade, bairro ou endereço'),
                 onChanged: (v) => setState(() => _busca = v.trim().toLowerCase()),
               ),
             ),
@@ -351,6 +391,15 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
                 FilterChip(label: const Text('Abertas hoje'), selected: _abertasHoje, onSelected: (v) => setState(() => _abertasHoje = v)),
               ]),
             ),
+            if (_semLocalizacao && _pos == null)
+              Card(
+                color: tintAmarelo,
+                child: ListTile(
+                  leading: Icon(Icons.location_off_outlined, color: douradoTexto),
+                  title: const Text('Localização desativada'),
+                  subtitle: const Text('Sem problema: digite sua cidade, bairro ou endereço no campo de busca acima para encontrar barbearias.'),
+                ),
+              ),
             if (_pos != null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
@@ -740,6 +789,7 @@ class _Perfil extends StatelessWidget {
     final nome = TextEditingController(text: str(dados['nome']));
     final tel = TextEditingController(text: str(dados['telefone']));
     return ListView(padding: const EdgeInsets.all(16), children: [
+      const ItemTema(),
       Text(str(dados['email']), style: TextStyle(color: textoSuave)),
       espaco,
       TextField(controller: nome, textCapitalization: TextCapitalization.words, decoration: rotulo('Nome')),
@@ -777,5 +827,100 @@ class _Perfil extends StatelessWidget {
       const SizedBox(height: 16),
       Text('O app BarberBill é grátis para clientes.', textAlign: TextAlign.center, style: TextStyle(color: textoSuave)),
     ]);
+  }
+}
+
+
+/// Linha curta com serviços e barbeiros da barbearia (nos cartões da busca).
+class ResumoBarbearia extends StatelessWidget {
+  final String bid;
+  const ResumoBarbearia({super.key, required this.bid});
+  static final _cache = <String, Future<(List<String>, List<String>)>>{};
+
+  Future<(List<String>, List<String>)> _carregar() async {
+    final ref = db.collection('barbearias').doc(bid);
+    final r = await Future.wait([ref.collection('servicos').limit(20).get(), ref.collection('profissionais').limit(20).get()]);
+    final serv = r[0].docs.where((d) => d.data()['ativo'] != false).map((d) => str(d.data()['nome'])).where((n) => n.isNotEmpty).toList();
+    final prof = r[1].docs.where((d) => d.data()['ativo'] != false).map((d) => str(d.data()['nome']).split(' ').first).toList();
+    return (serv, prof);
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<(List<String>, List<String>)>(
+        future: _cache.putIfAbsent(bid, _carregar),
+        builder: (c, s) {
+          if (!s.hasData) return const SizedBox();
+          final (serv, prof) = s.data!;
+          return Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text([
+              if (serv.isNotEmpty) '✂ ${serv.take(3).join(', ')}${serv.length > 3 ? ' +${serv.length - 3}' : ''}',
+              if (prof.isNotEmpty) '💈 ${prof.take(4).join(', ')}${prof.length > 4 ? ' +${prof.length - 4}' : ''}',
+            ].join('\n'), style: TextStyle(fontSize: 12, color: textoMedio)),
+          );
+        },
+      );
+}
+
+/// Histórico completo do cliente em todas as barbearias onde já agendou (lido do banco).
+class HistoricoClientePage extends StatelessWidget {
+  final String uid;
+  final Map<String, String> barbearias; // id → nome
+  const HistoricoClientePage({super.key, required this.uid, required this.barbearias});
+
+  Future<List<(String, Map<String, dynamic>)>> _carregar() async {
+    final out = <(String, Map<String, dynamic>)>[];
+    await Future.wait(barbearias.keys.map((bid) async {
+      try {
+        final q = await db.collection('barbearias').doc(bid).collection('agendamentos').where('clienteUid', isEqualTo: uid).get();
+        for (final d in q.docs) {
+          out.add((bid, d.data()));
+        }
+      } catch (_) {}
+    }));
+    out.sort((a, b) => (toDate(b.$2['data']) ?? DateTime(2000)).compareTo(toDate(a.$2['data']) ?? DateTime(2000)));
+    return out;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Meus agendamentos')),
+      body: FutureBuilder<List<(String, Map<String, dynamic>)>>(
+        future: _carregar(),
+        builder: (c, s) {
+          if (!s.hasData) return const Center(child: CircularProgressIndicator());
+          final agora = DateTime.now();
+          final todos = s.data!.where((e) => e.$2['tipo'] != 'bloqueio').toList();
+          if (todos.isEmpty) return const Vazio('Você ainda não tem agendamentos.', icone: Icons.event);
+          final futuros = todos.where((e) => e.$2['status'] == 'agendado' && (toDate(e.$2['data'])?.isAfter(agora) ?? false)).toList().reversed.toList();
+          final passados = todos.where((e) => !futuros.contains(e)).toList();
+          Widget linha((String, Map<String, dynamic>) e) {
+            final m = e.$2;
+            final quando = toDate(m['data'])!;
+            final st = switch (str(m['status'])) {
+              'concluido' => ('Concluído', verdeOk),
+              'cancelado' => ('Cancelado', vermelho),
+              _ => quando.isAfter(agora) ? (m['confirmado'] == true ? 'Confirmado' : 'Agendado', douradoTexto) : ('Não concluído', textoSuave),
+            };
+            return Card(
+              child: ListTile(
+                title: Text('${fmtData(quando)} às ${fmtHora(quando)} · ${barbearias[e.$1] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: Text('${str(m['servicoNome'])} com ${str(m['profissionalNome'])}'),
+                trailing: Text(st.$1, style: TextStyle(color: st.$2, fontWeight: FontWeight.w700, fontSize: 12)),
+              ),
+            );
+          }
+
+          return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
+            Secao('Próximos (${futuros.length})'),
+            if (futuros.isEmpty) const Padding(padding: EdgeInsets.all(16), child: Text('Nenhum horário marcado.')),
+            for (final e in futuros) linha(e),
+            Secao('Realizados e anteriores (${passados.length})'),
+            for (final e in passados) linha(e),
+          ]);
+        },
+      ),
+    );
   }
 }
