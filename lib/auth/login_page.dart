@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../core/config.dart';
 import '../core/demo.dart';
+import '../core/perfil.dart';
 import '../core/util.dart';
 import '../core/widgets.dart';
 
@@ -33,7 +34,9 @@ Future<String> criarBarbearia({required String nomeBarbearia, required String te
 /// [pro] = BarberBill Pro (barbearia); senão, app BarberBill do cliente.
 class LoginPage extends StatefulWidget {
   final bool pro;
-  const LoginPage({super.key, required this.pro});
+  final bool barbeiro; // entrada do barbeiro da equipe (não cria barbearia)
+  final bool podeTrocarPerfil; // app único: mostra "Trocar perfil"
+  const LoginPage({super.key, required this.pro, this.barbeiro = false, this.podeTrocarPerfil = false});
   @override
   State<LoginPage> createState() => _LoginPageState();
 }
@@ -75,7 +78,7 @@ class _LoginPageState extends State<LoginPage> {
         'role': 'cliente',
         'criadoEm': FieldValue.serverTimestamp(),
       });
-      if (widget.pro) {
+      if (widget.pro && !widget.barbeiro) {
         // Barbeiro convidado por uma barbearia: não cria barbearia nova (o app mostra o convite).
         var convidado = false;
         try {
@@ -124,10 +127,14 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   Widget build(BuildContext context) {
-    final titulo = widget.pro
-        ? (_cadastro ? 'Cadastre sua barbearia' : 'BarberBill Pro')
-        : (_cadastro ? 'Crie sua conta' : 'BarberBill');
-    final sub = widget.pro
+    final titulo = widget.barbeiro
+        ? (_cadastro ? 'Crie seu acesso de barbeiro' : 'Área do barbeiro')
+        : widget.pro
+            ? (_cadastro ? 'Cadastre sua barbearia' : (widget.podeTrocarPerfil ? 'Área da barbearia' : 'BarberBill Pro'))
+            : (_cadastro ? 'Crie sua conta' : (widget.podeTrocarPerfil ? 'Área do cliente' : 'BarberBill'));
+    final sub = widget.barbeiro
+        ? 'Use o mesmo e-mail que o dono da barbearia cadastrou para você. Seu acesso é grátis.'
+        : widget.pro
         ? (_cadastro
             ? 'Agenda, O.S., caixa, estoque e financeiro num só app. 30 dias grátis, depois ${brl(precoAssinaturaPro)}/mês ou ${brl(precoAssinaturaProAnual)}/ano.'
             : 'Gestão completa para a sua barbearia.')
@@ -162,7 +169,7 @@ class _LoginPageState extends State<LoginPage> {
                         validator: (v) => (v ?? '').trim().isEmpty ? 'Informe o nome' : null,
                       ),
                       espaco,
-                      if (widget.pro) ...[
+                      if (widget.pro && !widget.barbeiro) ...[
                         TextFormField(
                           controller: _barbearia,
                           textCapitalization: TextCapitalization.words,
@@ -197,7 +204,7 @@ class _LoginPageState extends State<LoginPage> {
                       onPressed: _ocupado ? null : _enviar,
                       child: _ocupado
                           ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: corSobreAcao))
-                          : Text(_cadastro ? (widget.pro ? 'Começar teste grátis' : 'Criar conta') : 'Já tenho cadastro — entrar'),
+                          : Text(_cadastro ? (widget.pro && !widget.barbeiro ? 'Começar teste grátis' : 'Criar conta') : 'Já tenho cadastro — entrar'),
                     ),
                     const SizedBox(height: 10),
                     OutlinedButton(
@@ -210,7 +217,7 @@ class _LoginPageState extends State<LoginPage> {
                         onPressed: _esqueci,
                         child: const Text('Esqueci a senha', style: TextStyle(color: Colors.white)),
                       ),
-                    if (widget.pro && !_cadastro) ...[
+                    if (widget.pro && !widget.barbeiro && !_cadastro) ...[
                       const SizedBox(height: 6),
                       FilledButton.icon(
                         style: FilledButton.styleFrom(backgroundColor: superficie2, foregroundColor: dourado, side: const BorderSide(color: dourado)),
@@ -221,6 +228,10 @@ class _LoginPageState extends State<LoginPage> {
                       const SizedBox(height: 4),
                       const Text('Abre uma barbearia fictícia completa, sem cadastro.',
                           textAlign: TextAlign.center, style: TextStyle(color: Color(0xFFC6D3E4), fontSize: 12)),
+                    ],
+                    if (widget.podeTrocarPerfil) ...[
+                      const SizedBox(height: 14),
+                      const Center(child: BotaoTrocarPerfil()),
                     ],
                   ]),
                 ),

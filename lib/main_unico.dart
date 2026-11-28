@@ -1,0 +1,44 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/material.dart';
+
+import 'app_base.dart';
+import 'cliente/cliente_app.dart';
+import 'core/perfil.dart';
+import 'firebase_options.dart';
+import 'pro/pro_app.dart';
+
+/// BarberBill — app único: abertura com o logo, depois o menu
+/// Barbearia / Barbeiro / Cliente, e cada um entra na sua área.
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await carregarPerfil();
+  await iniciarApp(
+    firebase: kIsWeb ? DefaultFirebaseOptions.web : DefaultFirebaseOptions.pro,
+    titulo: 'BarberBill',
+    home: const AppUnico(),
+  );
+}
+
+class AppUnico extends StatefulWidget {
+  const AppUnico({super.key});
+  @override
+  State<AppUnico> createState() => _AppUnicoState();
+}
+
+class _AppUnicoState extends State<AppUnico> {
+  bool _abertura = true;
+
+  @override
+  Widget build(BuildContext context) {
+    if (_abertura) return AberturaLogo(aoTerminar: () => setState(() => _abertura = false));
+    return ValueListenableBuilder<Perfil?>(
+      valueListenable: perfilAtual,
+      builder: (context, perfil, _) => switch (perfil) {
+        null => const EscolhaPerfilPage(),
+        Perfil.cliente => const ClienteGate(key: ValueKey('cliente'), appUnico: true),
+        Perfil.barbeiro => const ProGate(key: ValueKey('barbeiro'), barbeiro: true, appUnico: true),
+        Perfil.barbearia => const ProGate(key: ValueKey('barbearia'), appUnico: true),
+      },
+    );
+  }
+}

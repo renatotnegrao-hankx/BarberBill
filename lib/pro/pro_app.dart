@@ -34,7 +34,9 @@ import 'lembretes_page.dart';
 
 /// Porta de entrada do BarberBill Pro: login → barbearia → assinatura → app.
 class ProGate extends StatelessWidget {
-  const ProGate({super.key});
+  final bool barbeiro; // app único: entrou pelo perfil "Barbeiro"
+  final bool appUnico;
+  const ProGate({super.key, this.barbeiro = false, this.appUnico = false});
 
   @override
   Widget build(BuildContext context) {
@@ -43,7 +45,7 @@ class ProGate extends StatelessWidget {
       builder: (context, s) {
         if (s.connectionState == ConnectionState.waiting) return const Carregando();
         final user = s.data;
-        if (user == null) return const LoginPage(pro: true);
+        if (user == null) return LoginPage(pro: true, barbeiro: barbeiro, podeTrocarPerfil: appUnico);
         return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
           stream: usersRef.doc(user.uid).snapshots(),
           builder: (context, us) {

@@ -47,13 +47,14 @@ Future<void> registrarUltimo(String uid, Map<String, dynamic> dados, Map<String,
 /// Porta de entrada do app BarberBill (cliente, grátis):
 /// logo esmaecendo → login → minhas barbearias favoritas → barbearia escolhida.
 class ClienteGate extends StatefulWidget {
-  const ClienteGate({super.key});
+  final bool appUnico; // app único: a abertura e a escolha de perfil já aconteceram
+  const ClienteGate({super.key, this.appUnico = false});
   @override
   State<ClienteGate> createState() => _ClienteGateState();
 }
 
 class _ClienteGateState extends State<ClienteGate> {
-  bool _abertura = true;
+  late bool _abertura = !widget.appUnico;
   String? _aberta;
   String? _uidAberta;
   Map<String, dynamic>? _pre; // serviço/barbeiro já escolhidos ao "agendar de novo"
@@ -75,7 +76,7 @@ class _ClienteGateState extends State<ClienteGate> {
       builder: (context, s) {
         if (s.connectionState == ConnectionState.waiting) return const Carregando();
         final user = s.data;
-        if (user == null) return const LoginPage(pro: false);
+        if (user == null) return LoginPage(pro: false, podeTrocarPerfil: widget.appUnico);
         return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
           stream: usersRef.doc(user.uid).snapshots(),
           builder: (context, us) {
