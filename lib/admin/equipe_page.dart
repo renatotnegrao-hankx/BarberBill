@@ -193,7 +193,7 @@ class _Profissionais extends StatelessWidget {
                   onTap: () => _form(context, d),
                 ),
               ),
-            const Padding(
+            Padding(
               padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
               child: Text('Toque no barbeiro para editar nome, foto, telefone, Pix, comissão e acesso ao app. '
                   'A nova comissão vale para os próximos atendimentos; os já lançados não mudam.',

@@ -325,7 +325,7 @@ class _Cadeiras extends StatelessWidget {
               final docs = (s.data?.docs ?? <Doc>[])..sort((a, b) => str(a.data()['nome']).compareTo(str(b.data()['nome'])));
               return ListView(padding: const EdgeInsets.only(bottom: 90), children: [
                 Card(
-                  color: ofertando ? const Color(0xFF15301E) : null,
+                  color: ofertando ? tintVerde : null,
                   child: SwitchListTile(
                     title: const Text('Oferecer cadeiras para aluguel', style: TextStyle(fontWeight: FontWeight.w700)),
                     subtitle: Text(ofertando
@@ -336,7 +336,7 @@ class _Cadeiras extends StatelessWidget {
                   ),
                 ),
                 if (docs.isEmpty)
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.all(24),
                     child: Text('Cadastre as cadeiras que você quer alugar, com o preço da diária, do turno e/ou do mês.',
                         textAlign: TextAlign.center, style: TextStyle(color: textoSuave)),
@@ -363,7 +363,7 @@ class _Cadeiras extends StatelessWidget {
                   child: Text(
                     'O pagamento do aluguel é combinado direto entre você e o barbeiro. '
                     'A BarberBill cobra ${fmtNum(taxaAluguelPct)}% de cada aluguel confirmado, lançado sozinho em Contas a Pagar.',
-                    style: const TextStyle(color: textoSuave, fontSize: 12),
+                    style: TextStyle(color: textoSuave, fontSize: 12),
                   ),
                 ),
               ]);
@@ -397,7 +397,7 @@ class _Pedidos extends StatelessWidget {
           ]),
           const SizedBox(height: 4),
           Text('${a['cadeiraNome']} • ${tiposAluguel[a['tipo']]}: ${descricaoItens(a)}'),
-          Text('${brl(toDouble(a['valor']))}  (taxa BarberBill ${brl(taxaDe(a))})', style: const TextStyle(color: textoSuave)),
+          Text('${brl(toDouble(a['valor']))}  (taxa BarberBill ${brl(taxaDe(a))})', style: TextStyle(color: textoSuave)),
           Wrap(spacing: 4, children: [
             if (str(a['locatarioTelefone']).isNotEmpty)
               TextButton.icon(
@@ -605,7 +605,7 @@ class _VitrineCadeirasPageState extends State<VitrineCadeirasPage> {
           ),
           const SizedBox(height: 10),
           if (docs.isEmpty)
-            const Padding(
+            Padding(
               padding: EdgeInsets.all(24),
               child: Text('Nenhuma barbearia com cadeira para alugar encontrada.', textAlign: TextAlign.center, style: TextStyle(color: textoSuave)),
             ),
@@ -662,7 +662,7 @@ class CadeirasDaBarbeariaPage extends StatelessWidget {
             for (final d in docs)
               Card(
                 child: ListTile(
-                  leading: const CircleAvatar(backgroundColor: superficie2, child: Icon(Icons.chair, color: azulAcao)),
+                  leading: CircleAvatar(backgroundColor: superficie2, child: Icon(Icons.chair, color: azulAcao)),
                   title: Text(str(d.data()['nome']), style: const TextStyle(fontWeight: FontWeight.w700)),
                   subtitle: Text([
                     if (str(d.data()['descricao']).isNotEmpty) str(d.data()['descricao']),
@@ -762,7 +762,7 @@ class _AlugarCadeiraPageState extends State<AlugarCadeiraPage> {
           final valor = valorAluguel(c, _tipo, _itens.length);
           return ListView(padding: const EdgeInsets.all(16), children: [
             Text(str(widget.barbearia['nome']), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-            if (str(c['descricao']).isNotEmpty) Text(str(c['descricao']), style: const TextStyle(color: textoSuave)),
+            if (str(c['descricao']).isNotEmpty) Text(str(c['descricao']), style: TextStyle(color: textoSuave)),
             const SizedBox(height: 12),
             SegmentedButton<String>(
               showSelectedIcon: false,
@@ -796,7 +796,7 @@ class _AlugarCadeiraPageState extends State<AlugarCadeiraPage> {
                   }),
               ]),
               const SizedBox(height: 4),
-              const Text('Meses com algum dia já alugado aparecem apagados.', style: TextStyle(color: textoSuave, fontSize: 12)),
+              Text('Meses com algum dia já alugado aparecem apagados.', style: TextStyle(color: textoSuave, fontSize: 12)),
             ] else ...[
               Text(_tipo == 'dia' ? 'Toque nos dias que você quer (pode escolher vários)' : 'Escolha o dia e depois o turno',
                   style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -826,7 +826,7 @@ class _AlugarCadeiraPageState extends State<AlugarCadeiraPage> {
                 onPageChanged: (f) => _foco = f,
                 calendarStyle: CalendarStyle(
                   selectedDecoration: BoxDecoration(color: azulMarinho, shape: BoxShape.circle),
-                  todayDecoration: const BoxDecoration(color: superficie2, shape: BoxShape.circle),
+                  todayDecoration: BoxDecoration(color: superficie2, shape: BoxShape.circle),
                   disabledTextStyle: const TextStyle(color: Color(0xFFCBD2DA), decoration: TextDecoration.lineThrough),
                 ),
               ),
@@ -846,7 +846,7 @@ class _AlugarCadeiraPageState extends State<AlugarCadeiraPage> {
                       );
                     }),
                 ]),
-              const Text('Dias riscados já estão alugados.', style: TextStyle(color: textoSuave, fontSize: 12)),
+              Text('Dias riscados já estão alugados.', style: TextStyle(color: textoSuave, fontSize: 12)),
             ],
             if (_itens.isNotEmpty) ...[
               const SizedBox(height: 10),
@@ -869,7 +869,7 @@ class _AlugarCadeiraPageState extends State<AlugarCadeiraPage> {
               label: const Text('Pedir aluguel'),
             ),
             const SizedBox(height: 6),
-            const Text('O pagamento é combinado direto com a barbearia.', textAlign: TextAlign.center, style: TextStyle(color: textoSuave, fontSize: 12)),
+            Text('O pagamento é combinado direto com a barbearia.', textAlign: TextAlign.center, style: TextStyle(color: textoSuave, fontSize: 12)),
           ]);
         },
       ),
@@ -905,7 +905,7 @@ class MeusAlugueisPage extends StatelessWidget {
                       Text(statusAluguel(st), style: TextStyle(color: corStatus(st), fontWeight: FontWeight.w700, fontSize: 12)),
                     ]),
                     Text('${a['cadeiraNome']} • ${tiposAluguel[a['tipo']]}: ${descricaoItens(a)}'),
-                    if (str(a['barbeariaEndereco']).isNotEmpty) Text(str(a['barbeariaEndereco']), style: const TextStyle(color: textoSuave)),
+                    if (str(a['barbeariaEndereco']).isNotEmpty) Text(str(a['barbeariaEndereco']), style: TextStyle(color: textoSuave)),
                     Text(brl(toDouble(a['valor'])), style: const TextStyle(fontWeight: FontWeight.w700)),
                     Wrap(children: [
                       if (str(a['barbeariaTelefone']).isNotEmpty && (st == 'solicitado' || st == 'confirmado'))
@@ -923,7 +923,7 @@ class MeusAlugueisPage extends StatelessWidget {
                         ),
                     ]),
                     if (st == 'confirmado')
-                      const Text('Para cancelar um aluguel confirmado, fale com a barbearia.', style: TextStyle(color: textoSuave, fontSize: 12)),
+                      Text('Para cancelar um aluguel confirmado, fale com a barbearia.', style: TextStyle(color: textoSuave, fontSize: 12)),
                   ]),
                 ),
               );
@@ -986,7 +986,7 @@ class _TaxasAluguelAdminState extends State<TaxasAluguelAdmin> {
             IconButton(onPressed: () => setState(() => _mes = DateTime(_mes.year, _mes.month + 1)), icon: const Icon(Icons.chevron_right)),
           ]),
           if (porBarb.isEmpty)
-            const Padding(
+            Padding(
               padding: EdgeInsets.all(12),
               child: Text('Nenhum aluguel confirmado neste mês.', textAlign: TextAlign.center, style: TextStyle(color: textoSuave)),
             ),

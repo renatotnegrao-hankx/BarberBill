@@ -102,7 +102,7 @@ class _FaturamentoPageState extends State<FaturamentoPage> {
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(color: fundo, borderRadius: BorderRadius.circular(14), border: Border.all(color: linhaCor)),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(t, style: const TextStyle(fontSize: 12, color: textoSuave)),
+                      Text(t, style: TextStyle(fontSize: 12, color: textoSuave)),
                       FittedBox(child: Text(brl(v), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17, color: cor))),
                     ]),
                   ),
@@ -111,8 +111,8 @@ class _FaturamentoPageState extends State<FaturamentoPage> {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                 child: Row(children: [
-                  kpi('Recebido no mês', rec, verdeOk, const Color(0xFF15301E)),
-                  kpi('Despesas pagas', desp, vermelho, const Color(0xFF3A1B1D)),
+                  kpi('Recebido no mês', rec, verdeOk, tintVerde),
+                  kpi('Despesas pagas', desp, vermelho, tintVermelho),
                   kpi('Resultado', rec - desp, const Color(0xFF16202C), Colors.white),
                 ]),
               ),

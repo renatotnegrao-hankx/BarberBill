@@ -580,7 +580,7 @@ class InicioProPage extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(data[0].toUpperCase() + data.substring(1), style: const TextStyle(color: textoSuave)),
+            Text(data[0].toUpperCase() + data.substring(1), style: TextStyle(color: textoSuave)),
             Text('$saudacao${nome.isEmpty ? '' : ', $nome'}!', style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
           ]),
         ),
@@ -641,10 +641,10 @@ class InicioProPage extends StatelessWidget {
                           border: Border.all(color: linhaCor),
                         ),
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          const Text('Próximo cliente', style: TextStyle(color: textoSuave)),
+                          Text('Próximo cliente', style: TextStyle(color: textoSuave)),
                           const SizedBox(height: 4),
                           if (prox == null)
-                            Text(usarFoco ? 'Sem horários marcados' : '—', style: const TextStyle(color: textoSuave))
+                            Text(usarFoco ? 'Sem horários marcados' : '—', style: TextStyle(color: textoSuave))
                           else ...[
                             Text(str(prox.data()['clienteNome']), maxLines: 1, overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
@@ -667,8 +667,8 @@ class InicioProPage extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                   child: Material(
-                    color: const Color(0xFF15301E),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: Color(0xFF15301E))),
+                    color: tintVerde,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: tintVerde)),
                     child: ListTile(
                       onTap: () => abrirTelaAzul(context, 'Lembretes', const LembretesPage()),
                       leading: const CircleAvatar(backgroundColor: Color(0xFF25D366), child: Icon(Icons.notifications, color: Colors.white)),
@@ -695,7 +695,7 @@ class InicioProPage extends StatelessWidget {
                 for (final (t, ic, cores, acao) in atalhos)
                   Material(
                     color: superficie,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: linhaCor)),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: linhaCor)),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(16),
                       onTap: acao,
@@ -736,11 +736,11 @@ class _BarbeirosHoje extends StatefulWidget {
 }
 
 /// Cores no estilo Google (fundo claro + cor forte) para os cartões dos barbeiros.
-const _coresGoogle = [
+final _coresGoogle = [
   (superficie2, Color(0xFF1A73E8)),
-  (Color(0xFF3A1B1D), Color(0xFFD93025)),
-  (Color(0xFF3A2D10), Color(0xFFE37400)),
-  (Color(0xFF15301E), Color(0xFF188038)),
+  (tintVermelho, Color(0xFFD93025)),
+  (tintAmarelo, Color(0xFFE37400)),
+  (tintVerde, Color(0xFF188038)),
 ];
 
 /// Anel de 4 cores (azul, vermelho, amarelo e verde) em volta da foto.
@@ -757,7 +757,7 @@ class _AnelGoogle extends StatelessWidget {
             Color(0xFFFBBC04), Color(0xFFFBBC04), Color(0xFF34A853), Color(0xFF34A853),
           ], stops: [0, .25, .25, .5, .5, .75, .75, 1]),
         ),
-        child: Container(padding: const EdgeInsets.all(2), decoration: const BoxDecoration(color: fundoApp, shape: BoxShape.circle), child: child),
+        child: Container(padding: const EdgeInsets.all(2), decoration: BoxDecoration(color: fundoApp, shape: BoxShape.circle), child: child),
       );
 }
 
@@ -788,7 +788,7 @@ class _BarbeirosHojeState extends State<_BarbeirosHoje> {
           padding: const EdgeInsets.only(top: 8),
           child: Column(children: [
             const Text('Barbeiros hoje', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-            const Text('Deslize para o lado · toque no do meio para abrir a agenda',
+            Text('Deslize para o lado · toque no do meio para abrir a agenda',
                 style: TextStyle(color: textoSuave, fontSize: 12)),
             SizedBox(
               height: 210,
@@ -840,7 +840,7 @@ class _BarbeirosHojeState extends State<_BarbeirosHoje> {
                                   _AnelGoogle(child: AvatarProf(p.data(), raio: 32)),
                                   const SizedBox(height: 6),
                                   Text(nome, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: forte)),
-                                  Text('${meus.length} hoje · $feitos feito(s)', style: const TextStyle(color: textoSuave, fontSize: 12)),
+                                  Text('${meus.length} hoje · $feitos feito(s)', style: TextStyle(color: textoSuave, fontSize: 12)),
                                   Text(
                                     prox == null
                                         ? 'Livre agora'

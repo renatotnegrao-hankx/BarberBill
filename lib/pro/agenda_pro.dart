@@ -13,7 +13,7 @@ import 'comandas_page.dart';
 import 'bloqueio_page.dart';
 import 'lembretes_page.dart';
 
-const _coresServico = [Color(0xFF15301E), Color(0xFF3A2D10), Color(0xFF14263D), Color(0xFF2E1A35), Color(0xFF33240A), Color(0xFF10302D)];
+final _coresServico = [tintVerde, tintAmarelo, tintAzul, tintRoxo, tintAmarelo, tintCiano];
 const _diasCurtos = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
 
 /// Agenda do BarberBill Pro: semana, profissional e linha do tempo do dia.
@@ -241,14 +241,14 @@ class _AgendaProPageState extends State<AgendaProPage> {
                               ]),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 13, color: Color(0xFFD4D4D8)),
+                              style: TextStyle(fontSize: 13, color: textoMedio),
                             )
                           : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              Text('$faixa${concluido ? ' · concluído' : ''}', style: const TextStyle(fontSize: 11, color: Color(0xFFD4D4D8))),
+                              Text('$faixa${concluido ? ' · concluído' : ''}', style: TextStyle(fontSize: 11, color: textoMedio)),
                               Text(titulo,
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: Color(0xFFD4D4D8))),
+                                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: textoMedio)),
                             ]),
                     ),
                   ),
@@ -273,7 +273,7 @@ class _AgendaProPageState extends State<AgendaProPage> {
             child: Container(
               height: 44,
               padding: const EdgeInsets.symmetric(horizontal: 8),
-              decoration: const BoxDecoration(border: Border(left: BorderSide(color: linhaCor), bottom: BorderSide(color: linhaCor))),
+              decoration: BoxDecoration(border: Border(left: BorderSide(color: linhaCor), bottom: BorderSide(color: linhaCor))),
               child: Row(children: [
                 AvatarProf(p.data(), raio: 14),
                 const SizedBox(width: 8),
@@ -305,7 +305,7 @@ class _AgendaProPageState extends State<AgendaProPage> {
                 Expanded(
                   child: Container(
                     height: altura,
-                    decoration: const BoxDecoration(border: Border(left: BorderSide(color: linhaCor))),
+                    decoration: BoxDecoration(border: Border(left: BorderSide(color: linhaCor))),
                     child: Stack(children: [
                       for (var h = h0; h <= h1; h++)
                         Positioned(top: (h - h0) * _px, left: 0, right: 0, child: const Divider(height: 1)),
@@ -418,7 +418,7 @@ class _AgendaProPageState extends State<AgendaProPage> {
               for (final t in const ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB'])
                 Align(
                   alignment: Alignment.bottomCenter,
-                  child: Text(t, style: const TextStyle(fontSize: 11, color: textoSuave, fontWeight: FontWeight.w600)),
+                  child: Text(t, style: TextStyle(fontSize: 11, color: textoSuave, fontWeight: FontWeight.w600)),
                 ),
               for (var i = 0; i < vazios; i++) const SizedBox(),
               for (var d = 1; d <= dias; d++)
@@ -460,14 +460,14 @@ class _AgendaProPageState extends State<AgendaProPage> {
                               style: TextStyle(fontSize: 9, height: 1.15, color: a['status'] == 'concluido' ? const Color(0xFF8A94A0) : null),
                             ),
                           ),
-                        if (ev.length > 2) Text('+${ev.length - 2}', style: const TextStyle(fontSize: 10, color: textoSuave)),
+                        if (ev.length > 2) Text('+${ev.length - 2}', style: TextStyle(fontSize: 10, color: textoSuave)),
                       ]),
                     ),
                   );
                 }),
             ],
           ),
-          const Padding(
+          Padding(
             padding: EdgeInsets.all(10),
             child: Text('Toque em um dia para ver a agenda hora a hora de cada barbeiro.',
                 textAlign: TextAlign.center, style: TextStyle(color: textoSuave)),

@@ -10,6 +10,50 @@ enum Perfil { barbearia, barbeiro, cliente }
 final perfilAtual = ValueNotifier<Perfil?>(null);
 
 const _chave = 'perfil_escolhido';
+const _chaveTema = 'tema_escuro';
+
+/// Lê o tema salvo (claro é o padrão).
+Future<void> carregarTema() async {
+  try {
+    final p = await SharedPreferences.getInstance();
+    temaEscuro.value = p.getBool(_chaveTema) ?? false;
+  } catch (_) {}
+}
+
+Future<void> alternarTema() async {
+  temaEscuro.value = !temaEscuro.value;
+  try {
+    final p = await SharedPreferences.getInstance();
+    await p.setBool(_chaveTema, temaEscuro.value);
+  } catch (_) {}
+}
+
+/// Botão sol/lua para trocar entre tema claro e escuro.
+class BotaoTema extends StatelessWidget {
+  final Color? cor;
+  const BotaoTema({super.key, this.cor});
+  @override
+  Widget build(BuildContext context) => IconButton(
+        tooltip: temaEscuro.value ? 'Usar tema claro' : 'Usar tema escuro',
+        icon: Icon(temaEscuro.value ? Icons.light_mode_outlined : Icons.dark_mode_outlined, color: cor),
+        onPressed: alternarTema,
+      );
+}
+
+/// Item de menu "Tema escuro" com chave liga/desliga.
+class ItemTema extends StatelessWidget {
+  const ItemTema({super.key});
+  @override
+  Widget build(BuildContext context) => Card(
+        child: SwitchListTile(
+          secondary: Icon(temaEscuro.value ? Icons.dark_mode : Icons.light_mode, color: douradoTexto),
+          title: const Text('Tema escuro', style: TextStyle(fontWeight: FontWeight.w700)),
+          subtitle: const Text('Fica salvo neste aparelho'),
+          value: temaEscuro.value,
+          onChanged: (_) => alternarTema(),
+        ),
+      );
+}
 
 Future<void> carregarPerfil() async {
   try {
@@ -59,12 +103,12 @@ class EscolhaPerfilPage extends StatelessWidget {
               const SizedBox(width: 16),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(titulo, style: const TextStyle(color: textoApp, fontSize: 19, fontWeight: FontWeight.w800)),
+                  Text(titulo, style: TextStyle(color: textoApp, fontSize: 19, fontWeight: FontWeight.w800)),
                   const SizedBox(height: 3),
-                  Text(texto, style: const TextStyle(color: textoSuave, fontSize: 13.5)),
+                  Text(texto, style: TextStyle(color: textoSuave, fontSize: 13.5)),
                 ]),
               ),
-              const Icon(Icons.chevron_right, color: dourado, size: 28),
+              Icon(Icons.chevron_right, color: douradoTexto, size: 28),
             ]),
           ),
         ),
@@ -76,34 +120,37 @@ class EscolhaPerfilPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       body: Container(
-        decoration: const BoxDecoration(gradient: LinearGradient(colors: gradEscuro, begin: Alignment.topCenter, end: Alignment.bottomCenter)),
+        decoration: BoxDecoration(gradient: LinearGradient(colors: gradMarca, begin: Alignment.topCenter, end: Alignment.bottomCenter)),
         child: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(22),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 440),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  Center(child: ClipOval(child: Image.asset('assets/logo.png', width: 130, height: 130, fit: BoxFit.cover))),
-                  const SizedBox(height: 16),
-                  const Text('Bem-vindo ao BarberBill',
-                      textAlign: TextAlign.center, style: TextStyle(color: textoApp, fontSize: 24, fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 6),
-                  const Text('Como você vai usar o app?', textAlign: TextAlign.center, style: TextStyle(color: textoSuave, fontSize: 15)),
-                  const SizedBox(height: 26),
-                  _opcao(context, Perfil.barbearia, Icons.storefront, 'Barbearia',
-                      'Sou dono: agenda, caixa, estoque, equipe e financeiro.'),
-                  _opcao(context, Perfil.barbeiro, Icons.content_cut, 'Barbeiro',
-                      'Trabalho numa barbearia: minha agenda e minhas comissões.'),
-                  _opcao(context, Perfil.cliente, Icons.person_outline, 'Cliente',
-                      'Quero agendar meu corte. Grátis.'),
-                  const SizedBox(height: 8),
-                  const Text('Você pode trocar depois, na tela de entrada.',
-                      textAlign: TextAlign.center, style: TextStyle(color: textoSuave, fontSize: 12)),
-                ]),
+          child: Stack(children: [
+            Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(22),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 440),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Center(child: ClipOval(child: Image.asset('assets/logo.png', width: 130, height: 130, fit: BoxFit.cover))),
+                    const SizedBox(height: 16),
+                    Text('Bem-vindo ao BarberBill',
+                        textAlign: TextAlign.center, style: TextStyle(color: textoApp, fontSize: 24, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 6),
+                    Text('Como você vai usar o app?', textAlign: TextAlign.center, style: TextStyle(color: textoSuave, fontSize: 15)),
+                    const SizedBox(height: 26),
+                    _opcao(context, Perfil.cliente, Icons.person_outline, 'Cliente',
+                        'Encontrar barbearias e agendar meu horário. Grátis.'),
+                    _opcao(context, Perfil.barbearia, Icons.storefront, 'Barbearia',
+                        'Sou dono: agendas, equipe, clientes, serviços e financeiro.'),
+                    _opcao(context, Perfil.barbeiro, Icons.content_cut, 'Barbeiro',
+                        'Minha agenda, meus atendimentos e espaços para alugar.'),
+                    const SizedBox(height: 8),
+                    Text('Você pode trocar depois, na tela de entrada.',
+                        textAlign: TextAlign.center, style: TextStyle(color: textoSuave, fontSize: 12)),
+                  ]),
+                ),
               ),
             ),
-          ),
+            const Positioned(top: 4, right: 4, child: BotaoTema()),
+          ]),
         ),
       ),
     );
@@ -116,7 +163,7 @@ class BotaoTrocarPerfil extends StatelessWidget {
   @override
   Widget build(BuildContext context) => TextButton.icon(
         onPressed: () => escolherPerfil(null),
-        icon: const Icon(Icons.swap_horiz, color: textoSuave, size: 18),
-        label: const Text('Trocar perfil', style: TextStyle(color: textoSuave)),
+        icon: Icon(Icons.swap_horiz, color: textoSuave, size: 18),
+        label: Text('Trocar perfil', style: TextStyle(color: textoSuave)),
       );
 }

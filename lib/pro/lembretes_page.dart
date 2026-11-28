@@ -66,7 +66,7 @@ class _LembretesPageState extends State<LembretesPage> {
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(controller: ctl, maxLines: 6, decoration: const InputDecoration()),
           const SizedBox(height: 8),
-          const Text('Use: {nome} {dia} {hora} {barbearia} {barbeiro} {servico}', style: TextStyle(fontSize: 12, color: textoSuave)),
+          Text('Use: {nome} {dia} {hora} {barbearia} {barbeiro} {servico}', style: TextStyle(fontSize: 12, color: textoSuave)),
         ]),
         actions: [
           TextButton(onPressed: () => ctl.text = msgLembretePadrao, child: const Text('Padrão')),
@@ -109,7 +109,7 @@ class _LembretesPageState extends State<LembretesPage> {
                   IconButton(icon: const Icon(Icons.chevron_right), onPressed: () => setState(() => _dia = _dia.add(const Duration(days: 1)))),
                 ]),
                 Text('${docs.length} atendimento(s) · $env lembrete(s) enviado(s) · $conf confirmado(s)',
-                    textAlign: TextAlign.center, style: const TextStyle(color: textoSuave)),
+                    textAlign: TextAlign.center, style: TextStyle(color: textoSuave)),
                 const SizedBox(height: 8),
                 Wrap(spacing: 8, children: [
                   ChoiceChip(label: const Text('Hoje'), selected: mesmoDia(_dia, hoje), onSelected: (_) => setState(() => _dia = hoje)),
@@ -143,12 +143,12 @@ class _LembretesPageState extends State<LembretesPage> {
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(str(d.data()['clienteNome']), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17)),
                         Text('${fmtHora(toDate(d.data()['data'])!)} · ${d.data()['servicoNome']} · ${d.data()['profissionalNome']}',
-                            style: const TextStyle(color: textoSuave)),
+                            style: TextStyle(color: textoSuave)),
                         const SizedBox(height: 4),
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
                           decoration: BoxDecoration(
-                            color: d.data()['confirmado'] == true ? const Color(0xFF15301E) : superficie2,
+                            color: d.data()['confirmado'] == true ? tintVerde : superficie2,
                             borderRadius: BorderRadius.circular(20),
                           ),
                           child: Text(

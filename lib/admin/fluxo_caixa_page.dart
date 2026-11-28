@@ -92,14 +92,14 @@ class _FluxoCaixaPageState extends State<FluxoCaixaPage> {
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
               child: Row(children: [
                 OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(foregroundColor: verdeOk, side: const BorderSide(color: Color(0xFF15301E))),
+                  style: OutlinedButton.styleFrom(foregroundColor: verdeOk, side: BorderSide(color: tintVerde)),
                   onPressed: () => abrirTela(context, 'Contas a receber', const FinanceiroPage(inicial: 0)),
                   icon: const Icon(Icons.download_for_offline_outlined),
                   label: const Text('Contas a receber'),
                 ),
                 const SizedBox(width: 8),
                 OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(foregroundColor: vermelho, side: const BorderSide(color: Color(0xFF3A1B1D))),
+                  style: OutlinedButton.styleFrom(foregroundColor: vermelho, side: BorderSide(color: tintVermelho)),
                   onPressed: () => abrirTela(context, 'Contas a pagar', const FinanceiroPage(inicial: 1)),
                   icon: const Icon(Icons.credit_card),
                   label: const Text('Contas a pagar'),
@@ -122,8 +122,8 @@ class _FluxoCaixaPageState extends State<FluxoCaixaPage> {
                   _kpi('Recebido no mês', brl(rec), cor: verdeOk),
                   _kpi('Pago no mês', brl(pag), cor: vermelho),
                   _kpi('Saldo acumulado', brl(saldoDia[diasMes] ?? saldoAntes), gradiente: true),
-                  _kpi('A receber', brl(aRec), cor: verdeOk, fundo: const Color(0xFF15301E), borda: const Color(0xFF15301E)),
-                  _kpi('A pagar', brl(aPag), cor: vermelho, fundo: const Color(0xFF3A1B1D), borda: const Color(0xFF3A1B1D)),
+                  _kpi('A receber', brl(aRec), cor: verdeOk, fundo: tintVerde, borda: tintVerde),
+                  _kpi('A pagar', brl(aPag), cor: vermelho, fundo: tintVermelho, borda: tintVermelho),
                   _kpi('Vencidas', '$vencidas', cor: vencidas > 0 ? vermelho : null),
                 ],
               ),
@@ -180,7 +180,7 @@ class _FluxoCaixaPageState extends State<FluxoCaixaPage> {
                   childAspectRatio: .62,
                   children: [
                     for (final t in const ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB'])
-                      Align(alignment: Alignment.bottomCenter, child: Text(t, style: const TextStyle(fontSize: 11, color: textoSuave))),
+                      Align(alignment: Alignment.bottomCenter, child: Text(t, style: TextStyle(fontSize: 11, color: textoSuave))),
                     for (var i = 0; i < _mes.weekday % 7; i++) const SizedBox(),
                     for (var d = 1; d <= diasMes; d++)
                       Builder(builder: (context) {
@@ -211,7 +211,7 @@ class _FluxoCaixaPageState extends State<FluxoCaixaPage> {
                               if (!data.isAfter(hoje))
                                 FittedBox(
                                   fit: BoxFit.scaleDown,
-                                  child: Text(saldoDia[d]!.round().toString(), style: const TextStyle(fontSize: 9, color: textoSuave)),
+                                  child: Text(saldoDia[d]!.round().toString(), style: TextStyle(fontSize: 9, color: textoSuave)),
                                 ),
                             ]),
                           ),

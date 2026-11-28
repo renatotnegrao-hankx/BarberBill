@@ -16,16 +16,30 @@ class TemaCor {
   const TemaCor(this.nome, this.primaria, this.secundaria, this.grad1, this.grad2);
 }
 
-// Visual escuro "premium": fundo preto, cartões grafite e destaque dourado.
-const fundoApp = Color(0xFF0E0E10);
-const superficie = Color(0xFF1A1A1E);
-const superficie2 = Color(0xFF24242A);
-const linhaCor = Color(0xFF2E2E36);
-const textoApp = Color(0xFFF4F4F5);
-const textoSuave = Color(0xFFA1A1AA);
+// Dois temas: claro (padrão) e escuro. As cores abaixo mudam conforme o tema escolhido.
+/// true = tema escuro. Fica salvo no aparelho (ver perfil.dart).
+final temaEscuro = ValueNotifier<bool>(false);
+bool get _esc => temaEscuro.value;
+Color get fundoApp => _esc ? const Color(0xFF0E0E10) : const Color(0xFFF6F6F7);
+Color get superficie => _esc ? const Color(0xFF1A1A1E) : Colors.white;
+Color get superficie2 => _esc ? const Color(0xFF24242A) : const Color(0xFFF0F0F2);
+Color get linhaCor => _esc ? const Color(0xFF2E2E36) : const Color(0xFFE4E4E7);
+Color get textoApp => _esc ? const Color(0xFFF4F4F5) : const Color(0xFF18181B);
+Color get textoSuave => _esc ? const Color(0xFFA1A1AA) : const Color(0xFF6B6B76);
+Color get textoMedio => _esc ? const Color(0xFFD4D4D8) : const Color(0xFF3F3F46);
+Color get tintVerde => _esc ? const Color(0xFF15301E) : const Color(0xFFE6F6EC);
+Color get tintVermelho => _esc ? const Color(0xFF3A1B1D) : const Color(0xFFFDECEC);
+Color get tintAmarelo => _esc ? const Color(0xFF3A2D10) : const Color(0xFFFFF4D6);
+Color get tintRoxo => _esc ? const Color(0xFF2E1A35) : const Color(0xFFF3E8FA);
+Color get tintAzul => _esc ? const Color(0xFF14263D) : const Color(0xFFE8F0FB);
+Color get tintCiano => _esc ? const Color(0xFF10302D) : const Color(0xFFE3F5F3);
+/// Dourado de destaque (botões, seleção). Em texto sobre fundo claro usa um tom mais escuro.
 const dourado = Color(0xFFF5B014);
+Color get douradoTexto => _esc ? dourado : const Color(0xFFB07A00);
 const corSobreAcao = Color(0xFF111111); // texto/ícone sobre o dourado
 const gradEscuro = [Color(0xFF221C10), Color(0xFF0E0E10)];
+/// Fundo das telas de entrada (abertura, perfis, login): segue o tema.
+List<Color> get gradMarca => _esc ? gradEscuro : const [Color(0xFFFFF8E6), Color(0xFFF6F6F7)];
 
 // Cor de destaque de cada barbearia (escolha em Menu › Empresa). O fundo é sempre escuro.
 const temasCor = <String, TemaCor>{
@@ -46,7 +60,7 @@ Color get azulMarinho => _tema.primaria; // cor de destaque
 Color get azulMedio => _tema.secundaria;
 List<Color> get gradTema => [_tema.grad1, _tema.grad2];
 const azulAcao = dourado;
-const cinzaFundo = superficie2;
+Color get cinzaFundo => superficie2;
 const verdeOk = Color(0xFF2FAE5D);
 const vermelho = Color(0xFFE5484D);
 const laranja = Color(0xFFE69A1C);
@@ -224,7 +238,7 @@ class BarbeariaScope extends StatelessWidget {
 
 /// Visual único: escuro com destaque dourado (premium).
 ThemeData temaBarber() {
-  final scheme = ColorScheme.fromSeed(seedColor: azulMarinho, brightness: Brightness.dark).copyWith(
+  final scheme = ColorScheme.fromSeed(seedColor: azulMarinho, brightness: _esc ? Brightness.dark : Brightness.light).copyWith(
     primary: azulMarinho,
     onPrimary: corSobreAcao,
     secondary: azulMarinho,
@@ -235,15 +249,15 @@ ThemeData temaBarber() {
     outline: linhaCor,
     error: vermelho,
   );
-  final borda = OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: linhaCor));
+  final borda = OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: linhaCor));
   return ThemeData(
     useMaterial3: true,
-    brightness: Brightness.dark,
+    brightness: _esc ? Brightness.dark : Brightness.light,
     colorScheme: scheme,
     scaffoldBackgroundColor: fundoApp,
     canvasColor: fundoApp,
     dividerColor: linhaCor,
-    appBarTheme: const AppBarTheme(
+    appBarTheme: AppBarTheme(
       backgroundColor: fundoApp,
       foregroundColor: textoApp,
       surfaceTintColor: fundoApp,
@@ -258,14 +272,14 @@ ThemeData temaBarber() {
       surfaceTintColor: superficie,
       elevation: 0,
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: linhaCor)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: linhaCor)),
     ),
-    listTileTheme: const ListTileThemeData(iconColor: textoSuave),
+    listTileTheme: ListTileThemeData(iconColor: textoSuave),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: superficie2,
-      labelStyle: const TextStyle(color: textoSuave),
-      hintStyle: const TextStyle(color: textoSuave),
+      labelStyle: TextStyle(color: textoSuave),
+      hintStyle: TextStyle(color: textoSuave),
       border: borda,
       enabledBorder: borda,
       focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: azulMarinho, width: 2)),
@@ -283,36 +297,36 @@ ThemeData temaBarber() {
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        foregroundColor: azulMarinho,
-        side: const BorderSide(color: linhaCor),
+        foregroundColor: _esc ? azulMarinho : douradoTexto,
+        side: BorderSide(color: linhaCor),
         minimumSize: const Size(48, 50),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
     ),
-    textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: azulMarinho)),
+    textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: _esc ? azulMarinho : douradoTexto)),
     chipTheme: ChipThemeData(
       backgroundColor: superficie2,
       selectedColor: azulMarinho,
-      side: const BorderSide(color: linhaCor),
-      labelStyle: const TextStyle(color: textoApp),
+      side: BorderSide(color: linhaCor),
+      labelStyle: TextStyle(color: textoApp),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: superficie,
       indicatorColor: azulMarinho.withAlpha(40),
-      iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(color: s.contains(WidgetState.selected) ? azulMarinho : textoSuave)),
+      iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(color: s.contains(WidgetState.selected) ? (_esc ? azulMarinho : douradoTexto) : textoSuave)),
       labelTextStyle: WidgetStateProperty.resolveWith((s) => TextStyle(
-          fontSize: 12, color: s.contains(WidgetState.selected) ? azulMarinho : textoSuave, fontWeight: FontWeight.w600)),
+          fontSize: 12, color: s.contains(WidgetState.selected) ? (_esc ? azulMarinho : douradoTexto) : textoSuave, fontWeight: FontWeight.w600)),
     ),
-    dialogTheme: const DialogThemeData(backgroundColor: superficie, surfaceTintColor: superficie),
-    bottomSheetTheme: const BottomSheetThemeData(backgroundColor: superficie, surfaceTintColor: superficie),
-    popupMenuTheme: const PopupMenuThemeData(color: superficie2, surfaceTintColor: superficie2),
-    snackBarTheme: const SnackBarThemeData(backgroundColor: superficie2, contentTextStyle: TextStyle(color: textoApp)),
+    dialogTheme: DialogThemeData(backgroundColor: superficie, surfaceTintColor: superficie),
+    bottomSheetTheme: BottomSheetThemeData(backgroundColor: superficie, surfaceTintColor: superficie),
+    popupMenuTheme: PopupMenuThemeData(color: superficie2, surfaceTintColor: superficie2),
+    snackBarTheme: SnackBarThemeData(backgroundColor: superficie2, contentTextStyle: TextStyle(color: textoApp)),
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? corSobreAcao : textoSuave),
       trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? azulMarinho : superficie2),
     ),
     floatingActionButtonTheme: FloatingActionButtonThemeData(backgroundColor: azulMarinho, foregroundColor: corSobreAcao, shape: const CircleBorder()),
-    tabBarTheme: TabBarThemeData(labelColor: azulMarinho, unselectedLabelColor: textoSuave, indicatorColor: azulMarinho, dividerColor: linhaCor),
+    tabBarTheme: TabBarThemeData(labelColor: _esc ? azulMarinho : douradoTexto, unselectedLabelColor: textoSuave, indicatorColor: azulMarinho, dividerColor: linhaCor),
   );
 }

@@ -258,7 +258,7 @@ class _BloqueioAgendaPageState extends State<BloqueioAgendaPage> {
                 grupos.putIfAbsent(str(d.data()['grupoBloqueio']).isEmpty ? d.id : str(d.data()['grupoBloqueio']), () => []).add(d);
               }
               if (grupos.isEmpty) {
-                return const Padding(padding: EdgeInsets.all(16), child: Text('Nenhum bloqueio marcado.', style: TextStyle(color: textoSuave)));
+                return Padding(padding: EdgeInsets.all(16), child: Text('Nenhum bloqueio marcado.', style: TextStyle(color: textoSuave)));
               }
               return Column(children: [
                 for (final g in grupos.values)

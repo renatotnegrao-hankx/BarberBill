@@ -72,7 +72,7 @@ class _JornadaPageState extends State<JornadaPage> {
             ]),
           ),
           if (prof.data()['jornada'] == null)
-            const Padding(
+            Padding(
               padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
               child: Text('Usando o horário padrão da barbearia. Ajuste abaixo para este barbeiro.', style: TextStyle(color: textoSuave)),
             ),
@@ -92,7 +92,7 @@ class _JornadaPageState extends State<JornadaPage> {
                 ),
                 Expanded(child: Text(_nomesDias[dia]!, style: const TextStyle(fontWeight: FontWeight.w700))),
                 if (j['$dia']!.isEmpty)
-                  const Text('Folga', style: TextStyle(color: textoSuave))
+                  Text('Folga', style: TextStyle(color: textoSuave))
                 else
                   Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                     for (var k = 0; k < j['$dia']!.length; k++)

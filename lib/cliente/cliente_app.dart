@@ -146,7 +146,7 @@ class _AberturaLogoState extends State<AberturaLogo> with SingleTickerProviderSt
     return Scaffold(
       body: Container(
         width: double.infinity,
-        decoration: BoxDecoration(gradient: LinearGradient(colors: gradEscuro, begin: Alignment.topCenter, end: Alignment.bottomCenter)),
+        decoration: BoxDecoration(gradient: LinearGradient(colors: gradMarca, begin: Alignment.topCenter, end: Alignment.bottomCenter)),
         child: FadeTransition(
           opacity: _opacidade,
           child: ScaleTransition(
@@ -154,7 +154,7 @@ class _AberturaLogoState extends State<AberturaLogo> with SingleTickerProviderSt
             child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
               ClipOval(child: Image.asset('assets/logo.png', width: 190, height: 190, fit: BoxFit.cover)),
               const SizedBox(height: 16),
-              const Text('BarberBill', style: TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w800)),
+              Text('BarberBill', style: TextStyle(color: textoApp, fontSize: 28, fontWeight: FontWeight.w800)),
             ]),
           ),
         ),
@@ -314,7 +314,7 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
               child: Text('Olá${nome.isEmpty ? '' : ', $nome'}!', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
             ),
-            const Padding(
+            Padding(
               padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
               child: Text('Toque numa barbearia para agendar. A estrela guarda nas suas favoritas.', style: TextStyle(color: textoSuave)),
             ),
@@ -355,7 +355,7 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
                 child: Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                  const Text('Até:', style: TextStyle(color: textoSuave)),
+                  Text('Até:', style: TextStyle(color: textoSuave)),
                   for (final r in const [2.0, 5.0, 10.0, 25.0, 100.0])
                     ChoiceChip(
                       label: Text('${r.toInt()} km'),
@@ -372,7 +372,7 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
                     : 'Nenhuma barbearia encontrada com esse filtro.'),
               ),
             for (final b in outras) _item(b, false),
-            const Padding(
+            Padding(
               padding: EdgeInsets.all(16),
               child: Text('O app do cliente é grátis. Sua barbearia não aparece? Peça para ela usar o BarberBill Pro.',
                   style: TextStyle(color: textoSuave, fontSize: 13)),
@@ -661,7 +661,7 @@ class _AgendarState extends State<_Agendar> {
           const Text('4. Horário livre', style: TextStyle(fontWeight: FontWeight.w700)),
           const SizedBox(height: 6),
           if (_servico == null || _prof == null)
-            const Text('Escolha serviço e barbeiro para ver os horários.', style: TextStyle(color: textoSuave))
+            Text('Escolha serviço e barbeiro para ver os horários.', style: TextStyle(color: textoSuave))
           else
             SeletorHorario(
               profissionalId: _prof!.id,
@@ -740,7 +740,7 @@ class _Perfil extends StatelessWidget {
     final nome = TextEditingController(text: str(dados['nome']));
     final tel = TextEditingController(text: str(dados['telefone']));
     return ListView(padding: const EdgeInsets.all(16), children: [
-      Text(str(dados['email']), style: const TextStyle(color: textoSuave)),
+      Text(str(dados['email']), style: TextStyle(color: textoSuave)),
       espaco,
       TextField(controller: nome, textCapitalization: TextCapitalization.words, decoration: rotulo('Nome')),
       espaco,
@@ -775,7 +775,7 @@ class _Perfil extends StatelessWidget {
         label: const Text('Sair', style: TextStyle(color: vermelho)),
       ),
       const SizedBox(height: 16),
-      const Text('O app BarberBill é grátis para clientes.', textAlign: TextAlign.center, style: TextStyle(color: textoSuave)),
+      Text('O app BarberBill é grátis para clientes.', textAlign: TextAlign.center, style: TextStyle(color: textoSuave)),
     ]);
   }
 }

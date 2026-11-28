@@ -184,7 +184,7 @@ class Secao extends StatelessWidget {
         color: superficie2,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         child: Text(texto.toUpperCase(),
-            style: const TextStyle(color: textoSuave, fontWeight: FontWeight.w600, fontSize: 12, letterSpacing: .3)),
+            style: TextStyle(color: textoSuave, fontWeight: FontWeight.w600, fontSize: 12, letterSpacing: .3)),
       );
 }
 
@@ -259,14 +259,14 @@ class LinhaBorda extends StatelessWidget {
       onTap: onTap,
       child: Container(
         decoration: BoxDecoration(
-          border: Border(left: BorderSide(color: cor, width: 3), bottom: const BorderSide(color: linhaCor)),
+          border: Border(left: BorderSide(color: cor, width: 3), bottom: BorderSide(color: linhaCor)),
         ),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         child: Row(children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(titulo, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
-              if (subtitulo != null) Text(subtitulo!, style: const TextStyle(color: textoSuave, fontSize: 13)),
+              if (subtitulo != null) Text(subtitulo!, style: TextStyle(color: textoSuave, fontSize: 13)),
             ]),
           ),
           if (trailing != null) trailing!,
@@ -421,7 +421,7 @@ class CapaPerfil extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(cfg.nome, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
             if (sub.isNotEmpty)
-              Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: textoSuave, fontSize: 13)),
+              Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: textoSuave, fontSize: 13)),
           ]),
         ),
       ]),

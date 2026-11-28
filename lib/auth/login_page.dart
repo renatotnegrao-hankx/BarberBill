@@ -142,7 +142,7 @@ class _LoginPageState extends State<LoginPage> {
     return Scaffold(
       body: Container(
         decoration: BoxDecoration(
-          gradient: LinearGradient(colors: gradEscuro, begin: Alignment.topCenter, end: Alignment.bottomCenter),
+          gradient: LinearGradient(colors: gradMarca, begin: Alignment.topCenter, end: Alignment.bottomCenter),
         ),
         child: SafeArea(
           child: Center(
@@ -157,9 +157,9 @@ class _LoginPageState extends State<LoginPage> {
                       child: ClipOval(child: Image.asset('assets/logo.png', width: 150, height: 150, fit: BoxFit.cover)),
                     ),
                     const SizedBox(height: 14),
-                    Text(titulo, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800)),
+                    Text(titulo, textAlign: TextAlign.center, style: TextStyle(color: textoApp, fontSize: 24, fontWeight: FontWeight.w800)),
                     const SizedBox(height: 6),
-                    Text(sub, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFC6D3E4))),
+                    Text(sub, textAlign: TextAlign.center, style: TextStyle(color: textoSuave)),
                     const SizedBox(height: 18),
                     if (_cadastro) ...[
                       TextFormField(
@@ -215,19 +215,19 @@ class _LoginPageState extends State<LoginPage> {
                     if (!_cadastro)
                       TextButton(
                         onPressed: _esqueci,
-                        child: const Text('Esqueci a senha', style: TextStyle(color: Colors.white)),
+                        child: Text('Esqueci a senha', style: TextStyle(color: textoApp)),
                       ),
                     if (widget.pro && !widget.barbeiro && !_cadastro) ...[
                       const SizedBox(height: 6),
                       FilledButton.icon(
-                        style: FilledButton.styleFrom(backgroundColor: superficie2, foregroundColor: dourado, side: const BorderSide(color: dourado)),
+                        style: FilledButton.styleFrom(backgroundColor: superficie, foregroundColor: douradoTexto, side: const BorderSide(color: dourado)),
                         onPressed: _ocupado ? null : _demo,
                         icon: const Icon(Icons.play_circle_outline),
                         label: const Text('Ver demonstração (dados de exemplo)'),
                       ),
                       const SizedBox(height: 4),
                       const Text('Abre uma barbearia fictícia completa, sem cadastro.',
-                          textAlign: TextAlign.center, style: TextStyle(color: Color(0xFFC6D3E4), fontSize: 12)),
+                          textAlign: TextAlign.center, style: TextStyle(color: textoSuave, fontSize: 12)),
                     ],
                     if (widget.podeTrocarPerfil) ...[
                       const SizedBox(height: 14),

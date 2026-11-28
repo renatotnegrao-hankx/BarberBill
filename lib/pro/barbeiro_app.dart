@@ -207,7 +207,7 @@ class _PerfilBarbeiro extends StatelessWidget {
           Center(child: AvatarProf(p, raio: 48)),
           const SizedBox(height: 10),
           Text(str(p['nome']), textAlign: TextAlign.center, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-          Text('Barbeiro na ${cfg.nome}', textAlign: TextAlign.center, style: const TextStyle(color: textoSuave)),
+          Text('Barbeiro na ${cfg.nome}', textAlign: TextAlign.center, style: TextStyle(color: textoSuave)),
           const SizedBox(height: 16),
           Card(
             child: Column(children: [
@@ -216,7 +216,7 @@ class _PerfilBarbeiro extends StatelessWidget {
             ]),
           ),
           const SizedBox(height: 8),
-          const Text('Nome, foto, comissão e Pix são alterados pelo dono da barbearia.',
+          Text('Nome, foto, comissão e Pix são alterados pelo dono da barbearia.',
               textAlign: TextAlign.center, style: TextStyle(color: textoSuave, fontSize: 12)),
           const SizedBox(height: 20),
           OutlinedButton.icon(
@@ -270,9 +270,9 @@ class _ProximoClienteBarbeiro extends StatelessWidget {
           margin: const EdgeInsets.fromLTRB(12, 10, 12, 4),
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            gradient: const LinearGradient(colors: gradEscuro),
+            color: superficie,
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: linhaCor),
+            border: Border.all(color: dourado.withAlpha(120)),
           ),
           child: Row(children: [
             Container(
@@ -284,12 +284,12 @@ class _ProximoClienteBarbeiro extends StatelessWidget {
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('Próximo cliente', style: TextStyle(color: textoSuave, fontSize: 13)),
+                Text('Próximo cliente', style: TextStyle(color: textoSuave, fontSize: 13)),
                 Text(prox == null ? 'Nenhum horário marcado' : str(prox.data()['clienteNome']),
                     maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
                 if (prox != null)
                   Text('$dia às ${fmtHora(quando!)} · ${str(prox.data()['servicoNome'])}',
-                      style: const TextStyle(color: dourado, fontWeight: FontWeight.w600, fontSize: 13)),
+                      style: TextStyle(color: douradoTexto, fontWeight: FontWeight.w600, fontSize: 13)),
               ]),
             ),
           ]),

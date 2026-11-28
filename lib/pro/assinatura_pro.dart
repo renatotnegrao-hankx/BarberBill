@@ -160,7 +160,7 @@ class _AssinaturaProPageState extends State<AssinaturaProPage> {
             child: Text(ativa ? 'Assinatura ativa' : (_anual ? 'Assinar plano anual' : 'Assinar plano mensal')),
           ),
           const SizedBox(height: 8),
-          const Text('Cancele quando quiser pela Google Play.', textAlign: TextAlign.center, style: TextStyle(color: textoSuave)),
+          Text('Cancele quando quiser pela Google Play.', textAlign: TextAlign.center, style: TextStyle(color: textoSuave)),
           if (widget.bloqueado) ...[
             const SizedBox(height: 16),
             TextButton.icon(onPressed: () => auth.signOut(), icon: const Icon(Icons.logout), label: const Text('Sair')),
@@ -209,7 +209,7 @@ class _Plano extends StatelessWidget {
             ),
           const SizedBox(height: 6),
           Text(preco, style: const TextStyle(fontWeight: FontWeight.w700)),
-          Text(detalhe, style: const TextStyle(color: textoSuave, fontSize: 12)),
+          Text(detalhe, style: TextStyle(color: textoSuave, fontSize: 12)),
         ]),
       ),
     );

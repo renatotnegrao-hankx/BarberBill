@@ -5,6 +5,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
 
 import 'core/config.dart';
+import 'core/perfil.dart' show carregarTema;
 
 /// Inicialização comum aos dois apps (BarberBill Pro e BarberBill cliente).
 Future<void> iniciarApp({required FirebaseOptions firebase, required String titulo, required Widget home}) async {
@@ -12,9 +13,10 @@ Future<void> iniciarApp({required FirebaseOptions firebase, required String titu
   await initializeDateFormatting('pt_BR');
   Intl.defaultLocale = 'pt_BR';
   await Firebase.initializeApp(options: firebase);
-  runApp(ValueListenableBuilder<String>(
-    valueListenable: temaAtual,
-    builder: (context, _, __) => MaterialApp(
+  await carregarTema();
+  runApp(ListenableBuilder(
+    listenable: Listenable.merge([temaAtual, temaEscuro]),
+    builder: (context, _) => MaterialApp(
     title: titulo,
     debugShowCheckedModeBanner: false,
     theme: temaBarber(),
@@ -30,7 +32,8 @@ Future<void> iniciarApp({required FirebaseOptions firebase, required String titu
       final mq = MediaQuery.of(context);
       return MediaQuery(
         data: mq.copyWith(textScaler: TextScaler.linear(mq.textScaler.scale(1) * 0.9)),
-        child: RaizConfig(child: child ?? const SizedBox()),
+        // Ao trocar claro/escuro, remonta as telas para todas pegarem as cores novas.
+        child: KeyedSubtree(key: ValueKey('tema_${temaEscuro.value}'), child: RaizConfig(child: child ?? const SizedBox())),
       );
     },
     home: home,
