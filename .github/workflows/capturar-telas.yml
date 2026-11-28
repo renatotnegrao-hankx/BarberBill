@@ -3,10 +3,13 @@ on:
   workflow_dispatch:
   push:
     paths: ['tool/telas/**']
+permissions:
+  contents: write
 jobs:
   telas:
     runs-on: ubuntu-latest
     strategy:
+      max-parallel: 1
       matrix:
         tema: [claro, escuro]
     steps:
@@ -24,3 +27,12 @@ jobs:
         with:
           name: telas-${{ matrix.tema }}
           path: tool/telas/out/
+      - name: Guardar no repositório
+        run: |
+          mkdir -p telas-reais/${{ matrix.tema }}
+          rm -f telas-reais/${{ matrix.tema }}/*.png
+          cp tool/telas/out/*.png telas-reais/${{ matrix.tema }}/
+          git config user.name "BarberBill CI"; git config user.email "ci@barberbill.com.br"
+          git add telas-reais
+          git commit -m "Telas reais (${{ matrix.tema }}) [skip ci]" || exit 0
+          for i in 1 2 3; do git pull --rebase -q && git push && break; sleep 5; done
