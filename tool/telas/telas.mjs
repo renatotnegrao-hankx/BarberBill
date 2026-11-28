@@ -1,0 +1,65 @@
+// Tira screenshots reais do app web (barberbill.com.br/app) no modo demonstração.
+import puppeteer from 'puppeteer';
+const URL = 'https://barberbill.com.br/app/';
+const espera = ms => new Promise(r => setTimeout(r, ms));
+const b = await puppeteer.launch({ args: ['--no-sandbox'] });
+const p = await b.newPage();
+await p.setViewport({ width: 412, height: 915, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+p.on('console', m => console.log('console:', m.text()));
+let n = 0;
+async function foto(nome) { n++; await espera(2500); await p.screenshot({ path: `out/${String(n).padStart(2,'0')}-${nome}.png` }); console.log('foto', nome); }
+async function semantica() {
+  await p.evaluate(() => { const e = document.querySelector('flt-semantics-placeholder'); if (e) e.click(); });
+  await espera(800);
+}
+async function toque(texto, opc = {}) {
+  await semantica();
+  const ok = await p.evaluate((t, exato) => {
+    const els = [...document.querySelectorAll('flt-semantics, [role], flt-semantics-container *')];
+    const alvo = els.find(e => { const l = (e.getAttribute('aria-label') || e.innerText || '').trim(); return exato ? l === t : l.includes(t); });
+    if (!alvo) return false;
+    alvo.scrollIntoView({ block: 'center' });
+    const r = alvo.getBoundingClientRect();
+    window.__alvo = [r.x + r.width / 2, r.y + r.height / 2];
+    return true;
+  }, texto, !!opc.exato);
+  if (!ok) { console.log('NAO ACHEI', texto); return false; }
+  const [x, y] = await p.evaluate(() => window.__alvo);
+  await p.mouse.click(x, y);
+  await espera(opc.espera ?? 2500);
+  return true;
+}
+async function rotulos() {
+  await semantica();
+  const l = await p.evaluate(() => [...document.querySelectorAll('flt-semantics')].map(e => (e.getAttribute('aria-label') || e.innerText || '').trim()).filter(Boolean).slice(0, 80));
+  console.log('ROTULOS', JSON.stringify(l));
+}
+import fs from 'fs'; fs.mkdirSync('out', { recursive: true });
+const tema = process.env.TEMA || 'claro';
+await p.goto(URL, { waitUntil: 'networkidle2', timeout: 120000 });
+await p.evaluate(t => { localStorage.setItem('flutter.tema_escuro', t === 'escuro' ? 'true' : 'false'); localStorage.removeItem('flutter.perfil_escolhido'); }, tema);
+await p.reload({ waitUntil: 'networkidle2' });
+await espera(7000);
+await rotulos();
+await foto('perfis');
+await toque('Barbearia');
+await rotulos();
+await toque('Ver demonstração', { espera: 9000 });
+await rotulos();
+await foto('inicio');
+await p.mouse.wheel({ deltaY: 700 }); await foto('inicio-agenda');
+await toque('Agenda', { exato: true }); await foto('agenda-dia');
+await toque('Semana', { exato: true }); await foto('agenda-semana');
+await toque('O.S.', { exato: true }); await foto('os');
+await toque('Caixa', { exato: true }); await foto('caixa');
+await toque('Menu', { exato: true }); await foto('menu');
+await rotulos();
+for (const item of ['Clientes', 'Financeiro', 'Produtos', 'Serviços', 'Aluguel de Espaços']) {
+  if (await toque(item)) { await foto(item.toLowerCase().replace(/[^a-z]/g, '')); await p.goBack().catch(() => {}); await espera(1500); await toque('Menu', { exato: true }); }
+}
+// desktop
+await p.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1.5 });
+await espera(3000);
+await toque('Agenda', { exato: true }); await foto('desktop-agenda');
+await toque('Início', { exato: true }); await foto('desktop-inicio');
+await b.close();

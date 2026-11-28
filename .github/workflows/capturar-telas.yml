@@ -1,0 +1,26 @@
+name: Capturar telas do app
+on:
+  workflow_dispatch:
+  push:
+    paths: ['tool/telas/**']
+jobs:
+  telas:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        tema: [claro, escuro]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Capturar
+        working-directory: tool/telas
+        env: { TEMA: '${{ matrix.tema }}' }
+        run: |
+          npm init -y >/dev/null
+          npm i puppeteer@23 >/dev/null
+          node telas.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: telas-${{ matrix.tema }}
+          path: tool/telas/out/
