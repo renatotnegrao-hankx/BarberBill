@@ -196,6 +196,7 @@ class CartaoMenu extends StatelessWidget {
   final String subtitulo;
   final VoidCallback onTap;
   final Color? fundo;
+  final bool destaque; // cartão vermelho de destaque (ex.: teste grátis)
   const CartaoMenu({
     super.key,
     required this.cor,
@@ -204,29 +205,40 @@ class CartaoMenu extends StatelessWidget {
     required this.subtitulo,
     required this.onTap,
     this.fundo,
+    this.destaque = false,
   });
 
   @override
   Widget build(BuildContext context) {
     return Card(
-      color: fundo,
-      child: InkWell(
+      color: destaque ? Colors.transparent : fundo,
+      clipBehavior: Clip.antiAlias,
+      shape: destaque ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)) : null,
+      child: Ink(
+        decoration: destaque
+            ? const BoxDecoration(gradient: LinearGradient(colors: [Color(0xFFD32F2F), Color(0xFF8E1414)]))
+            : null,
+        child: InkWell(
         borderRadius: BorderRadius.circular(14),
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Row(children: [
-            CircleAvatar(radius: 21, backgroundColor: cor, child: Icon(icone, color: Colors.white, size: 22)),
+            CircleAvatar(
+                radius: 21,
+                backgroundColor: destaque ? Colors.white : cor,
+                child: Icon(icone, color: destaque ? const Color(0xFFC62828) : Colors.white, size: 22)),
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(titulo, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-                Text(subtitulo, style: const TextStyle(color: textoSuave, fontSize: 13)),
+                Text(titulo, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: destaque ? Colors.white : null)),
+                Text(subtitulo, style: TextStyle(color: destaque ? const Color(0xFFFFD9D9) : textoSuave, fontSize: 13)),
               ]),
             ),
-            const Icon(Icons.chevron_right, color: Color(0xFF9AA3AD)),
+            Icon(Icons.chevron_right, color: destaque ? Colors.white : const Color(0xFF9AA3AD)),
           ]),
         ),
+      ),
       ),
     );
   }
