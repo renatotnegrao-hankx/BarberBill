@@ -644,6 +644,7 @@ class InicioProPage extends StatelessWidget {
                 ))),
               ),
               const _AgendaDoBarbeiroEmFoco(),
+              AlertaEstoque(onTap: () => abrirTelaAzul(context, 'Estoque', const EstoquePage())),
               if (pend > 0)
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),

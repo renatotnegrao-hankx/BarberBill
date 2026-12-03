@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
+import '../core/config.dart';
 import '../core/util.dart';
 import '../core/widgets.dart';
 import 'nfe_xml.dart';
@@ -29,6 +30,8 @@ Future<void> editarItem(BuildContext context, [Doc? d]) async {
   final nome = TextEditingController(text: str(m['nome']));
   final un = TextEditingController(text: str(m['unidade']).isEmpty ? 'un' : str(m['unidade']));
   final min = TextEditingController(text: m['minimo'] == null ? '0' : fmtNum(toDouble(m['minimo'])));
+  final ideal = TextEditingController(text: toDouble(m['ideal']) > 0 ? fmtNum(toDouble(m['ideal'])) : '');
+  final forn = TextEditingController(text: str(m['fornecedor']));
   final qtd = TextEditingController(text: '0');
   final venda = TextEditingController(text: toDouble(m['precoVenda']) > 0 ? toDouble(m['precoVenda']).toStringAsFixed(2).replaceAll('.', ',') : '');
   final ok = await showDialog<bool>(
@@ -41,7 +44,13 @@ Future<void> editarItem(BuildContext context, [Doc? d]) async {
           espaco,
           TextField(controller: un, decoration: rotulo('Unidade (un, ml, g, cx...)')),
           espaco,
-          TextField(controller: min, keyboardType: tecladoValor, decoration: rotulo('Estoque mínimo (alerta)')),
+          Row(children: [
+            Expanded(child: TextField(controller: min, keyboardType: tecladoValor, decoration: rotulo('Estoque mínimo'))),
+            const SizedBox(width: 10),
+            Expanded(child: TextField(controller: ideal, keyboardType: tecladoValor, decoration: rotulo('Estoque ideal'))),
+          ]),
+          espaco,
+          TextField(controller: forn, textCapitalization: TextCapitalization.words, decoration: rotulo('Fornecedor (opcional)')),
           espaco,
           TextField(
             controller: venda,
@@ -72,16 +81,38 @@ Future<void> editarItem(BuildContext context, [Doc? d]) async {
   );
   if (ok != true || nome.text.trim().isEmpty) return;
   if (d == null) {
-    await col('estoque_itens').add({
+    final ref = await col('estoque_itens').add({
       'nome': nome.text.trim(),
       'unidade': un.text.trim(),
       'minimo': parseNum(min.text),
+      'ideal': parseNum(ideal.text),
+      'fornecedor': forn.text.trim(),
       'quantidade': parseNum(qtd.text),
       'custoUnit': 0.0,
       'precoVenda': parseNum(venda.text),
+      'criadoEm': FieldValue.serverTimestamp(),
     });
+    if (parseNum(qtd.text) > 0) {
+      await col('estoque_movs').add({
+        'itemId': ref.id,
+        'itemNome': nome.text.trim(),
+        'tipo': 'entrada',
+        'origem': 'manual',
+        'qtd': parseNum(qtd.text),
+        'data': Timestamp.now(),
+        'usuario': str(auth.currentUser?.email),
+        'obs': 'Saldo inicial no cadastro',
+      });
+    }
   } else {
-    await d.reference.update({'nome': nome.text.trim(), 'unidade': un.text.trim(), 'minimo': parseNum(min.text), 'precoVenda': parseNum(venda.text)});
+    await d.reference.update({
+      'nome': nome.text.trim(),
+      'unidade': un.text.trim(),
+      'minimo': parseNum(min.text),
+      'ideal': parseNum(ideal.text),
+      'fornecedor': forn.text.trim(),
+      'precoVenda': parseNum(venda.text),
+    });
   }
 }
 
@@ -186,13 +217,47 @@ Future<void> movimentoManual(BuildContext context, {required bool entrada, Doc? 
     'custoUnit': entrada ? parseNum(custo.text) : null,
     'profissional': entrada ? null : prof?.data()['nome'],
     'data': Timestamp.now(),
+    'usuario': str(auth.currentUser?.email),
     'obs': [if (!entrada) motivo, obs.text.trim()].where((x) => x.isNotEmpty).join(' — '),
   });
   await batch.commit();
 }
 
-class _Itens extends StatelessWidget {
+/// Situação do estoque de um item.
+enum NivelEstoque { normal, baixo, critico, semEstoque }
+
+NivelEstoque nivelEstoque(Map<String, dynamic> m) {
+  final q = toDouble(m['quantidade']);
+  final min = toDouble(m['minimo']);
+  final ideal = toDouble(m['ideal']);
+  if (q <= 0) return NivelEstoque.semEstoque;
+  if (q <= min) return NivelEstoque.critico;
+  if (ideal > min ? q < ideal : q <= min * 1.5) return NivelEstoque.baixo;
+  return NivelEstoque.normal;
+}
+
+(String, Color, IconData) estiloNivel(NivelEstoque n) => switch (n) {
+      NivelEstoque.normal => ('Normal', verdeOk, Icons.check_circle_outline),
+      NivelEstoque.baixo => ('Baixo', laranja, Icons.trending_down),
+      NivelEstoque.critico => ('Crítico', vermelho, Icons.warning_amber),
+      NivelEstoque.semEstoque => ('Sem estoque', const Color(0xFF8B1E22), Icons.remove_shopping_cart_outlined),
+    };
+
+/// Quanto comprar para voltar ao estoque ideal (ou ao dobro do mínimo).
+double sugestaoCompra(Map<String, dynamic> m) {
+  final q = toDouble(m['quantidade']);
+  final alvo = toDouble(m['ideal']) > 0 ? toDouble(m['ideal']) : toDouble(m['minimo']) * 2;
+  return alvo > q ? alvo - q : 0;
+}
+
+class _Itens extends StatefulWidget {
   const _Itens();
+  @override
+  State<_Itens> createState() => _ItensState();
+}
+
+class _ItensState extends State<_Itens> {
+  String _filtro = 'todos'; // todos | comprar
 
   void _menu(BuildContext context) {
     showModalBottomSheet(
@@ -287,27 +352,67 @@ class _Itens extends StatelessWidget {
               ]),
             ),
             Indicador(titulo: 'Valor estimado em estoque', valor: brl(valor), icone: Icons.inventory),
-            for (final d in docs)
+            Builder(builder: (context) {
+              final cont = <NivelEstoque, int>{for (final n in NivelEstoque.values) n: 0};
+              for (final d in docs) {
+                cont[nivelEstoque(d.data())] = cont[nivelEstoque(d.data())]! + 1;
+              }
+              return Padding(
+                padding: const EdgeInsets.fromLTRB(10, 2, 10, 4),
+                child: Wrap(spacing: 8, runSpacing: 6, children: [
+                  for (final n in NivelEstoque.values)
+                    Chip(
+                      avatar: Icon(estiloNivel(n).$3, size: 16, color: estiloNivel(n).$2),
+                      label: Text('${estiloNivel(n).$1}: ${cont[n]}'),
+                      side: BorderSide(color: estiloNivel(n).$2.withAlpha(120)),
+                    ),
+                ]),
+              );
+            }),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: SegmentedButton<String>(
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(value: 'todos', label: Text('Todos')),
+                  ButtonSegment(value: 'comprar', label: Text('Precisa comprar')),
+                ],
+                selected: {_filtro},
+                onSelectionChanged: (v) => setState(() => _filtro = v.first),
+              ),
+            ),
+            for (final d in docs.where((d) => _filtro == 'todos' || nivelEstoque(d.data()) != NivelEstoque.normal))
               Builder(builder: (context) {
                 final m = d.data();
                 final q = toDouble(m['quantidade']);
-                final baixo = q <= toDouble(m['minimo']);
+                final (nomeNivel, cor, icone) = estiloNivel(nivelEstoque(m));
+                final comprar = sugestaoCompra(m);
                 return Card(
                   child: ListTile(
                     onTap: () => editarItem(context, d),
-                    leading: Icon(baixo ? Icons.warning_amber : Icons.check_circle_outline,
-                        color: baixo ? Colors.redAccent : Colors.greenAccent),
-                    title: Text(str(m['nome'])),
-                    subtitle: Text('Mínimo: ${fmtNum(toDouble(m['minimo']))} • Custo: ${brl(toDouble(m['custoUnit']))}'
-                        '${toDouble(m['precoVenda']) > 0 ? ' • Venda: ${brl(toDouble(m['precoVenda']))}' : ''}'),
+                    leading: Icon(icone, color: cor),
+                    title: Row(children: [
+                      Expanded(child: Text(str(m['nome']), style: const TextStyle(fontWeight: FontWeight.w700))),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                        decoration: BoxDecoration(color: cor.withAlpha(28), borderRadius: BorderRadius.circular(20)),
+                        child: Text(nomeNivel, style: TextStyle(color: cor, fontSize: 11, fontWeight: FontWeight.w700)),
+                      ),
+                    ]),
+                    subtitle: Text([
+                      'Mín. ${fmtNum(toDouble(m['minimo']))}${toDouble(m['ideal']) > 0 ? ' • Ideal ${fmtNum(toDouble(m['ideal']))}' : ''}'
+                          ' • Custo ${brl(toDouble(m['custoUnit']))}'
+                          '${toDouble(m['precoVenda']) > 0 ? ' • Venda ${brl(toDouble(m['precoVenda']))}' : ''}',
+                      if (str(m['fornecedor']).isNotEmpty) 'Fornecedor: ${m['fornecedor']}',
+                      if (nivelEstoque(m) != NivelEstoque.normal && comprar > 0) 'Comprar: ${fmtNum(comprar)} ${m['unidade'] ?? ''}',
+                    ].join('\n')),
                     trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                       IconButton(
                         tooltip: 'Saída',
                         icon: const Icon(Icons.remove_circle_outline, color: Color(0xFFD8453B)),
                         onPressed: () => movimentoManual(context, entrada: false, item: d),
                       ),
-                      Text('${fmtNum(q)} ${m['unidade'] ?? ''}',
-                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: baixo ? Colors.redAccent : null)),
+                      Text('${fmtNum(q)} ${m['unidade'] ?? ''}', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: cor)),
                       IconButton(
                         tooltip: 'Entrada',
                         icon: const Icon(Icons.add_circle_outline, color: Color(0xFF2FAE5D)),
@@ -344,7 +449,9 @@ class _Movimentacoes extends StatelessWidget {
               final origem = switch (str(m['origem'])) {
                 'nf' => 'Nota fiscal ${str(m['nfNumero'])}',
                 'manual' => 'Entrada manual',
-                'venda' => 'Venda na O.S.',
+                'venda' => m['osNumero'] != null ? 'Venda na O.S. ${m['osNumero']}' : 'Venda no caixa',
+                'estorno' => 'Estorno da O.S. ${m['osNumero'] ?? ''}',
+                'consumo' when m['osNumero'] != null => 'Usado no serviço (O.S. ${m['osNumero']})',
                 _ => 'Baixa de consumo',
               };
               return ListTile(
@@ -352,6 +459,7 @@ class _Movimentacoes extends StatelessWidget {
                 title: Text(str(m['itemNome'])),
                 subtitle: Text('${fmtDataHora(toDate(m['data']) ?? DateTime.now())} • $origem'
                     '${str(m['profissional']).isEmpty ? '' : ' • ${m['profissional']}'}'
+                    '${str(m['usuario']).isEmpty ? '' : '\nPor: ${m['usuario']}'}'
                     '${str(m['obs']).isEmpty ? '' : '\n${m['obs']}'}'),
                 trailing: Text('${ent ? '+' : '−'}${fmtNum(toDouble(m['qtd']))}',
                     style: TextStyle(fontWeight: FontWeight.bold, color: ent ? Colors.greenAccent : Colors.orangeAccent)),
@@ -565,6 +673,38 @@ class _EntradaNotaPageState extends State<EntradaNotaPage> {
           label: const Text('Salvar entrada'),
         ),
       ]),
+    );
+  }
+}
+
+/// Aviso no Início quando há produtos com estoque baixo, crítico ou zerado.
+class AlertaEstoque extends StatelessWidget {
+  final VoidCallback onTap;
+  const AlertaEstoque({super.key, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: col('estoque_itens').snapshots(),
+      builder: (c, s) {
+        final faltando = (s.data?.docs ?? <Doc>[])
+            .where((d) => const [NivelEstoque.critico, NivelEstoque.semEstoque].contains(nivelEstoque(d.data())))
+            .toList();
+        if (faltando.isEmpty) return const SizedBox();
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          child: Material(
+            color: tintVermelho,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            child: ListTile(
+              onTap: onTap,
+              leading: const CircleAvatar(backgroundColor: vermelho, child: Icon(Icons.inventory_2_outlined, color: Colors.white)),
+              title: Text('${faltando.length} produto(s) para repor', style: const TextStyle(fontWeight: FontWeight.w800, color: vermelho)),
+              subtitle: Text(faltando.take(4).map((d) => str(d.data()['nome'])).join(', ') + (faltando.length > 4 ? '...' : '')),
+            ),
+          ),
+        );
+      },
     );
   }
 }
