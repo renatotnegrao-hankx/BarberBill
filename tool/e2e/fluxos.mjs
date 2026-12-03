@@ -115,7 +115,12 @@ async function toque(p, texto, opc = {}) {
     window.__alvo = [r.x + r.width / 2, r.y + r.height / 2];
     return true;
   }, texto, !!opc.exato);
-  if (!achou) { console.log('   (não achei na tela:', texto, ')'); return false; }
+  if (!achou) {
+    const l = await p.evaluate(() => [...document.querySelectorAll('flt-semantics, [aria-label]')].map((e) => (e.getAttribute('aria-label') || e.innerText || '').trim()).filter(Boolean));
+    console.log('   (não achei na tela:', texto, ') — na tela:', JSON.stringify([...new Set(l)].slice(0, 40)));
+    await foto(p, 'nao-achei-' + texto.replace(/[^a-zA-Z0-9]/g, '').slice(0, 20));
+    return false;
+  }
   const [x, y] = await p.evaluate(() => window.__alvo);
   await p.mouse.click(x, y);
   await espera(opc.espera ?? 1800);

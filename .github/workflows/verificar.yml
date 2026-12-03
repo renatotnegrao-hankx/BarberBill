@@ -1,8 +1,10 @@
 name: Verificar código (análise, testes de ponta a ponta no emulador)
 on:
   push:
-    branches-ignore: [main]
+    branches-ignore: [main, resultados-e2e]
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   verificar:
     runs-on: ubuntu-latest
@@ -40,3 +42,11 @@ jobs:
           path: |
             analise.txt
             tool/e2e/out/
+      - name: Guardar as telas dos testes (ramo resultados-e2e)
+        if: always() && hashFiles('tool/e2e/out/resultado.txt') != ''
+        run: |
+          cd tool/e2e/out
+          git init -q && git checkout -q -b resultados-e2e
+          git config user.name "BarberBills CI" && git config user.email "ci@barberbill.com.br"
+          git add -A && git commit -qm "Telas dos testes de ponta a ponta (${{ github.sha }})"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" resultados-e2e
