@@ -79,8 +79,17 @@ async function abrir(perfil, largura = 412, altura = 915) {
   await p.goto('http://127.0.0.1:5055/?emulador=1', { waitUntil: 'networkidle2', timeout: 120000 });
   await p.evaluate((pf) => { localStorage.setItem('flutter.perfil_escolhido', JSON.stringify(pf)); localStorage.setItem('flutter.tema_escuro', 'false'); }, perfil);
   await p.reload({ waitUntil: 'networkidle2' });
+  await escondeAviso(p);
   await espera(6000);
   return p;
+}
+// o aviso "Running in emulator mode" fica por cima da barra inferior: esconder para os toques funcionarem
+async function escondeAviso(p) {
+  await p.evaluate(() => {
+    const st = document.createElement('style');
+    st.textContent = '.firebase-emulator-warning{display:none!important}';
+    document.head.appendChild(st);
+  });
 }
 async function semantica(p) {
   await p.evaluate(() => { const e = document.querySelector('flt-semantics-placeholder'); if (e) e.click(); });
@@ -99,25 +108,38 @@ async function tem(p, re, tentativas = 12) {
   return false;
 }
 async function toque(p, texto, opc = {}) {
-  await semantica(p);
-  const achou = await p.evaluate((t, exato) => {
-    const els = [...document.querySelectorAll('flt-semantics, [role], input, textarea')];
-    const ok = els.filter((e) => {
-      const l = (e.getAttribute('aria-label') || e.innerText || '').trim();
-      const r = e.getBoundingClientRect();
-      return r.width > 0 && r.height > 0 && (exato ? (l === t || l.split('\n')[0] === t) : l.startsWith(t) || l.includes(t));
-    });
-    ok.sort((a, b) => { const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect(); return ra.width * ra.height - rb.width * rb.height; });
-    const alvo = ok[0];
-    if (!alvo) return false;
-    alvo.scrollIntoView({ block: 'center' });
-    const r = alvo.getBoundingClientRect();
-    window.__alvo = [r.x + r.width / 2, r.y + r.height / 2];
-    return true;
-  }, texto, !!opc.exato);
+  let achou = false;
+  for (let tentativa = 0; tentativa < 6 && !achou; tentativa++) {
+    await semantica(p);
+    achou = await p.evaluate((t, exato, ultimo) => {
+      const els = [...document.querySelectorAll('flt-semantics, [role], input, textarea')];
+      const H = window.innerHeight, W = window.innerWidth;
+      const ok = els.filter((e) => {
+        const l = (e.getAttribute('aria-label') || e.innerText || '').trim();
+        const r = e.getBoundingClientRect();
+        const visivel = r.width > 0 && r.height > 0 && r.top >= 0 && r.bottom <= H + 1 && r.left >= -1 && r.right <= W + 1;
+        return visivel && (exato ? (l === t || l.split('\n')[0] === t) : l.startsWith(t) || l.includes(t));
+      });
+      if (!ok.length) return false;
+      ok.sort((a, b) => {
+        const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+        if (ultimo) return rb.top - ra.top;
+        return ra.width * ra.height - rb.width * rb.height;
+      });
+      const r = ok[0].getBoundingClientRect();
+      window.__alvo = [r.x + r.width / 2, r.y + r.height / 2];
+      return true;
+    }, texto, !!opc.exato, !!opc.ultimo);
+    if (!achou) {
+      if (opc.semRolar) break;
+      await p.mouse.move(200, 400);
+      await p.mouse.wheel({ deltaY: 450 });
+      await espera(700);
+    }
+  }
   if (!achou) {
     const l = await p.evaluate(() => [...document.querySelectorAll('flt-semantics, [aria-label]')].map((e) => (e.getAttribute('aria-label') || e.innerText || '').trim()).filter(Boolean));
-    console.log('   (não achei na tela:', texto, ') — na tela:', JSON.stringify([...new Set(l)].slice(0, 40)));
+    console.log('   (não achei na tela:', texto, ') — na tela:', JSON.stringify([...new Set(l)].slice(-25)));
     await foto(p, 'nao-achei-' + texto.replace(/[^a-zA-Z0-9]/g, '').slice(0, 20));
     return false;
   }
@@ -154,7 +176,8 @@ try {
   confere('Início: alerta de estoque crítico (Gel)', l.some((x) => /para repor/.test(x)));
   await p.mouse.wheel({ deltaY: 500 }); await foto(p, 'barbearia-inicio-agenda');
   // O.S.: lançar consumo e fechar
-  await toque(p, 'O.S.', { exato: true, espera: 2500 });
+  await p.mouse.wheel({ deltaY: -3000 }); await espera(800);
+  await toque(p, 'O.S.', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
   await foto(p, 'os-lista');
   confere('O.S.: lista mostra a O.S. aberta', await tem(p, /O\.S\. nº 1001/));
   await toque(p, 'O.S. nº 1001', { espera: 2500 });
@@ -193,14 +216,14 @@ try {
   confere('O.S. fechada: botão de fechar some (sem lançar de novo)', !(await rotulos(p)).includes('Fechar O.S.'));
   // tentativa de fechar de novo pelo serviço é barrada pelas regras/transação
   // Caixa
-  await p.goBack().catch(() => {}); await espera(1500);
-  await toque(p, 'Caixa', { exato: true, espera: 3000 });
+  await toque(p, 'Voltar', { exato: true, semRolar: true, espera: 2000 });
+  await toque(p, 'Caixa', { exato: true, ultimo: true, semRolar: true, espera: 3000 });
   confere('Caixa: venda detalhada com O.S., barbeiro e produtos', await tem(p, /O\.S\. nº 1001/) && await tem(p, /Produtos: 1× Pomada|Pomada/));
   await foto(p, 'caixa');
   await toque(p, 'O.S. nº 1001', { espera: 2000 });
   confere('Caixa: abre os detalhes da venda (itens, forma, situação)', await tem(p, /Recebido/) && await tem(p, /Valor total/));
   await foto(p, 'caixa-detalhe');
-  await p.keyboard.press('Escape'); await espera(1000);
+  await p.mouse.click(200, 40); await espera(1200);
   // Estoque e financeiro no computador
   await p.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 });
   await espera(5000);
@@ -220,7 +243,7 @@ try {
   }
   await p.setViewport({ width: 412, height: 915, deviceScaleFactor: 1.5 });
   await espera(3000);
-  if (await toque(p, 'Menu', { exato: true, espera: 2500 })) {
+  if (await toque(p, 'Menu', { exato: true, ultimo: true, semRolar: true, espera: 2500 })) {
     if (await toque(p, 'Assinatura', { espera: 3000 })) {
       confere('Assinatura: planos Basic, Standard e Premium', await tem(p, /Basic/) && await tem(p, /Standard/) && await tem(p, /Premium/));
       await foto(p, 'assinatura-planos');
@@ -246,11 +269,11 @@ try {
     const c1 = await db.doc('barbearias/BC/agendamentos/C1').get();
     confere('Barbeiro: aceita o atendimento (atualiza a agenda da barbearia)', c1.data().confirmado === true);
   } else confere('Barbeiro: opção Aceitar atendimento', false);
-  await toque(p, 'Financeiro', { exato: true, espera: 4000 });
+  await toque(p, 'Financeiro', { exato: true, ultimo: true, semRolar: true, espera: 4000 });
   confere('Barbeiro: financeiro individual com comissão a receber', await tem(p, /Saldo acumulado/) && await tem(p, /A receber/));
   await foto(p, 'barbeiro-financeiro');
-  await toque(p, 'Cadeiras', { exato: true, espera: 3000 }); await foto(p, 'barbeiro-cadeiras');
-  await toque(p, 'Perfil', { exato: true, espera: 2500 });
+  await toque(p, 'Cadeiras', { exato: true, ultimo: true, semRolar: true, espera: 3000 }); await foto(p, 'barbeiro-cadeiras');
+  await toque(p, 'Perfil', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
   confere('Barbeiro: plano do barbeiro (R$ 9,90)', await tem(p, /9,90/));
   await foto(p, 'barbeiro-perfil-plano');
   await p.close();
