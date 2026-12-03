@@ -249,6 +249,7 @@ class AluguelService {
       'confirmadoEm': FieldValue.serverTimestamp(),
       'lancReceberId': rec.id,
       'lancPagarId': pag.id,
+      'pagamentoStatus': 'pendente',
     });
     await batch.commit();
   }
@@ -260,8 +261,10 @@ class AluguelService {
     final confirmado = a['status'] == 'confirmado';
     batch.update(aluguel.reference, {'status': confirmado ? 'cancelado' : 'recusado', 'respondidoEm': FieldValue.serverTimestamp()});
     if (confirmado) {
-      if (str(a['lancReceberId']).isNotEmpty) batch.delete(col('lancamentos').doc(str(a['lancReceberId'])));
-      if (str(a['lancPagarId']).isNotEmpty) batch.delete(col('lancamentos').doc(str(a['lancPagarId'])));
+      // O histórico é preservado: os lançamentos ficam cancelados (riscados), não são apagados.
+      final canc = {'status': 'cancelado', 'canceladoEm': FieldValue.serverTimestamp(), 'canceladoPor': str(auth.currentUser?.email)};
+      if (str(a['lancReceberId']).isNotEmpty) batch.update(col('lancamentos').doc(str(a['lancReceberId'])), canc);
+      if (str(a['lancPagarId']).isNotEmpty) batch.update(col('lancamentos').doc(str(a['lancPagarId'])), canc);
     }
     await _liberar(aluguel, batch);
     await batch.commit();
@@ -1175,7 +1178,25 @@ class MeusAlugueisPage extends StatelessWidget {
         final docs = s.data!.docs.toList()
           ..sort((a, b) => (toDate(b.data()['inicio']) ?? hoje).compareTo(toDate(a.data()['inicio']) ?? hoje));
         if (docs.isEmpty) return const Vazio('Você ainda não solicitou nenhum espaço. Procure na aba "Cadeiras e salas".', icone: Icons.chair_outlined);
+        final confirmados = docs.where((d) => d.data()['status'] == 'confirmado').toList();
+        final aPagar = confirmados.where((d) => d.data()['pagamentoStatus'] != 'pago').fold<double>(0, (a, d) => a + toDouble(d.data()['valor']));
+        final pago = confirmados.where((d) => d.data()['pagamentoStatus'] == 'pago').fold<double>(0, (a, d) => a + toDouble(d.data()['valor']));
+        final pendentes = docs.where((d) => d.data()['status'] == 'solicitado').length;
         return ListView(padding: const EdgeInsets.all(12), children: [
+          Row(children: [
+            for (final (t, v, cor) in [('A pagar', brl(aPagar), vermelho), ('Pago', brl(pago), verdeOk), ('Aguardando', '$pendentes pedido(s)', laranja)])
+              Expanded(
+                child: Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: Column(children: [
+                      Text(t, style: TextStyle(color: textoSuave, fontSize: 12)),
+                      FittedBox(child: Text(v, style: TextStyle(color: cor, fontWeight: FontWeight.w800, fontSize: 15))),
+                    ]),
+                  ),
+                ),
+              ),
+          ]),
           for (final d in docs)
             Builder(builder: (context) {
               final a = d.data();
@@ -1190,7 +1211,16 @@ class MeusAlugueisPage extends StatelessWidget {
                     ]),
                     Text('${a['cadeiraNome']} • ${tiposAluguel[a['tipo']]}: ${descricaoItens(a)}'),
                     if (str(a['barbeariaEndereco']).isNotEmpty) Text(str(a['barbeariaEndereco']), style: TextStyle(color: textoSuave)),
-                    Text(brl(toDouble(a['valor'])), style: const TextStyle(fontWeight: FontWeight.w700)),
+                    Row(children: [
+                      Text(brl(toDouble(a['valor'])), style: const TextStyle(fontWeight: FontWeight.w700)),
+                      if (st == 'confirmado') ...[
+                        const SizedBox(width: 10),
+                        Text(a['pagamentoStatus'] == 'pago' ? 'Pago${toDate(a['pagoEm']) == null ? '' : ' em ${fmtData(toDate(a['pagoEm'])!)}'}' : 'Pagamento pendente',
+                            style: TextStyle(color: a['pagamentoStatus'] == 'pago' ? verdeOk : laranja, fontWeight: FontWeight.w700, fontSize: 12)),
+                      ],
+                    ]),
+                    if (toDate(a['inicio']) != null && st == 'confirmado')
+                      Text('Vencimento: ${fmtData(toDate(a['inicio'])!)}', style: TextStyle(color: textoSuave, fontSize: 12)),
                     Wrap(children: [
                       if (str(a['barbeariaTelefone']).isNotEmpty && (st == 'solicitado' || st == 'confirmado'))
                         TextButton.icon(

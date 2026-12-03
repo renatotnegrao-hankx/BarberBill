@@ -219,9 +219,10 @@ class _FinanceiroHankxPageState extends State<FinanceiroHankxPage> with SingleTi
     }
     final d = l.doc!;
     final origem = str(l.m['origem']);
-    final automatico = const ['comanda', 'estorno', 'venda', 'aluguel'].contains(origem);
+    final automatico = const ['comanda', 'estorno', 'venda', 'aluguel', 'taxa_aluguel', 'fechamento'].contains(origem);
+    final podeBaixar = !automatico || origem == 'aluguel' || origem == 'taxa_aluguel' || origem == 'fechamento';
     await detalheLancamento(context, d, acoes: [
-      if (widget.espaco.podeEditar && !l.cancelado && !automatico)
+      if (widget.espaco.podeEditar && !l.cancelado && podeBaixar)
         ListTile(
           leading: Icon(l.pago ? Icons.undo : Icons.check_circle, color: l.pago ? null : verdeOk),
           title: Text(l.pago ? 'Voltar para pendente' : (l.receita ? 'Marcar como recebido' : 'Marcar como pago')),
@@ -229,6 +230,12 @@ class _FinanceiroHankxPageState extends State<FinanceiroHankxPage> with SingleTi
             Navigator.pop(context);
             if (l.pago) {
               await d.reference.update({'status': 'aberto', 'dataPagamento': null});
+              if (origem == 'aluguel' && str(l.m['refId']).isNotEmpty) {
+                await db.collection('alugueis').doc(str(l.m['refId'])).update({'pagamentoStatus': 'pendente', 'pagoEm': null}).catchError((_) {});
+              }
+              if (origem == 'fechamento' && str(l.m['refId']).isNotEmpty) {
+                await marcarComissoesPagas(d.reference.parent.parent!, str(l.m['refId']), null).catchError((_) {});
+              }
             } else {
               await baixarLancamento(context, d);
             }
@@ -1221,11 +1228,26 @@ Future<void> baixarLancamento(BuildContext context, Doc d) async {
   );
   if (ok != true) return;
   final agora = DateTime.now();
-  await d.reference.update({
-    'status': 'pago',
-    'dataPagamento': Timestamp.fromDate(DateTime(data.year, data.month, data.day, agora.hour, agora.minute)),
-    'formaPagamento': forma,
-  });
+  final quando = Timestamp.fromDate(DateTime(data.year, data.month, data.day, agora.hour, agora.minute));
+  await d.reference.update({'status': 'pago', 'dataPagamento': quando, 'formaPagamento': forma});
+  // Aluguel de cadeira: o barbeiro acompanha o pagamento pelo próprio pedido (sem ver o financeiro da barbearia).
+  if (d.data()['origem'] == 'aluguel' && str(d.data()['refId']).isNotEmpty) {
+    await db.collection('alugueis').doc(str(d.data()['refId'])).update({'pagamentoStatus': 'pago', 'pagoEm': quando}).catchError((_) {});
+  }
+  // Fechamento de comissões pago: marca as comissões como pagas (o barbeiro vê no financeiro dele).
+  if (d.data()['origem'] == 'fechamento' && str(d.data()['refId']).isNotEmpty) {
+    await marcarComissoesPagas(d.reference.parent.parent!, str(d.data()['refId']), quando);
+  }
+}
+
+Future<void> marcarComissoesPagas(DocumentReference<Map<String, dynamic>> barbearia, String fechamentoId, Timestamp? quando) async {
+  final q = await barbearia.collection('comissoes').where('fechamentoId', isEqualTo: fechamentoId).get();
+  final b = db.batch();
+  for (final c in q.docs) {
+    b.update(c.reference, {'pagaEm': quando});
+  }
+  b.update(barbearia.collection('fechamentos').doc(fechamentoId), {'pagoEm': quando});
+  await b.commit();
 }
 
 const _repeticoes = {'nao': 'Não repete', 'diaria': 'Diária', 'semanal': 'Semanal', 'quinzenal': 'Quinzenal', 'mensal': 'Mensal', 'anual': 'Anual'};

@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import '../core/config.dart';
+import '../core/planos.dart';
 import '../core/util.dart';
 import '../core/widgets.dart';
 import '../aluguel/aluguel.dart';
@@ -99,7 +100,8 @@ class AdminSistemaPage extends StatelessWidget {
           final cfg = AppConfig.fromMap(d.id, d.data());
           if (cfg.assinaturaAte?.isAfter(agora) ?? false) {
             assinantes++;
-            receitaMes += d.data()['assinaturaPlano'] == 'anual' ? precoAssinaturaProAnual / 12 : precoAssinaturaPro;
+            final pl = planoAtual(cfg) ?? planosBarbearia.last;
+            receitaMes += cfg.assinaturaCiclo == 'anual' ? pl.anual / 12 : pl.mensal;
           } else if (cfg.emTeste) {
             teste++;
           } else {

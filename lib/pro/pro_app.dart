@@ -20,6 +20,8 @@ import '../chat/chat_pages.dart';
 import '../core/agenda_service.dart';
 import '../core/config.dart';
 import '../core/perfil.dart' show ItemTema, BotaoTema;
+import '../core/planos.dart';
+import '../core/vinculos.dart';
 import '../core/demo.dart';
 import '../core/util.dart';
 import '../core/widgets.dart';
@@ -29,6 +31,7 @@ import 'agenda_pro.dart';
 import 'assinatura_pro.dart';
 import '../aluguel/aluguel.dart';
 import 'barbeiro_app.dart';
+import '../barbeiro/barbeiro_hub.dart';
 import 'bloqueio_page.dart';
 import 'caixa_page.dart';
 import 'comandas_page.dart';
@@ -57,6 +60,11 @@ class ProGate extends StatelessWidget {
             if (!us.hasData || !us.data!.exists) return Carregando(texto: 'Preparando sua conta...', acao: sair);
             final dados = us.data!.data()!;
             final bid = str(dados['barbeariaId']);
+            // App único, perfil "Barbeiro": área do barbeiro com todas as barbearias ligadas ao e-mail dele.
+            if (barbeiro) {
+              meuProfissionalId = null;
+              return const BarbeiroHub();
+            }
             if (dados['role'] == 'barbeiro' && bid.isNotEmpty) {
               meuProfissionalId = str(dados['profissionalId']);
               return BarbeariaScope(
@@ -217,6 +225,12 @@ class _ProShellState extends State<ProShell> {
         if (mounted) aviso(context, m);
       }
       ..iniciar();
+    // Garante o vínculo (por e-mail) de cada barbeiro da equipe — permite o barbeiro atender em várias barbearias.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || emDemonstracao) return;
+      final cfg = ConfigScope.of(context);
+      sincronizarVinculos(barbeariaNome: cfg.nome, endereco: cfg.endereco);
+    });
   }
 
   @override
@@ -938,7 +952,7 @@ class _MenuProPageState extends State<MenuProPage> {
           cor: azulMarinho,
           icone: Icons.workspace_premium,
           titulo: cfg.emTeste ? 'Teste grátis: ${cfg.diasRestantesTeste} dias' : 'Assinatura BarberBills Pro',
-          subtitulo: cfg.emTeste ? 'Depois, ${brl(precoAssinaturaPro)}/mês ou ${brl(precoAssinaturaProAnual)}/ano' : 'Ativa até ${cfg.assinaturaAte == null ? '-' : fmtData(cfg.assinaturaAte!)}',
+          subtitulo: cfg.emTeste ? 'Depois, planos a partir de R\$ 19,90/mês' : '${nomePlanoBarbearia(cfg)} até ${cfg.assinaturaAte == null ? '-' : fmtData(cfg.assinaturaAte!)}',
           destaque: cfg.emTeste,
           onTap: () => abrir('Assinatura', AssinaturaProPage(servico: widget.assinatura)),
         ),

@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../core/config.dart';
+import '../core/planos.dart';
+import '../core/vinculos.dart';
 import '../core/util.dart';
 import '../core/widgets.dart';
 
@@ -37,6 +39,7 @@ class _Profissionais extends StatelessWidget {
     final email = TextEditingController(text: str(m['email']));
     final emailAntigo = str(m['email']);
     final nomeBarbearia = ConfigScope.of(context).nome;
+    final enderecoBarbearia = ConfigScope.of(context).endereco;
     bool ativo = m['ativo'] != false;
     String foto = str(m['fotoB64']);
     Future<void> escolher(ImageSource origem, void Function(void Function()) setS) async {
@@ -131,22 +134,32 @@ class _Profissionais extends StatelessWidget {
     }
     dados['email'] = novoEmail;
     final ref = d?.reference ?? col('profissionais').doc();
+    // Limite de barbeiros do plano (o mesmo barbeiro/e-mail conta uma vez só)
+    if (ativo && (d == null || m['ativo'] == false) && context.mounted) {
+      final cfg = ConfigScope.of(context);
+      final limite = limiteBarbeiros(cfg);
+      final todos = (await col('profissionais').get()).docs.where((p) => p.id != ref.id).map((p) => p.data()).toList();
+      if (contarBarbeiros([...todos, dados]) > limite) {
+        if (context.mounted) {
+          aviso(context, 'Seu plano (${nomePlanoBarbearia(cfg)}) permite até $limite barbeiro(s) ativo(s). '
+              'Mude de plano em Assinatura para cadastrar mais.');
+        }
+        return;
+      }
+    }
     try {
-      // Libera ou retira o acesso do barbeiro ao app
-      if (emailAntigo.isNotEmpty && emailAntigo != novoEmail) {
-        await convitesRef.doc(emailAntigo).delete().catchError((_) {});
-      }
-      if (novoEmail.isNotEmpty) {
-        await convitesRef.doc(novoEmail).set({
-          'barbeariaId': barbeariaId,
-          'barbeariaNome': nomeBarbearia,
-          'profissionalId': ref.id,
-          'nome': nome.text.trim(),
-          'em': FieldValue.serverTimestamp(),
-        });
-      }
+      // Libera ou retira o acesso do barbeiro ao app (o e-mail pode estar em várias barbearias)
+      await gravarVinculo(
+        profissionalId: ref.id,
+        nome: nome.text.trim(),
+        emailNovo: novoEmail,
+        emailAntigo: emailAntigo,
+        ativo: ativo,
+        barbeariaNome: nomeBarbearia,
+        endereco: enderecoBarbearia,
+      );
     } catch (e) {
-      if (context.mounted) aviso(context, 'Este e-mail já está ligado a outra barbearia. Use outro e-mail.');
+      if (context.mounted) aviso(context, 'Não foi possível liberar o acesso: $e');
       return;
     }
     if (d == null) {
