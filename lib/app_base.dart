@@ -1,4 +1,7 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -13,6 +16,11 @@ Future<void> iniciarApp({required FirebaseOptions firebase, required String titu
   await initializeDateFormatting('pt_BR');
   Intl.defaultLocale = 'pt_BR';
   await Firebase.initializeApp(options: firebase);
+  // Testes automáticos: com ?emulador=1 na versão web, usa o banco de teste local (nunca os dados reais).
+  if (kIsWeb && Uri.base.queryParameters['emulador'] == '1') {
+    FirebaseFirestore.instance.useFirestoreEmulator('127.0.0.1', 8080);
+    await FirebaseAuth.instance.useAuthEmulator('127.0.0.1', 9099);
+  }
   await carregarTema();
   runApp(ListenableBuilder(
     listenable: Listenable.merge([temaAtual, temaEscuro]),
