@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/material.dart';
 
 import 'config.dart';
 import 'util.dart';
@@ -37,6 +38,7 @@ const statusAgendamento = {
   'em_atendimento': 'Em atendimento',
   'concluido': 'Concluído',
   'cancelado': 'Cancelado',
+  'recusado': 'Recusado pelo barbeiro',
   'faltou': 'Não compareceu',
 };
 
@@ -151,6 +153,83 @@ class AgendaService {
     } catch (e) {
       throw erroAmigavel(e);
     }
+  }
+
+  /// O barbeiro (ou a barbearia) responde a um agendamento feito pelo cliente: aceita ou recusa.
+  /// O cliente recebe o aviso no app (campo "avisoCliente") e, no Android, uma notificação (servidor).
+  /// Recusar libera o horário (ocupados e travas) e o agendamento fica no histórico como "recusado".
+  static Future<void> responder(Doc ag, {required bool aceitar, String motivo = '', String por = 'barbeiro'}) async {
+    final m = ag.data();
+    final barbearia = ag.reference.parent.parent!;
+    final agora = Timestamp.now();
+    final batch = db.batch();
+    if (aceitar) {
+      batch.update(ag.reference, {
+        'confirmado': true,
+        'resposta': 'aceito',
+        'respondidoEm': FieldValue.serverTimestamp(),
+        'respondidoPor': por,
+        'avisoCliente': m['clienteUid'] != null,
+        'historico': FieldValue.arrayUnion([
+          {'acao': 'aceito', 'por': por, 'em': agora}
+        ]),
+      });
+    } else {
+      batch.update(ag.reference, {
+        'status': 'recusado',
+        'confirmado': false,
+        'resposta': 'recusado',
+        'motivoRecusa': motivo,
+        'respondidoEm': FieldValue.serverTimestamp(),
+        'respondidoPor': por,
+        'avisoCliente': m['clienteUid'] != null,
+        'historico': FieldValue.arrayUnion([
+          {'acao': 'recusado', 'por': por, 'motivo': motivo, 'em': agora}
+        ]),
+      });
+      batch.delete(barbearia.collection('ocupados').doc(ag.id));
+      final ini = toDate(m['data']), fim = toDate(m['fim']);
+      if (ini != null && fim != null) {
+        for (final t in travasDe(str(m['profissionalId']), ini, fim)) {
+          batch.delete(barbearia.collection('travas').doc(t));
+        }
+      }
+    }
+    try {
+      await batch.commit();
+    } catch (e) {
+      throw erroAmigavel(e);
+    }
+  }
+
+  /// Pergunta o motivo e recusa (o motivo aparece para o cliente).
+  static Future<bool> recusarComMotivo(BuildContext context, Doc ag, {String por = 'barbeiro'}) async {
+    final ctl = TextEditingController();
+    String escolha = 'Horário indisponível';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, setS) => AlertDialog(
+          title: const Text('Recusar agendamento'),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('${ag.data()['clienteNome']} recebe um aviso com o motivo. O horário fica livre.'),
+            const SizedBox(height: 10),
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              for (final t in const ['Horário indisponível', 'Imprevisto pessoal', 'Serviço não realizado por mim', 'Outro'])
+                ChoiceChip(label: Text(t), selected: escolha == t, onSelected: (_) => setS(() => escolha = t)),
+            ]),
+            if (escolha == 'Outro') TextField(controller: ctl, decoration: const InputDecoration(labelText: 'Motivo')),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Voltar')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Recusar')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return false;
+    await responder(ag, aceitar: false, motivo: escolha == 'Outro' ? ctl.text.trim() : escolha, por: por);
+    return true;
   }
 
   /// Cancela: guarda quando e por quem, libera o horário e mantém o registro no histórico.

@@ -263,12 +263,20 @@ try {
   await foto(p, 'barbeiro-agenda-unificada');
   const conta = await db.doc(`barbeiros/${uBarb}`).get();
   confere('Barbeiro: conta própria criada com 30 dias de teste', conta.exists && conta.data().trialAte.toMillis() > agora + 29 * D);
-  await toque(p, 'Lucas Centro', { espera: 2500 });
+  await toque(p, 'João Cliente', { espera: 2500 });
   await foto(p, 'barbeiro-acoes');
   if (await toque(p, 'Aceitar atendimento', { espera: 3000 })) {
-    const c1 = await db.doc('barbearias/BC/agendamentos/C1').get();
-    confere('Barbeiro: aceita o atendimento (atualiza a agenda da barbearia)', c1.data().confirmado === true);
+    const a2 = await db.doc('barbearias/BT/agendamentos/A2').get();
+    confere('Barbeiro: aceita o atendimento (agenda da barbearia atualizada e aviso ao cliente)', a2.data().confirmado === true && a2.data().avisoCliente === true);
   } else confere('Barbeiro: opção Aceitar atendimento', false);
+  await toque(p, 'Lucas Centro', { espera: 2500 });
+  if (await toque(p, 'Recusar atendimento', { espera: 2000 })) {
+    await toque(p, 'Imprevisto pessoal', { espera: 800 });
+    await foto(p, 'barbeiro-recusar');
+    await toque(p, 'Recusar', { exato: true, espera: 3000 });
+    const c1 = await db.doc('barbearias/BC/agendamentos/C1').get();
+    confere('Barbeiro: recusa com motivo (horário liberado)', c1.data().status === 'recusado' && c1.data().motivoRecusa === 'Imprevisto pessoal');
+  } else confere('Barbeiro: opção Recusar atendimento', false);
   await toque(p, 'Financeiro', { exato: true, ultimo: true, semRolar: true, espera: 4000 });
   confere('Barbeiro: financeiro individual com a comissão da O.S. (R$ 25,00)', await tem(p, /Saldo acumulado/) && await tem(p, /25,00/));
   await toque(p, 'Comissões', { semRolar: true, espera: 3000 });
@@ -289,6 +297,11 @@ try {
   await entrar(p, 'cliente@teste.com');
   confere('Cliente: entra e vê a barbearia', await tem(p, /Barbearia Teste/, 15));
   confere('Cliente: vê o próprio horário agendado', await tem(p, /Corte|Rafael/));
+  confere('Cliente: recebe o aviso de que o barbeiro aceitou', await tem(p, /aceitou seu horário/));
+  await foto(p, 'cliente-aviso-aceite');
+  await toque(p, 'Ok', { exato: true, espera: 2500 });
+  const a2v = await db.doc('barbearias/BT/agendamentos/A2').get();
+  confere('Cliente: marca o aviso como lido', a2v.data().avisoCliente === false);
   await foto(p, 'cliente-inicio');
   await p.close();
 } catch (e) { confere('Fluxo do cliente sem erros', false, e.stack); }

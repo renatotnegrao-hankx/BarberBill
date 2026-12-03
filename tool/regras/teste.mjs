@@ -261,6 +261,26 @@ await caso('Compra do plano do barbeiro é registrada para o servidor conferir',
 await caso('Ninguém registra compra em nome de outra conta', () =>
   assertFails(setDoc(doc(cli1, 'compras/GPA.2'), { tipo: 'barbeiro', uid: 'u_multi', produto: 'bb_barbeiro_mensal', token: 't' })));
 
+// ---------- Aceite / recusa do barbeiro e aviso ao cliente ----------
+await env.withSecurityRulesDisabled(async (c) => {
+  const db = c.firestore();
+  await setDoc(doc(db, 'barbearias/B1/agendamentos/R1'), { data: ts(amanha10 + 11 * H), fim: ts(amanha10 + 11.5 * H), status: 'agendado', profissionalId: 'P1', clienteUid: 'u_c1', tipo: 'atendimento' });
+  await setDoc(doc(db, 'barbearias/B1/ocupados/R1'), { profissionalId: 'P1', clienteUid: 'u_c1' });
+});
+await caso('Barbeiro recusa o agendamento e libera o horário', async () => {
+  const b = writeBatch(barb);
+  b.update(doc(barb, 'barbearias/B1/agendamentos/R1'), { status: 'recusado', resposta: 'recusado', motivoRecusa: 'Imprevisto', avisoCliente: true, respondidoEm: serverTimestamp() });
+  b.delete(doc(barb, 'barbearias/B1/ocupados/R1'));
+  await assertSucceeds(b.commit());
+});
+await caso('Cliente marca o aviso como lido', () => assertSucceeds(updateDoc(doc(cli1, 'barbearias/B1/agendamentos/R1'), { avisoCliente: false })));
+await caso('Cliente NÃO se dá o aceite sozinho', () => assertFails(updateDoc(doc(cli1, 'barbearias/B1/agendamentos/R1'), { avisoCliente: false, confirmado: true })));
+await caso('Outro cliente NÃO mexe no aviso', () => assertFails(updateDoc(doc(cli2, 'barbearias/B1/agendamentos/R1'), { avisoCliente: false })));
+await caso('Cliente guarda o token de notificação na própria conta', async () => {
+  await env.withSecurityRulesDisabled(async (c) => setDoc(doc(c.firestore(), 'users/u_c1'), { role: 'cliente', nome: 'C1' }));
+  await assertSucceeds(updateDoc(doc(cli1, 'users/u_c1'), { fcmTokens: ['tok123'] }));
+});
+
 console.log(`\nRESULTADO: ${ok} aprovados, ${falhou} reprovados`);
 await env.cleanup();
 process.exit(falhou ? 1 : 0);

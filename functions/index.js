@@ -2,7 +2,7 @@
 // O app só grava o token da compra em "compras/{id}". Aqui o token é conferido na
 // Google Play Developer API; só então a barbearia (ou o barbeiro) recebe "assinaturaAte".
 // As regras do Firestore impedem o app de mexer nesses campos.
-const { onDocumentCreated, onDocumentWritten } = require('firebase-functions/v2/firestore');
+const { onDocumentCreated, onDocumentWritten, onDocumentUpdated } = require('firebase-functions/v2/firestore');
 const { onMessagePublished } = require('firebase-functions/v2/pubsub');
 const { onSchedule } = require('firebase-functions/v2/scheduler');
 const { logger } = require('firebase-functions');
@@ -230,4 +230,33 @@ exports.limiteBarbeiros = onDocumentWritten('barbearias/{bid}/profissionais/{pid
   if (!depois || depois.ativo === false) return;
   if (antes && antes.ativo !== false && antes.email === depois.email) return; // nada que mude a contagem
   await aplicarLimite(event.params.bid, event.params.pid);
+});
+
+// 5) Aviso no celular do cliente quando o barbeiro (ou a barbearia) aceita ou recusa o agendamento.
+exports.avisarCliente = onDocumentUpdated('barbearias/{bid}/agendamentos/{id}', async (event) => {
+  const a = event.data.before.data() || {};
+  const d = event.data.after.data() || {};
+  if (!d.clienteUid) return;
+  const aceitou = d.resposta === 'aceito' && a.resposta !== 'aceito';
+  const recusou = d.status === 'recusado' && a.status !== 'recusado';
+  if (!aceitou && !recusou) return;
+  const user = (await db.collection('users').doc(d.clienteUid).get()).data() || {};
+  const tokens = (user.fcmTokens || []).filter(Boolean);
+  if (!tokens.length) return;
+  const barb = (await db.collection('barbearias').doc(event.params.bid).get()).data() || {};
+  const quando = d.data.toDate().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const barbeiro = String(d.profissionalNome || 'O barbeiro').split(' ')[0];
+  const title = aceitou ? `${barbeiro} aceitou seu horário ✅` : `${barbeiro} não pôde aceitar seu horário`;
+  const body = aceitou
+    ? `${d.servicoNome || 'Atendimento'} · ${quando} · ${barb.nome || ''}`
+    : `${d.servicoNome || 'Atendimento'} · ${quando}${d.motivoRecusa ? ' — ' + d.motivoRecusa : ''}. Agende outro horário pelo app.`;
+  const r = await admin.messaging().sendEachForMulticast({
+    tokens,
+    notification: { title, body },
+    data: { tipo: aceitou ? 'aceito' : 'recusado', barbeariaId: event.params.bid, agendamentoId: event.params.id },
+    android: { priority: 'high', notification: { sound: 'default' } },
+  });
+  // tira da conta os aparelhos que não existem mais
+  const invalidos = r.responses.map((x, i) => (!x.success && /registration-token-not-registered|invalid-argument/.test(x.error?.code || '')) ? tokens[i] : null).filter(Boolean);
+  if (invalidos.length) await db.collection('users').doc(d.clienteUid).update({ fcmTokens: admin.firestore.FieldValue.arrayRemove(...invalidos) });
 });

@@ -36,7 +36,7 @@ StatusAg statusDe(Map<String, dynamic> m) {
   if (m['tipo'] == 'bloqueio') return StatusAg.bloqueio;
   return switch (str(m['status'])) {
     'concluido' => StatusAg.concluido,
-    'cancelado' => StatusAg.cancelado,
+    'cancelado' || 'recusado' => StatusAg.cancelado,
     'faltou' => StatusAg.faltou,
     'em_atendimento' => StatusAg.emAtendimento,
     _ => m['confirmado'] == true ? StatusAg.confirmado : StatusAg.agendado,
@@ -44,10 +44,10 @@ StatusAg statusDe(Map<String, dynamic> m) {
 }
 
 /// Ocupa o horário? (cancelado e "não compareceu" liberam a grade)
-bool ocupaHorario(Map<String, dynamic> m) => !const ['cancelado', 'faltou'].contains(str(m['status']));
+bool ocupaHorario(Map<String, dynamic> m) => !const ['cancelado', 'faltou', 'recusado'].contains(str(m['status']));
 
 (Color fundo, Color borda, String nome) estiloStatus(StatusAg s) => switch (s) {
-      StatusAg.agendado => (tintAmarelo, dourado, 'Aguardando confirmação'),
+      StatusAg.agendado => (tintAmarelo, dourado, 'Aguardando aceite'),
       StatusAg.confirmado => (tintVerde, verdeOk, 'Confirmado'),
       StatusAg.emAtendimento => (tintAzul, const Color(0xFF3B82F6), 'Em atendimento'),
       StatusAg.concluido => (superficie2, textoSuave, 'Concluído'),
@@ -82,10 +82,19 @@ Future<void> acoesAgendamento(BuildContext context, Doc d) async {
               if (m['confirmado'] != true)
                 ActionChip(
                   avatar: const Icon(Icons.check_circle_outline, size: 18, color: verdeOk),
-                  label: const Text('Confirmar'),
+                  label: Text(m['clienteUid'] != null ? 'Aceitar' : 'Confirmar'),
                   onPressed: () {
                     Navigator.pop(c);
-                    AgendaService.mudarStatus(d, 'confirmado');
+                    AgendaService.responder(d, aceitar: true, por: souBarbeiroApp ? 'barbeiro' : 'barbearia');
+                  },
+                ),
+              if (m['confirmado'] != true && m['clienteUid'] != null && ini.isAfter(DateTime.now()))
+                ActionChip(
+                  avatar: const Icon(Icons.block, size: 18, color: vermelho),
+                  label: const Text('Recusar'),
+                  onPressed: () async {
+                    Navigator.pop(c);
+                    await AgendaService.recusarComMotivo(context, d, por: souBarbeiroApp ? 'barbeiro' : 'barbearia');
                   },
                 ),
               ActionChip(
@@ -288,7 +297,7 @@ class _AgendaEquipeViewState extends State<AgendaEquipeView> {
         if (!s.hasData) return const Center(child: CircularProgressIndicator());
         final ids = widget.profs.map((p) => p.id).toSet();
         final evs = s.data!.docs
-            .where((d) => ids.contains(str(d.data()['profissionalId'])) && (verCanceladosAgenda.value || d.data()['status'] != 'cancelado'))
+            .where((d) => ids.contains(str(d.data()['profissionalId'])) && (verCanceladosAgenda.value || !const ['cancelado', 'recusado'].contains(d.data()['status'])))
             .toList()
           ..sort((a, b) => (a.data()['tipo'] == 'bloqueio' ? 0 : 1) - (b.data()['tipo'] == 'bloqueio' ? 0 : 1));
         final (h0, h1) = _faixa(cfg, evs);

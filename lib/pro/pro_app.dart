@@ -1106,7 +1106,7 @@ class AgendaDiaLista extends StatelessWidget {
       builder: (c, s) {
         if (s.hasError) return Padding(padding: const EdgeInsets.all(12), child: ErroTela(s.error));
         if (!s.hasData) return const Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator()));
-        final itens = s.data!.docs.where((d) => d.data()['profissionalId'] == profissionalId && d.data()['status'] != 'cancelado').toList();
+        final itens = s.data!.docs.where((d) => d.data()['profissionalId'] == profissionalId && !const ['cancelado', 'recusado'].contains(d.data()['status'])).toList();
         if (itens.isEmpty) {
           return Padding(
             padding: const EdgeInsets.all(20),

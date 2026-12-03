@@ -78,7 +78,7 @@ service cloud.firestore {
       allow create: if logado() && request.auth.uid == uid && request.resource.data.role == 'cliente';
       allow update: if logado() && request.auth.uid == uid && (
         // dados pessoais e barbearia favorita
-        (soMuda(['nome', 'telefone', 'barbeariaFavorita', 'favoritas', 'ultimos'])
+        (soMuda(['nome', 'telefone', 'barbeariaFavorita', 'favoritas', 'ultimos', 'fcmTokens'])
             && (!('ultimos' in request.resource.data) || request.resource.data.ultimos.size() <= 10))
         // virar dono de uma barbearia que é dele
         || (soMuda(['role', 'barbeariaId']) && request.resource.data.role == 'dono'
@@ -253,6 +253,9 @@ service cloud.firestore {
           && request.resource.data.canceladoEm == request.time
           && antecedenciaOk(bid, resource.data.data)
           && soMuda(['status', 'canceladoEm', 'canceladoPor', 'historico']))
+          // Cliente marca como lido o aviso de aceite/recusa do barbeiro
+          || (logado() && resource.data.clienteUid == request.auth.uid
+              && soMuda(['avisoCliente']) && request.resource.data.avisoCliente == false)
           // Cliente reagenda o mesmo atendimento: mesmo barbeiro e mesma duração, horário futuro e travado
           || (
           logado() && ativa(bid) && resource.data.clienteUid == request.auth.uid

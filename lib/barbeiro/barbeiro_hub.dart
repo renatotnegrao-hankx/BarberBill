@@ -306,8 +306,8 @@ class _AgendaUnificadaPageState extends State<AgendaUnificadaPage> {
       'aceitar' => st == 'agendado' && m['confirmado'] != true,
       'confirmados' => (st == 'agendado' && m['confirmado'] == true) || st == 'em_atendimento',
       'concluidos' => st == 'concluido',
-      'cancelados' => st == 'cancelado' || st == 'faltou',
-      _ => st != 'cancelado',
+      'cancelados' => st == 'cancelado' || st == 'faltou' || st == 'recusado',
+      _ => st != 'cancelado' && st != 'recusado',
     };
   }
 
@@ -340,10 +340,24 @@ class _AgendaUnificadaPageState extends State<AgendaUnificadaPage> {
             ListTile(
               leading: const Icon(Icons.check_circle, color: verdeOk),
               title: const Text('Aceitar atendimento'),
-              subtitle: const Text('O cliente vê o horário como confirmado.'),
+              subtitle: const Text('O cliente recebe o aviso de que foi aceito.'),
               onTap: () async {
                 Navigator.pop(c);
-                await _seguro(() => AgendaService.mudarStatus(i.d, 'confirmado'), 'Atendimento aceito.');
+                await _seguro(() => AgendaService.responder(i.d, aceitar: true), 'Atendimento aceito — o cliente foi avisado.');
+              },
+            ),
+          if (liberada && pendente && futuro)
+            ListTile(
+              leading: const Icon(Icons.block, color: vermelho),
+              title: const Text('Recusar atendimento'),
+              subtitle: const Text('O cliente recebe o aviso com o motivo e o horário fica livre.'),
+              onTap: () async {
+                Navigator.pop(c);
+                try {
+                  if (await AgendaService.recusarComMotivo(context, i.d) && mounted) aviso(context, 'Atendimento recusado — o cliente foi avisado.');
+                } catch (e) {
+                  if (mounted) aviso(context, e.toString().replaceFirst('Exception: ', ''));
+                }
               },
             ),
           if (liberada && st == 'agendado' && !futuro)
@@ -373,10 +387,10 @@ class _AgendaUnificadaPageState extends State<AgendaUnificadaPage> {
                 );
               },
             ),
-          if (liberada && st == 'agendado' && futuro)
+          if (liberada && st == 'agendado' && futuro && !pendente)
             ListTile(
               leading: const Icon(Icons.event_busy, color: vermelho),
-              title: Text(pendente ? 'Recusar / cancelar' : 'Cancelar atendimento'),
+              title: const Text('Cancelar atendimento'),
               subtitle: const Text('O horário é liberado e o cliente vê o cancelamento.'),
               onTap: () async {
                 Navigator.pop(c);
