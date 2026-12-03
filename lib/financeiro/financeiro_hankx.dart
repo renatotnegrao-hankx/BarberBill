@@ -314,7 +314,12 @@ class _FinanceiroHankxPageState extends State<FinanceiroHankxPage> with SingleTi
                   lastDate: DateTime(2100),
                   initialDateRange: DateTimeRange(start: _faixa().$1, end: _faixa().$2),
                 );
-                if (r != null) setState(() => (_de, _ate) = (inicioDia(r.start), inicioDia(r.end)));
+                if (r != null) {
+                  setState(() {
+                    _de = inicioDia(r.start);
+                    _ate = inicioDia(r.end);
+                  });
+                }
               }
             : () => setState(() {
                   _mes = inicioMes(DateTime.now());
