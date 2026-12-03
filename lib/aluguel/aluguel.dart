@@ -15,8 +15,8 @@ import '../core/widgets.dart';
 // =====================================================================================
 // ALUGUEL DE CADEIRAS
 // O dono oferece cadeiras (por dia, por turno ou por mês). Qualquer barbeiro com conta
-// no BarberBill Pro encontra a cadeira, escolhe as datas e pede o aluguel. O dono
-// confirma ou recusa. O pagamento é combinado entre os dois; a BarberBill cobra do dono
+// no BarberBills Pro encontra a cadeira, escolhe as datas e pede o aluguel. O dono
+// confirma ou recusa. O pagamento é combinado entre os dois; a BarberBills cobra do dono
 // 2% de cada aluguel confirmado, todo mês (lançado sozinho em Contas a Pagar).
 // =====================================================================================
 
@@ -209,7 +209,7 @@ class AluguelService {
     await batch.commit();
   }
 
-  /// Dono confirma: lança o aluguel em Contas a Receber e a taxa da BarberBill (2%) em Contas a Pagar.
+  /// Dono confirma: lança o aluguel em Contas a Receber e a taxa da BarberBills (2%) em Contas a Pagar.
   static Future<void> confirmar(Doc aluguel) async {
     final a = aluguel.data();
     final valor = toDouble(a['valor']);
@@ -234,9 +234,9 @@ class AluguelService {
     });
     batch.set(pag, {
       'tipo': 'pagar',
-      'descricao': 'Taxa BarberBill ${fmtNum(taxaAluguelPct)}% — aluguel de ${a['locatarioNome']}',
+      'descricao': 'Taxa BarberBills ${fmtNum(taxaAluguelPct)}% — aluguel de ${a['locatarioNome']}',
       'categoria': 'Outras despesas',
-      'fornecedor': 'BarberBill',
+      'fornecedor': 'BarberBills',
       'valor': taxa,
       'vencimento': Timestamp.fromDate(vencTaxa),
       'status': 'aberto',
@@ -471,7 +471,7 @@ class _Cadeiras extends StatelessWidget {
                     title: const Text('Publicar meus anúncios no marketplace', style: TextStyle(fontWeight: FontWeight.w700)),
                     subtitle: Text(ofertando
                         ? 'Seus anúncios ativos aparecem em "Encontrar Espaço" para os barbeiros.'
-                        : 'Ligue para barbeiros encontrarem suas cadeiras e salas no BarberBill.'),
+                        : 'Ligue para barbeiros encontrarem suas cadeiras e salas no BarberBills.'),
                     value: ofertando,
                     onChanged: cfg.ativa ? (v) => configRef.update({'aluguelCadeiras': v}) : null,
                   ),
@@ -531,7 +531,7 @@ class _Cadeiras extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                   child: Text(
                     'O pagamento do aluguel é combinado direto entre você e o barbeiro. '
-                    'A BarberBill cobra ${fmtNum(taxaAluguelPct)}% de cada aluguel confirmado, lançado sozinho em Contas a Pagar.',
+                    'A BarberBills cobra ${fmtNum(taxaAluguelPct)}% de cada aluguel confirmado, lançado sozinho em Contas a Pagar.',
                     style: TextStyle(color: textoSuave, fontSize: 12),
                   ),
                 ),
@@ -566,7 +566,7 @@ class _Pedidos extends StatelessWidget {
           ]),
           const SizedBox(height: 4),
           Text('${a['cadeiraNome']} • ${tiposAluguel[a['tipo']]}: ${descricaoItens(a)}'),
-          Text('${brl(toDouble(a['valor']))}  (taxa BarberBill ${brl(taxaDe(a))})', style: TextStyle(color: textoSuave)),
+          Text('${brl(toDouble(a['valor']))}  (taxa BarberBills ${brl(taxaDe(a))})', style: TextStyle(color: textoSuave)),
           Wrap(spacing: 4, children: [
             if (str(a['locatarioTelefone']).isNotEmpty)
               TextButton.icon(
@@ -586,7 +586,7 @@ class _Pedidos extends StatelessWidget {
               FilledButton(
                 onPressed: () async {
                   if (await confirmar(context,
-                      'Aprovar o aluguel de ${brl(toDouble(a['valor']))}?\n\nEntra em Contas a Receber, e a taxa da BarberBill (${brl(taxaDe(a))}) em Contas a Pagar.',
+                      'Aprovar o aluguel de ${brl(toDouble(a['valor']))}?\n\nEntra em Contas a Receber, e a taxa da BarberBills (${brl(taxaDe(a))}) em Contas a Pagar.',
                       ok: 'Aprovar')) {
                     await AluguelService.confirmar(d);
                   }
@@ -668,7 +668,7 @@ class _TaxaDonoState extends State<_TaxaDono> {
           ]),
           Row(children: [
             Expanded(child: Indicador(titulo: 'Aluguéis confirmados', valor: brl(total), icone: Icons.chair, cor: verdeOk)),
-            Expanded(child: Indicador(titulo: 'Taxa BarberBill (${fmtNum(taxaAluguelPct)}%)', valor: brl(taxa), icone: Icons.receipt)),
+            Expanded(child: Indicador(titulo: 'Taxa BarberBills (${fmtNum(taxaAluguelPct)}%)', valor: brl(taxa), icone: Icons.receipt)),
           ]),
           StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
             stream: cobrancasRef.doc('${barbeariaId}_${chaveMes(_mes)}').snapshots(),
@@ -691,7 +691,7 @@ class _TaxaDonoState extends State<_TaxaDono> {
               return Card(
                 child: ListTile(
                   leading: const Icon(Icons.pix),
-                  title: const Text('Pix da BarberBill'),
+                  title: const Text('Pix da BarberBills'),
                   subtitle: SelectableText(pix),
                 ),
               );
@@ -903,7 +903,7 @@ class DetalheEspacoPage extends StatelessWidget {
         linha(Icons.place_outlined, 'Localização', str(barbearia['endereco'])),
         if (str(barbearia['telefone']).isNotEmpty)
           OutlinedButton.icon(
-            onPressed: () => abrirWhats(str(barbearia['telefone']), 'Olá! Vi o anúncio "${a['nome']}" no BarberBill.'),
+            onPressed: () => abrirWhats(str(barbearia['telefone']), 'Olá! Vi o anúncio "${a['nome']}" no BarberBills.'),
             icon: const Icon(Icons.chat_outlined),
             label: const Text('Tirar dúvidas pelo WhatsApp'),
           ),
@@ -938,7 +938,7 @@ class CadeirasDaBarbeariaPage extends StatelessWidget {
                 leading: const Icon(Icons.chat_outlined),
                 title: Text(str(barbearia['telefone'])),
                 subtitle: const Text('Tirar dúvidas pelo WhatsApp'),
-                onTap: () => abrirWhats(str(barbearia['telefone']), 'Olá! Vi suas cadeiras para alugar no BarberBill.'),
+                onTap: () => abrirWhats(str(barbearia['telefone']), 'Olá! Vi suas cadeiras para alugar no BarberBills.'),
               ),
             if (docs.isEmpty) const Vazio('Nenhuma cadeira disponível agora.', icone: Icons.chair_outlined),
             for (final d in docs)
@@ -1194,7 +1194,7 @@ class MeusAlugueisPage extends StatelessWidget {
                     Wrap(children: [
                       if (str(a['barbeariaTelefone']).isNotEmpty && (st == 'solicitado' || st == 'confirmado'))
                         TextButton.icon(
-                          onPressed: () => abrirWhats(str(a['barbeariaTelefone']), 'Olá! Sobre o aluguel da ${a['cadeiraNome']} pelo BarberBill...'),
+                          onPressed: () => abrirWhats(str(a['barbeariaTelefone']), 'Olá! Sobre o aluguel da ${a['cadeiraNome']} pelo BarberBills...'),
                           icon: const Icon(Icons.chat, size: 18),
                           label: const Text('WhatsApp da barbearia'),
                         ),

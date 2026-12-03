@@ -6,7 +6,7 @@ import '../core/util.dart';
 import '../core/widgets.dart';
 import '../aluguel/aluguel.dart';
 
-/// Verifica se o usuário logado é administrador do BarberBill (dono do sistema).
+/// Verifica se o usuário logado é administrador do BarberBills (dono do sistema).
 /// Para virar administrador, crie no Firestore o documento admins/{seu e-mail}.
 Future<bool> souAdminSistema() async {
   final email = auth.currentUser?.email;

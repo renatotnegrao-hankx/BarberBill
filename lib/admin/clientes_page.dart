@@ -6,7 +6,7 @@ import '../chat/chat_pages.dart';
 import '../core/util.dart';
 import '../core/widgets.dart';
 
-/// Clientes que favoritaram ou agendaram nesta barbearia pelo app BarberBill (grátis para eles).
+/// Clientes que favoritaram ou agendaram nesta barbearia pelo app BarberBills (grátis para eles).
 class ClientesPage extends StatefulWidget {
   const ClientesPage({super.key});
   @override
@@ -76,7 +76,7 @@ class _ClientesPageState extends State<ClientesPage> {
             ),
           ),
           Secao('${todos.length} cliente(s) no app'),
-          if (lista.isEmpty) const Vazio('Quando seus clientes baixarem o app BarberBill e favoritarem (ou agendarem na) sua barbearia, eles aparecem aqui.', icone: Icons.people),
+          if (lista.isEmpty) const Vazio('Quando seus clientes baixarem o app BarberBills e favoritarem (ou agendarem na) sua barbearia, eles aparecem aqui.', icone: Icons.people),
           for (final d in lista)
             ListTile(
               onTap: () => _acoes(d),

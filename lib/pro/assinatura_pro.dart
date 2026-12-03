@@ -10,7 +10,7 @@ import '../core/config.dart';
 import '../core/util.dart';
 import '../core/widgets.dart';
 
-/// Assinatura do BarberBill Pro pela barbearia (Google Play), após 30 dias de teste grátis.
+/// Assinatura do BarberBills Pro pela barbearia (Google Play), após 30 dias de teste grátis.
 class AssinaturaProService {
   StreamSubscription<List<PurchaseDetails>>? _sub;
   void Function(String msg)? onMensagem;
@@ -57,7 +57,7 @@ class AssinaturaProService {
   }
 
   Future<String?> assinar({bool anual = false}) async {
-    if (kIsWeb) return 'No computador não dá para assinar. Assine pelo app BarberBill Pro no celular (mesma conta).';
+    if (kIsWeb) return 'No computador não dá para assinar. Assine pelo app BarberBills Pro no celular (mesma conta).';
     final iap = InAppPurchase.instance;
     if (!await iap.isAvailable()) return 'Pagamento pelo Google Play indisponível neste aparelho.';
     final resp = await iap.queryProductDetails({anual ? produtoAssinaturaProAnual : produtoAssinaturaPro});
@@ -96,7 +96,7 @@ class _AssinaturaProPageState extends State<AssinaturaProPage> {
         decoration: BoxDecoration(gradient: LinearGradient(colors: gradEscuro, begin: Alignment.topCenter, end: Alignment.bottomCenter)),
         padding: const EdgeInsets.fromLTRB(20, 30, 20, 26),
         child: Column(children: [
-          const Text('BarberBill Pro', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700)),
+          const Text('BarberBills Pro', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),
           Text(_anual ? '${brl(precoAssinaturaProAnual)}/ano' : '${brl(precoAssinaturaPro)}/mês',
               style: const TextStyle(color: Colors.white, fontSize: 34, fontWeight: FontWeight.w800)),
@@ -139,7 +139,7 @@ class _AssinaturaProPageState extends State<AssinaturaProPage> {
         'Ordens de serviço (O.S.), caixa e comissões dos terceirizados',
         'Estoque com entrada por nota fiscal',
         'Contas a pagar e receber, fluxo de caixa e envio ao contador',
-        'App BarberBill grátis para seus clientes agendarem',
+        'App BarberBills grátis para seus clientes agendarem',
       ])
         ListTile(leading: const Icon(Icons.check_circle, color: verdeOk), title: Text(t)),
       Padding(
@@ -170,7 +170,7 @@ class _AssinaturaProPageState extends State<AssinaturaProPage> {
               label: const Text('Gerenciar assinatura no Google Play'),
             ),
           if (kIsWeb)
-            Text('No computador, a assinatura é contratada pelo app BarberBill no celular Android (mesma conta).',
+            Text('No computador, a assinatura é contratada pelo app BarberBills no celular Android (mesma conta).',
                 textAlign: TextAlign.center, style: TextStyle(color: textoSuave, fontSize: 12.5)),
           if (widget.bloqueado) ...[
             const SizedBox(height: 16),
@@ -269,7 +269,7 @@ class _DetalhesAssinatura extends StatelessWidget {
         padding: const EdgeInsets.all(14),
         child: Column(children: [
           linha('Situação', situacao),
-          linha('Plano', cfg.assinaturaPlano.isEmpty ? (pago ? 'BarberBill Pro' : '—') : 'BarberBill Pro ${cfg.assinaturaPlano}'),
+          linha('Plano', cfg.assinaturaPlano.isEmpty ? (pago ? 'BarberBills Pro' : '—') : 'BarberBills Pro ${cfg.assinaturaPlano}'),
           if (cfg.trialInicio != null) linha('Início do teste', fmtData(cfg.trialInicio!)),
           if (cfg.trialAte != null) linha('Fim do teste', fmtData(cfg.trialAte!)),
           if (cfg.emTeste) linha('Dias restantes do teste', '${cfg.diasRestantesTeste}'),

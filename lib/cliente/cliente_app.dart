@@ -45,7 +45,7 @@ Future<void> registrarUltimo(String uid, Map<String, dynamic> dados, Map<String,
   await usersRef.doc(uid).update({'ultimos': nova});
 }
 
-/// Porta de entrada do app BarberBill (cliente, grátis):
+/// Porta de entrada do app BarberBills (cliente, grátis):
 /// logo esmaecendo → login → minhas barbearias favoritas → barbearia escolhida.
 class ClienteGate extends StatefulWidget {
   final bool appUnico; // app único: a abertura e a escolha de perfil já aconteceram
@@ -153,9 +153,9 @@ class _AberturaLogoState extends State<AberturaLogo> with SingleTickerProviderSt
           child: ScaleTransition(
             scale: _escala,
             child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              ClipOval(child: Image.asset('assets/logo.png', width: 190, height: 190, fit: BoxFit.cover)),
+              Image.asset('assets/logo.png', width: 190, height: 190, fit: BoxFit.contain),
               const SizedBox(height: 16),
-              Text('BarberBill', style: TextStyle(color: textoApp, fontSize: 28, fontWeight: FontWeight.w800)),
+              Text('BarberBills', style: TextStyle(color: textoApp, fontSize: 28, fontWeight: FontWeight.w800)),
             ]),
           ),
         ),
@@ -323,7 +323,7 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
       appBar: AppBar(
         leading: Padding(
           padding: const EdgeInsets.all(9),
-          child: ClipOval(child: Image.asset('assets/logo.png', width: 38, height: 38, fit: BoxFit.cover)),
+          child: Image.asset('assets/logo.png', width: 38, height: 38, fit: BoxFit.contain),
         ),
         title: const Text('Minhas barbearias'),
         actions: [const BotaoTema(), IconButton(tooltip: 'Sair', onPressed: () => auth.signOut(), icon: const Icon(Icons.logout))],
@@ -423,7 +423,7 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
             for (final b in outras) _item(b, false),
             Padding(
               padding: EdgeInsets.all(16),
-              child: Text('O app do cliente é grátis. Sua barbearia não aparece? Peça para ela usar o BarberBill Pro.',
+              child: Text('O app do cliente é grátis. Sua barbearia não aparece? Peça para ela usar o BarberBills Pro.',
                   style: TextStyle(color: textoSuave, fontSize: 13)),
             ),
           ]);
@@ -813,7 +813,7 @@ class _Perfil extends StatelessWidget {
         label: const Text('Sair', style: TextStyle(color: vermelho)),
       ),
       const SizedBox(height: 16),
-      Text('O app BarberBill é grátis para clientes.', textAlign: TextAlign.center, style: TextStyle(color: textoSuave)),
+      Text('O app BarberBills é grátis para clientes.', textAlign: TextAlign.center, style: TextStyle(color: textoSuave)),
     ]);
   }
 }

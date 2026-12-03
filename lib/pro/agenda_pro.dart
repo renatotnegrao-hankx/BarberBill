@@ -18,7 +18,7 @@ import 'lembretes_page.dart';
 final _coresServico = [tintVerde, tintAmarelo, tintAzul, tintRoxo, tintAmarelo, tintCiano];
 const _diasCurtos = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
 
-/// Agenda do BarberBill Pro: semana, profissional e linha do tempo do dia.
+/// Agenda do BarberBills Pro: semana, profissional e linha do tempo do dia.
 class AgendaProPage extends StatefulWidget {
   /// Abre direto na agenda do dia deste barbeiro (usado no modo "um só celular").
   final String? profissionalId;

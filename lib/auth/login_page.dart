@@ -15,7 +15,7 @@ Future<String> criarBarbearia({required String nomeBarbearia, required String te
   // O teste grátis é um só por conta: a marca "testes/{uid}" vai na mesma gravação e o banco recusa um segundo.
   final jaTestou = await db.collection('testes').doc(u.uid).get().then((d) => d.exists).catchError((_) => false);
   if (jaTestou) {
-    throw 'Esta conta já usou o teste grátis de 30 dias. Para continuar, entre na barbearia já criada ou assine o BarberBill.';
+    throw 'Esta conta já usou o teste grátis de 30 dias. Para continuar, entre na barbearia já criada ou assine o BarberBills.';
   }
   final lote = db.batch();
   lote.set(db.collection('testes').doc(u.uid), {'barbeariaId': ref.id, 'email': u.email, 'em': FieldValue.serverTimestamp()});
@@ -40,7 +40,7 @@ Future<String> criarBarbearia({required String nomeBarbearia, required String te
 }
 
 /// Tela de entrada dos dois apps.
-/// [pro] = BarberBill Pro (barbearia); senão, app BarberBill do cliente.
+/// [pro] = BarberBills Pro (barbearia); senão, app BarberBills do cliente.
 class LoginPage extends StatefulWidget {
   final bool pro;
   final bool barbeiro; // entrada do barbeiro da equipe (não cria barbearia)
@@ -139,8 +139,8 @@ class _LoginPageState extends State<LoginPage> {
     final titulo = widget.barbeiro
         ? (_cadastro ? 'Crie seu acesso de barbeiro' : 'Área do barbeiro')
         : widget.pro
-            ? (_cadastro ? 'Cadastre sua barbearia' : (widget.podeTrocarPerfil ? 'Área da barbearia' : 'BarberBill Pro'))
-            : (_cadastro ? 'Crie sua conta' : (widget.podeTrocarPerfil ? 'Área do cliente' : 'BarberBill'));
+            ? (_cadastro ? 'Cadastre sua barbearia' : (widget.podeTrocarPerfil ? 'Área da barbearia' : 'BarberBills Pro'))
+            : (_cadastro ? 'Crie sua conta' : (widget.podeTrocarPerfil ? 'Área do cliente' : 'BarberBills'));
     final sub = widget.barbeiro
         ? 'Use o mesmo e-mail que o dono da barbearia cadastrou para você. Seu acesso é grátis.'
         : widget.pro
@@ -163,7 +163,7 @@ class _LoginPageState extends State<LoginPage> {
                   key: _form,
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     Center(
-                      child: ClipOval(child: Image.asset('assets/logo.png', width: 150, height: 150, fit: BoxFit.cover)),
+                      child: Image.asset('assets/logo.png', width: 150, height: 150, fit: BoxFit.contain),
                     ),
                     const SizedBox(height: 14),
                     Text(titulo, textAlign: TextAlign.center, style: TextStyle(color: textoApp, fontSize: 24, fontWeight: FontWeight.w800)),

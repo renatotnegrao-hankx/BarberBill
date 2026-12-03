@@ -13,7 +13,7 @@ Future<Position> posicaoAtual() async {
   if (perm == LocationPermission.denied) perm = await Geolocator.requestPermission();
   if (perm == LocationPermission.denied) throw 'Permissão de localização negada.';
   if (perm == LocationPermission.deniedForever) {
-    throw 'A localização está bloqueada para o BarberBill. Libere nas configurações do celular.';
+    throw 'A localização está bloqueada para o BarberBills. Libere nas configurações do celular.';
   }
   return Geolocator.getCurrentPosition(
     locationSettings: const LocationSettings(accuracy: LocationAccuracy.medium, timeLimit: Duration(seconds: 20)),

@@ -35,7 +35,7 @@ import 'comandas_page.dart';
 import 'jornada_page.dart';
 import 'lembretes_page.dart';
 
-/// Porta de entrada do BarberBill Pro: login → barbearia → assinatura → app.
+/// Porta de entrada do BarberBills Pro: login → barbearia → assinatura → app.
 class ProGate extends StatelessWidget {
   final bool barbeiro; // app único: entrou pelo perfil "Barbeiro"
   final bool appUnico;
@@ -274,7 +274,7 @@ class _ProShellState extends State<ProShell> {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(cfg.nome, maxLines: 2, overflow: TextOverflow.ellipsis,
                         style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 14)),
-                    const Text('BarberBill Pro', style: TextStyle(color: Color(0xFF8FA6C2), fontSize: 12)),
+                    const Text('BarberBills Pro', style: TextStyle(color: Color(0xFF8FA6C2), fontSize: 12)),
                   ]),
                 ),
               ]),
@@ -972,7 +972,7 @@ class _MenuProPageState extends State<MenuProPage> {
         CartaoMenu(
           cor: azulMarinho,
           icone: Icons.workspace_premium,
-          titulo: cfg.emTeste ? 'Teste grátis: ${cfg.diasRestantesTeste} dias' : 'Assinatura BarberBill Pro',
+          titulo: cfg.emTeste ? 'Teste grátis: ${cfg.diasRestantesTeste} dias' : 'Assinatura BarberBills Pro',
           subtitulo: cfg.emTeste ? 'Depois, ${brl(precoAssinaturaPro)}/mês ou ${brl(precoAssinaturaProAnual)}/ano' : 'Ativa até ${cfg.assinaturaAte == null ? '-' : fmtData(cfg.assinaturaAte!)}',
           destaque: cfg.emTeste,
           onTap: () => abrir('Assinatura', AssinaturaProPage(servico: widget.assinatura)),

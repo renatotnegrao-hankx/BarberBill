@@ -83,7 +83,7 @@ class _ConfigPageState extends State<ConfigPage> {
     setState(() => _salvando = true);
     try {
       await configRef.update({
-        'nome': _nome.text.trim().isEmpty ? 'BarberBill' : _nome.text.trim(),
+        'nome': _nome.text.trim().isEmpty ? 'BarberBills' : _nome.text.trim(),
         'telefone': _tel.text.trim(),
         'endereco': _end.text.trim(),
         'cnpj': _cnpj.text.trim(),
@@ -116,7 +116,7 @@ class _ConfigPageState extends State<ConfigPage> {
             if (cfg.logo != null)
               TextButton(
                 onPressed: () => configRef.update({'logoB64': null}),
-                child: const Text('Usar logo BarberBill'),
+                child: const Text('Usar logo BarberBills'),
               ),
           ]),
         ]),

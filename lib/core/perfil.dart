@@ -129,9 +129,9 @@ class EscolhaPerfilPage extends StatelessWidget {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 440),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    Center(child: ClipOval(child: Image.asset('assets/logo.png', width: 130, height: 130, fit: BoxFit.cover))),
+                    Center(child: Image.asset('assets/logo.png', width: 130, height: 130, fit: BoxFit.contain)),
                     const SizedBox(height: 16),
-                    Text('Bem-vindo ao BarberBill',
+                    Text('Bem-vindo ao BarberBills',
                         textAlign: TextAlign.center, style: TextStyle(color: textoApp, fontSize: 24, fontWeight: FontWeight.w800)),
                     const SizedBox(height: 6),
                     Text('Como você vai usar o app?', textAlign: TextAlign.center, style: TextStyle(color: textoSuave, fontSize: 15)),

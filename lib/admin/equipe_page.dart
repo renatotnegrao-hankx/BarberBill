@@ -88,7 +88,7 @@ class _Profissionais extends StatelessWidget {
                 controller: email,
                 keyboardType: TextInputType.emailAddress,
                 decoration: rotulo('E-mail de acesso ao app (opcional)',
-                    ajuda: 'O barbeiro cria a conta no BarberBill Pro com este e-mail e vê só a agenda e as comissões dele. Apague para tirar o acesso.'),
+                    ajuda: 'O barbeiro cria a conta no BarberBills Pro com este e-mail e vê só a agenda e as comissões dele. Apague para tirar o acesso.'),
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
@@ -155,7 +155,7 @@ class _Profissionais extends StatelessWidget {
       await ref.update(dados);
     }
     if (novoEmail.isNotEmpty && novoEmail != emailAntigo && context.mounted) {
-      aviso(context, 'Acesso liberado! Peça para ${nome.text.trim()} instalar o BarberBill Pro e criar a conta com $novoEmail.');
+      aviso(context, 'Acesso liberado! Peça para ${nome.text.trim()} instalar o BarberBills Pro e criar a conta com $novoEmail.');
     }
   }
 

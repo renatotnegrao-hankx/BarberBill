@@ -4,9 +4,9 @@ import 'app_base.dart';
 import 'firebase_options.dart';
 import 'pro/pro_app.dart';
 
-/// BarberBill Pro — app da barbearia (celular e computador, pelo navegador).
+/// BarberBills Pro — app da barbearia (celular e computador, pelo navegador).
 Future<void> main() => iniciarApp(
       firebase: kIsWeb ? DefaultFirebaseOptions.web : DefaultFirebaseOptions.pro,
-      titulo: 'BarberBill Pro',
+      titulo: 'BarberBills Pro',
       home: const ProGate(),
     );

@@ -1,4 +1,4 @@
-name: Gerar BarberBill (Google Play + versão para computador)
+name: Gerar BarberBills (Google Play + versão para computador)
 
 on:
   push:
@@ -108,12 +108,12 @@ jobs:
           flutter pub get
           dart run flutter_launcher_icons
 
-      - name: AAB único BarberBill (barbearia, barbeiro e cliente — para o Google Play)
+      - name: AAB único BarberBills (barbearia, barbeiro e cliente — para o Google Play)
         run: |
           GRADLE=android/app/build.gradle.kts; [ -f "$GRADLE" ] || GRADLE=android/app/build.gradle
           cp /tmp/gradle.original "$GRADLE"; cp /tmp/manifest.original android/app/src/main/AndroidManifest.xml
           sed -i 's/applicationId = "com.barberbill.barberbill"/applicationId = "com.barberbill.pro"/; s/applicationId "com.barberbill.barberbill"/applicationId "com.barberbill.pro"/' "$GRADLE"
-          sed -i 's/android:label="[^"]*"/android:label="BarberBill"/' android/app/src/main/AndroidManifest.xml
+          sed -i 's/android:label="[^"]*"/android:label="BarberBills"/' android/app/src/main/AndroidManifest.xml
           grep -n "applicationId" "$GRADLE"
           flutter build appbundle --release -t lib/main_unico.dart --build-number ${{ github.run_number }} --build-name 2.1.${{ github.run_number }}
           cp build/app/outputs/bundle/release/app-release.aab BarberBill.aab
@@ -135,10 +135,10 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v2.1.${{ github.run_number }}
-          name: BarberBill v2.1.${{ github.run_number }}
+          name: BarberBills v2.1.${{ github.run_number }}
           files: BarberBill.aab
 
-  # Versão para computador: BarberBill Pro no navegador (GitHub Pages), mesmo banco de dados.
+  # Versão para computador: BarberBills Pro no navegador (GitHub Pages), mesmo banco de dados.
   web:
     runs-on: ubuntu-latest
     environment:
@@ -156,12 +156,12 @@ jobs:
       - name: Ler configuração do Firebase
         run: python3 tool/gerar_firebase_options.py google-services.json lib/firebase_options.dart
 
-      - name: Gerar versão web do BarberBill Pro
+      - name: Gerar versão web do BarberBills Pro
         run: |
           flutter create --platforms=web --org com.barberbill --project-name barberbill .
           rm -rf test lib/main.dart
-          sed -i 's#<title>[^<]*</title>#<title>BarberBill</title>#' web/index.html
-          sed -i 's/"name": "[^"]*"/"name": "BarberBill Pro"/; s/"short_name": "[^"]*"/"short_name": "BarberBill"/; s/"theme_color": "[^"]*"/"theme_color": "#0D2240"/' web/manifest.json
+          sed -i 's#<title>[^<]*</title>#<title>BarberBills</title>#' web/index.html
+          sed -i 's/"name": "[^"]*"/"name": "BarberBills Pro"/; s/"short_name": "[^"]*"/"short_name": "BarberBills"/; s/"theme_color": "[^"]*"/"theme_color": "#0D2240"/' web/manifest.json
           cp assets/logo.png web/favicon.png
           flutter pub get
           flutter build web --release -t lib/main_unico.dart --base-href "/app/"

@@ -7,7 +7,7 @@ import 'package:intl/intl.dart';
 import 'core/config.dart';
 import 'core/perfil.dart' show carregarTema;
 
-/// Inicialização comum aos dois apps (BarberBill Pro e BarberBill cliente).
+/// Inicialização comum aos dois apps (BarberBills Pro e BarberBills cliente).
 Future<void> iniciarApp({required FirebaseOptions firebase, required String titulo, required Widget home}) async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('pt_BR');

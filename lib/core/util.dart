@@ -31,7 +31,7 @@ CollectionReference<Map<String, dynamic>> get convitesRef => db.collection('conv
 /// Usuários (donos de barbearia e clientes) — coleção global.
 CollectionReference<Map<String, dynamic>> get usersRef => db.collection('users');
 
-/// ID do produto de assinatura do BarberBill Pro no Google Play.
+/// ID do produto de assinatura do BarberBills Pro no Google Play.
 const produtoAssinaturaPro = 'barberbill_pro_mensal';
 const produtoAssinaturaProAnual = 'barberbill_pro_anual';
 const precoAssinaturaPro = 44.90;

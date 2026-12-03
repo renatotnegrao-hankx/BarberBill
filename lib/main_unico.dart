@@ -7,14 +7,14 @@ import 'core/perfil.dart';
 import 'firebase_options.dart';
 import 'pro/pro_app.dart';
 
-/// BarberBill — app único: abertura com o logo, depois o menu
+/// BarberBills — app único: abertura com o logo, depois o menu
 /// Barbearia / Barbeiro / Cliente, e cada um entra na sua área.
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await carregarPerfil();
   await iniciarApp(
     firebase: kIsWeb ? DefaultFirebaseOptions.web : DefaultFirebaseOptions.pro,
-    titulo: 'BarberBill',
+    titulo: 'BarberBills',
     home: const AppUnico(),
   );
 }
