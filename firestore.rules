@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// Regras de segurança do BarberBill (Pro + Cliente, várias barbearias no mesmo banco).
+// Regras de segurança do BarberBills (barbearia, barbeiro e cliente; várias barbearias no mesmo banco).
 // Cole em: Firebase Console > Firestore Database > Regras > Publicar.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -23,16 +23,35 @@ service cloud.firestore {
       return logado() && request.auth.token.email != null
         && exists(/databases/$(database)/documents/admins/$(request.auth.token.email.lower()));
     }
-    // Barbeiro da equipe: conta com perfil "barbeiro" ligada a um profissional cujo e-mail de acesso é o dele.
-    // Se o dono apagar o e-mail do profissional, o acesso acaba na hora.
-    function meuProf() { return meuUser().profissionalId; }
-    function souBarbeiro(bid) {
-      return logado() && request.auth.token.email != null
-        && meuUser().role == 'barbeiro' && meuUser().barbeariaId == bid
-        && get(/databases/$(database)/documents/barbearias/$(bid)/profissionais/$(meuProf())).data.email
-           == request.auth.token.email.lower();
+    // Barbeiro: a identidade é o E-MAIL. O dono grava vinculos/{email}/barbearias/{bid} ao cadastrar o e-mail
+    // do profissional — o mesmo barbeiro pode estar em várias barbearias. O profissional precisa continuar com
+    // o mesmo e-mail: se o dono apagar ou trocar o e-mail, o acesso acaba na hora.
+    function meuEmail() { return request.auth.token.email.lower(); }
+    function vinc(bid) { return /databases/$(database)/documents/vinculos/$(meuEmail())/barbearias/$(bid); }
+    function profEmail(bid, pid) {
+      return get(/databases/$(database)/documents/barbearias/$(bid)/profissionais/$(pid)).data.get('email', '') == meuEmail();
     }
-    function barbeiroAtivo(bid) { return souBarbeiro(bid) && ativa(bid); }
+    function souProf(bid, pid) {
+      return logado() && request.auth.token.email != null && pid is string && pid != '' && (
+        (exists(vinc(bid)) && get(vinc(bid)).data.profissionalId == pid && get(vinc(bid)).data.get('ativo', true) != false
+          && profEmail(bid, pid))
+        // conta da versão anterior (um barbeiro = uma barbearia, gravado no perfil)
+        || (meuUser().get('role', '') == 'barbeiro' && meuUser().get('barbeariaId', '') == bid
+            && meuUser().get('profissionalId', '') == pid && profEmail(bid, pid)));
+    }
+    function souBarbeiro(bid) {
+      return logado() && request.auth.token.email != null && (
+        (exists(vinc(bid)) && get(vinc(bid)).data.get('ativo', true) != false && profEmail(bid, get(vinc(bid)).data.profissionalId))
+        || (meuUser().get('role', '') == 'barbeiro' && meuUser().get('barbeariaId', '') == bid
+            && profEmail(bid, meuUser().get('profissionalId', ''))));
+    }
+    function profAtivo(bid, pid) { return souProf(bid, pid) && ativa(bid); }
+    // Plano individual do barbeiro (teste ou assinatura em dia) — independente da barbearia.
+    function conta(uid) { return get(/databases/$(database)/documents/barbeiros/$(uid)).data; }
+    function planoBarbeiro(uid) {
+      return (conta(uid).get('trialAte', null) != null && conta(uid).trialAte > request.time)
+          || (conta(uid).get('assinaturaAte', null) != null && conta(uid).assinaturaAte > request.time);
+    }
     function convite() { return get(/databases/$(database)/documents/convites/$(request.auth.token.email.lower())).data; }
     function soMuda(campos) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(campos); }
     // Campos de cobrança: só o administrador ou o servidor (Cloud Functions, que não passa por estas regras) mudam.
@@ -74,6 +93,33 @@ service cloud.firestore {
             && resource.data.role == 'barbeiro')
       );
       allow delete: if false;
+    }
+
+    // Vínculos barbeiro ⇄ barbearia (ID = e-mail). O barbeiro lê os dele; só o dono daquela barbearia grava.
+    match /vinculos/{email}/barbearias/{bid} {
+      allow read: if (logado() && request.auth.token.email != null && meuEmail() == email) || souDono(bid);
+      allow create, update: if souDono(bid) && request.resource.data.barbeariaId == bid
+        && request.resource.data.profissionalId is string
+        && exists(/databases/$(database)/documents/barbearias/$(bid)/profissionais/$(request.resource.data.profissionalId));
+      allow delete: if souDono(bid);
+    }
+
+    // Conta do barbeiro: teste grátis (uma vez) e assinatura do plano do barbeiro (só o servidor muda a assinatura).
+    function camposPlanoBarbeiro() { return ['trialAte', 'trialInicio', 'assinaturaAte', 'assinaturaStatus', 'assinaturaRenova',
+                                             'assinaturaInicio', 'assinaturaProduto', 'assinaturaCiclo', 'assinaturaTokenId']; }
+    match /barbeiros/{uid} {
+      allow read: if logado() && (request.auth.uid == uid || adminSistema());
+      allow create: if logado() && request.auth.uid == uid
+        && request.resource.data.trialAte <= request.time + duration.value(31, 'd')
+        && !('assinaturaAte' in request.resource.data);
+      allow update: if logado() && request.auth.uid == uid
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(camposPlanoBarbeiro());
+      allow delete: if false;
+      // Financeiro individual: só o próprio barbeiro. Sem plano: só consulta.
+      match /{sub}/{id} {
+        allow read: if logado() && request.auth.uid == uid && sub in ['lancamentos', 'fin_config'];
+        allow write: if logado() && request.auth.uid == uid && sub in ['lancamentos', 'fin_config'] && planoBarbeiro(uid);
+      }
     }
 
     // Convites de acesso para barbeiros (ID = e-mail em minúsculas). Só o dono da barbearia cria ou apaga.
@@ -122,12 +168,15 @@ service cloud.firestore {
       allow update: if
         // Dono confirma/recusa o pedido, ou cancela um confirmado que ainda não começou
         (souDono(resource.data.barbeariaId)
-          && soMuda(['status', 'confirmadoEm', 'lancReceberId', 'lancPagarId', 'respondidoEm'])
+          && soMuda(['status', 'confirmadoEm', 'lancReceberId', 'lancPagarId', 'respondidoEm', 'pagamentoStatus'])
           && ((resource.data.status == 'solicitado' && request.resource.data.status == 'confirmado'
                 && request.resource.data.confirmadoEm == request.time)
            || (resource.data.status == 'solicitado' && request.resource.data.status == 'recusado')
            || (resource.data.status == 'confirmado' && request.resource.data.status == 'cancelado'
                 && request.time < resource.data.inicio)))
+        // Dono confirma (ou desfaz) o recebimento do aluguel; o barbeiro acompanha pelo pedido
+        || (souDono(resource.data.barbeariaId) && resource.data.status == 'confirmado'
+          && soMuda(['pagamentoStatus', 'pagoEm']) && request.resource.data.pagamentoStatus in ['pago', 'pendente'])
         // Barbeiro desiste enquanto a barbearia não respondeu
         || (logado() && resource.data.locatarioUid == request.auth.uid
           && resource.data.status == 'solicitado' && request.resource.data.status == 'cancelado'
@@ -139,7 +188,8 @@ service cloud.firestore {
     // O app grava o token da compra; o servidor (Cloud Function) confere no Google Play e libera a assinatura.
     match /compras/{id} {
       allow create: if logado() && request.resource.data.uid == request.auth.uid
-        && souDono(request.resource.data.barbeariaId);
+        && ((request.resource.data.get('tipo', 'barbearia') == 'barbearia' && souDono(request.resource.data.barbeariaId))
+            || (request.resource.data.tipo == 'barbeiro' && !('barbeariaId' in request.resource.data)));
       allow read: if adminSistema() || (logado() && resource.data.uid == request.auth.uid);
       allow update, delete: if false;
     }
@@ -179,13 +229,13 @@ service cloud.firestore {
 
       match /agendamentos/{id} {
         allow read: if souDono(bid) || (logado() && resource.data.clienteUid == request.auth.uid)
-                    || (souBarbeiro(bid) && resource.data.profissionalId == meuProf());
+                    || souProf(bid, resource.data.profissionalId);
         // Todo agendamento precisa reservar as travas do horário na mesma gravação (impede conflito).
         allow create: if request.resource.data.fim > request.resource.data.data
           && request.resource.data.fim <= request.resource.data.data + duration.value(16, 'h')
           && (request.resource.data.status != 'agendado' || horarioTravado(bid, request.resource.data))
           && (donoAtivo(bid)
-          || (barbeiroAtivo(bid) && request.resource.data.profissionalId == meuProf())
+          || profAtivo(bid, request.resource.data.profissionalId)
           || (
           logado() && ativa(bid)
           && request.resource.data.clienteUid == request.auth.uid
@@ -193,8 +243,8 @@ service cloud.firestore {
           && request.resource.data.tipo == 'atendimento'
           && request.resource.data.data > request.time));
         allow update: if donoAtivo(bid)
-          || (barbeiroAtivo(bid) && resource.data.profissionalId == meuProf()
-              && request.resource.data.profissionalId == meuProf())
+          || (profAtivo(bid, resource.data.profissionalId)
+              && request.resource.data.profissionalId == resource.data.profissionalId)
           // Cliente cancela (com antecedência mínima da barbearia); fica no histórico
           || (
           logado() && resource.data.clienteUid == request.auth.uid
@@ -221,11 +271,11 @@ service cloud.firestore {
       match /ocupados/{id} {
         allow read: if logado();
         allow create: if donoAtivo(bid) || (logado() && ativa(bid) && request.resource.data.clienteUid == request.auth.uid)
-                      || (barbeiroAtivo(bid) && request.resource.data.profissionalId == meuProf());
+                      || profAtivo(bid, request.resource.data.profissionalId);
         allow delete: if donoAtivo(bid) || (logado() && resource.data.clienteUid == request.auth.uid)
-                      || (barbeiroAtivo(bid) && resource.data.profissionalId == meuProf());
-        allow update: if donoAtivo(bid) || (barbeiroAtivo(bid) && resource.data.profissionalId == meuProf()
-                                            && request.resource.data.profissionalId == meuProf())
+                      || profAtivo(bid, resource.data.profissionalId);
+        allow update: if donoAtivo(bid) || (profAtivo(bid, resource.data.profissionalId)
+                                            && request.resource.data.profissionalId == resource.data.profissionalId)
                       || (logado() && resource.data.clienteUid == request.auth.uid
                           && request.resource.data.clienteUid == request.auth.uid
                           && request.resource.data.profissionalId == resource.data.profissionalId);
@@ -244,11 +294,11 @@ service cloud.firestore {
         allow create: if logado() && id.matches('^' + request.resource.data.profissionalId + '_[0-9]+$')
           && agDepois().profissionalId == request.resource.data.profissionalId
           && (donoAtivo(bid)
-              || (barbeiroAtivo(bid) && request.resource.data.profissionalId == meuProf())
+              || profAtivo(bid, request.resource.data.profissionalId)
               || (ativa(bid) && agDepois().clienteUid == request.auth.uid && request.resource.data.clienteUid == request.auth.uid));
         allow update: if false;
         allow delete: if donoAtivo(bid)
-          || (barbeiroAtivo(bid) && resource.data.profissionalId == meuProf())
+          || profAtivo(bid, resource.data.profissionalId)
           || (logado() && resource.data.clienteUid == request.auth.uid
               && (agAntesDepois().status == 'cancelado' || agAntesDepois().get('reagendadoEm', null) == request.time));
       }
@@ -282,17 +332,57 @@ service cloud.firestore {
         allow update: if false;
       }
 
-      // O barbeiro vê só as próprias comissões
+      // O barbeiro vê só as próprias comissões (em qualquer barbearia ligada ao e-mail dele)
       match /comissoes/{id} {
-        allow read: if souBarbeiro(bid) && resource.data.profissionalId == meuProf();
+        allow read: if souDono(bid) || souProf(bid, resource.data.profissionalId);
+        allow create: if donoAtivo(bid);
+        // o valor de uma comissão não muda; só o fechamento/pagamento
+        allow update: if donoAtivo(bid) && soMuda(['fechamentoId', 'pagaEm']);
+        allow delete: if false;
+      }
+
+      // Ordens de serviço: depois de fechada, a O.S. não muda mais (só pode ser estornada).
+      match /comandas/{id} {
+        allow read: if souDono(bid);
+        allow create: if donoAtivo(bid) && (request.resource.data.status == 'aberta' || barb(bid).get('demo', false) == true);
+        allow update: if donoAtivo(bid) && (
+          (resource.data.status == 'aberta' && request.resource.data.status == 'aberta')
+          // fechar exige a movimentação do caixa ligada à O.S. na mesma gravação
+          || (resource.data.status == 'aberta' && request.resource.data.status == 'fechada'
+              && existsAfter(/databases/$(database)/documents/barbearias/$(bid)/lancamentos/$('os_' + id)))
+          || (resource.data.status == 'fechada' && request.resource.data.status == 'estornada'
+              && soMuda(['status', 'estornadaEm', 'estornadaPor', 'motivoEstorno'])
+              && existsAfter(/databases/$(database)/documents/barbearias/$(bid)/lancamentos/$('estorno_os_' + id))));
+        allow delete: if donoAtivo(bid) && resource.data.status == 'aberta';
+      }
+
+      // Lançamentos financeiros: os automáticos (O.S., estorno, venda) não são apagados nem alterados.
+      match /lancamentos/{id} {
+        function automatico() { return resource.data.get('origem', '') in ['comanda', 'estorno', 'venda']; }
+        allow read: if souDono(bid);
+        allow create: if donoAtivo(bid);
+        allow update: if donoAtivo(bid) && (!automatico() || soMuda(['estornado', 'estornoId']));
+        allow delete: if donoAtivo(bid) && !automatico()
+          && !(resource.data.get('origem', '') in ['aluguel', 'taxa_aluguel', 'fechamento']);
+      }
+
+      // Histórico do estoque: movimentos só são criados (nunca alterados ou apagados).
+      match /estoque_movs/{id} {
+        allow read: if souDono(bid);
+        allow create: if donoAtivo(bid);
+        allow update, delete: if false;
+      }
+
+      // Eventos da assinatura (gravados pelo servidor)
+      match /assinatura_eventos/{id} {
+        allow read: if souDono(bid);
+        allow write: if false;
       }
 
       // Área exclusiva da barbearia. Sem teste/assinatura: só consulta (como no Appsico).
       match /{colecao}/{id} {
-        allow read: if souDono(bid) && colecao in ['comandas', 'caixas', 'comissoes', 'estoque_itens', 'estoque_movs',
-                                                    'notas_entrada', 'lancamentos', 'fechamentos'];
-        allow write: if donoAtivo(bid) && colecao in ['comandas', 'caixas', 'comissoes', 'estoque_itens', 'estoque_movs',
-                                                       'notas_entrada', 'lancamentos', 'fechamentos'];
+        allow read: if souDono(bid) && colecao in ['caixas', 'estoque_itens', 'notas_entrada', 'fechamentos', 'fin_config'];
+        allow write: if donoAtivo(bid) && colecao in ['caixas', 'estoque_itens', 'notas_entrada', 'fechamentos', 'fin_config'];
       }
     }
   }

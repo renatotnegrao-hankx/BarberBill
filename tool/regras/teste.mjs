@@ -159,6 +159,104 @@ await caso('Concorrência: de dois pedidos simultâneos, só um grava', async ()
   if (ganhos !== 1) throw new Error(`gravaram ${ganhos}`);
 });
 
+// ---------- Barbeiro em várias barbearias (vínculo por e-mail) ----------
+await env.withSecurityRulesDisabled(async (c) => {
+  const db = c.firestore();
+  await setDoc(doc(db, 'barbearias/B3'), { donoUid: 'u_dono3', nome: 'B3', trialAte: ts(agora + 10 * D), assinaturaAte: null });
+  await setDoc(doc(db, 'barbearias/B1/profissionais/P3'), { nome: 'Marcos', email: 'multi@x.com' });
+  await setDoc(doc(db, 'barbearias/B3/profissionais/Q1'), { nome: 'Marcos', email: 'multi@x.com' });
+  await setDoc(doc(db, 'barbearias/B1/agendamentos/M1'), { data: ts(amanha10 + 9 * H), fim: ts(amanha10 + 9.5 * H), status: 'agendado', profissionalId: 'P3', clienteUid: 'u_c1', tipo: 'atendimento' });
+  await setDoc(doc(db, 'barbearias/B3/agendamentos/M2'), { data: ts(amanha10 + 9 * H), fim: ts(amanha10 + 9.5 * H), status: 'agendado', profissionalId: 'Q1', clienteUid: 'u_c2', tipo: 'atendimento' });
+  await setDoc(doc(db, 'barbearias/B1/comissoes/K1'), { profissionalId: 'P3', valor: 20, valorBase: 40, pct: 50, fechamentoId: null });
+});
+const dono3 = env.authenticatedContext('u_dono3', { email: 'dono3@x.com' }).firestore();
+const multi = env.authenticatedContext('u_multi', { email: 'multi@x.com' }).firestore();
+await caso('Dono cria o vínculo do e-mail com a barbearia dele', () =>
+  assertSucceeds(setDoc(doc(dono, 'vinculos/multi@x.com/barbearias/B1'), { barbeariaId: 'B1', profissionalId: 'P3', nome: 'Marcos', ativo: true })));
+await caso('Outra barbearia também vincula o mesmo e-mail', () =>
+  assertSucceeds(setDoc(doc(dono3, 'vinculos/multi@x.com/barbearias/B3'), { barbeariaId: 'B3', profissionalId: 'Q1', nome: 'Marcos', ativo: true })));
+await caso('Dono NÃO cria vínculo em barbearia que não é dele', () =>
+  assertFails(setDoc(doc(dono2, 'vinculos/multi@x.com/barbearias/B1'), { barbeariaId: 'B1', profissionalId: 'P3' })));
+await caso('Barbeiro lê os próprios vínculos', () => assertSucceeds(getDoc(doc(multi, 'vinculos/multi@x.com/barbearias/B3'))));
+await caso('Ninguém lê os vínculos de outro e-mail', () => assertFails(getDoc(doc(cli1, 'vinculos/multi@x.com/barbearias/B1'))));
+await caso('Barbeiro vê o atendimento dele na barbearia 1', () => assertSucceeds(getDoc(doc(multi, 'barbearias/B1/agendamentos/M1'))));
+await caso('Barbeiro vê o atendimento dele na barbearia 3', () => assertSucceeds(getDoc(doc(multi, 'barbearias/B3/agendamentos/M2'))));
+await caso('Barbeiro NÃO vê atendimento de outro barbeiro', () => assertFails(getDoc(doc(multi, 'barbearias/B1/agendamentos/A4'))));
+await caso('Barbeiro aceita (confirma) o próprio atendimento', () =>
+  assertSucceeds(updateDoc(doc(multi, 'barbearias/B3/agendamentos/M2'), { confirmado: true })));
+await caso('Barbeiro NÃO passa o atendimento para outro barbeiro', () =>
+  assertFails(updateDoc(doc(multi, 'barbearias/B1/agendamentos/M1'), { profissionalId: 'P1' })));
+await caso('Barbeiro lê as próprias comissões', () => assertSucceeds(getDoc(doc(multi, 'barbearias/B1/comissoes/K1'))));
+await caso('Barbeiro NÃO lê o financeiro da barbearia', () => assertFails(getDoc(doc(multi, 'barbearias/B1/lancamentos/L1'))));
+await caso('E-mail removido do profissional: acesso acaba na hora', async () => {
+  await env.withSecurityRulesDisabled(async (c) => updateDoc(doc(c.firestore(), 'barbearias/B3/profissionais/Q1'), { email: '' }));
+  await assertFails(getDoc(doc(multi, 'barbearias/B3/agendamentos/M2')));
+});
+await caso('Valor da comissão NÃO pode ser alterado', () => assertFails(updateDoc(doc(dono, 'barbearias/B1/comissoes/K1'), { valor: 999 })));
+await caso('Dono marca a comissão como paga', () => assertSucceeds(updateDoc(doc(dono, 'barbearias/B1/comissoes/K1'), { pagaEm: serverTimestamp() })));
+
+// ---------- O.S., caixa e estoque ----------
+await env.withSecurityRulesDisabled(async (c) => {
+  const db = c.firestore();
+  await setDoc(doc(db, 'barbearias/B1/comandas/OS1'), { numero: 1001, status: 'aberta', itens: [] });
+  await setDoc(doc(db, 'barbearias/B1/estoque_itens/E1'), { nome: 'Pomada', quantidade: 10, minimo: 2 });
+});
+await caso('Fechar O.S. SEM lançar no caixa é recusado', () =>
+  assertFails(updateDoc(doc(dono, 'barbearias/B1/comandas/OS1'), { status: 'fechada', total: 50 })));
+await caso('Fechar O.S. com caixa, estoque e comissão na mesma gravação', async () => {
+  const b = writeBatch(dono);
+  b.set(doc(dono, 'barbearias/B1/lancamentos/os_OS1'), { tipo: 'receber', valor: 50, status: 'pago', origem: 'comanda', comandaId: 'OS1' });
+  b.set(doc(dono, 'barbearias/B1/estoque_movs/os_OS1_E1'), { itemId: 'E1', tipo: 'saida', qtd: 1, comandaId: 'OS1' });
+  b.set(doc(dono, 'barbearias/B1/comissoes/os_OS1_1'), { profissionalId: 'P1', valor: 25, valorBase: 50, pct: 50, comandaId: 'OS1' });
+  b.update(doc(dono, 'barbearias/B1/comandas/OS1'), { status: 'fechada', total: 50 });
+  await assertSucceeds(b.commit());
+});
+await caso('O.S. fechada NÃO pode ser alterada', () => assertFails(updateDoc(doc(dono, 'barbearias/B1/comandas/OS1'), { total: 10 })));
+await caso('O.S. fechada NÃO pode ser reaberta', () => assertFails(updateDoc(doc(dono, 'barbearias/B1/comandas/OS1'), { status: 'aberta' })));
+await caso('O.S. fechada NÃO pode ser apagada', () => assertFails(deleteDoc(doc(dono, 'barbearias/B1/comandas/OS1'))));
+await caso('Lançamento da O.S. NÃO pode ser apagado', () => assertFails(deleteDoc(doc(dono, 'barbearias/B1/lancamentos/os_OS1'))));
+await caso('Lançamento da O.S. NÃO pode ter o valor alterado', () => assertFails(updateDoc(doc(dono, 'barbearias/B1/lancamentos/os_OS1'), { valor: 1 })));
+await caso('Movimento de estoque NÃO pode ser apagado', () => assertFails(deleteDoc(doc(dono, 'barbearias/B1/estoque_movs/os_OS1_E1'))));
+await caso('Estorno sem lançamento de ajuste é recusado', () =>
+  assertFails(updateDoc(doc(dono, 'barbearias/B1/comandas/OS1'), { status: 'estornada', estornadaEm: serverTimestamp() })));
+await caso('Estorno com lançamento de ajuste preserva o original', async () => {
+  const b = writeBatch(dono);
+  b.set(doc(dono, 'barbearias/B1/lancamentos/estorno_os_OS1'), { tipo: 'pagar', valor: 50, status: 'pago', origem: 'estorno', comandaId: 'OS1' });
+  b.update(doc(dono, 'barbearias/B1/lancamentos/os_OS1'), { estornado: true, estornoId: 'estorno_os_OS1' });
+  b.update(doc(dono, 'barbearias/B1/comandas/OS1'), { status: 'estornada', estornadaEm: serverTimestamp(), estornadaPor: 'dono', motivoEstorno: 'teste' });
+  await assertSucceeds(b.commit());
+});
+await caso('Lançamento manual pode ser excluído', async () => {
+  await env.withSecurityRulesDisabled(async (c) => setDoc(doc(c.firestore(), 'barbearias/B1/lancamentos/MAN1'), { tipo: 'pagar', valor: 5, origem: 'manual' }));
+  await assertSucceeds(deleteDoc(doc(dono, 'barbearias/B1/lancamentos/MAN1')));
+});
+await caso('Barbearia vencida NÃO fecha O.S.', async () => {
+  await env.withSecurityRulesDisabled(async (c) => setDoc(doc(c.firestore(), 'barbearias/B2/comandas/X'), { status: 'aberta' }));
+  const b = writeBatch(dono2);
+  b.set(doc(dono2, 'barbearias/B2/lancamentos/os_X'), { tipo: 'receber', valor: 1, origem: 'comanda' });
+  b.update(doc(dono2, 'barbearias/B2/comandas/X'), { status: 'fechada' });
+  await assertFails(b.commit());
+});
+
+// ---------- Plano do barbeiro e financeiro individual ----------
+await caso('Barbeiro abre a conta com 30 dias de teste', () =>
+  assertSucceeds(setDoc(doc(multi, 'barbeiros/u_multi'), { email: 'multi@x.com', trialAte: ts(agora + 30 * D) })));
+await caso('Barbeiro NÃO estende o próprio teste', () => assertFails(updateDoc(doc(multi, 'barbeiros/u_multi'), { trialAte: ts(agora + 300 * D) })));
+await caso('Barbeiro NÃO se dá assinatura', () => assertFails(updateDoc(doc(multi, 'barbeiros/u_multi'), { assinaturaAte: ts(agora + 300 * D) })));
+await caso('Barbeiro lança no financeiro individual (plano ativo)', () =>
+  assertSucceeds(setDoc(doc(multi, 'barbeiros/u_multi/lancamentos/F1'), { tipo: 'pagar', valor: 300, descricao: 'Aluguel' })));
+await caso('Outra pessoa NÃO lê o financeiro do barbeiro', () => assertFails(getDoc(doc(cli1, 'barbeiros/u_multi/lancamentos/F1'))));
+await caso('Barbearia NÃO lê o financeiro do barbeiro', () => assertFails(getDoc(doc(dono, 'barbeiros/u_multi/lancamentos/F1'))));
+await caso('Plano vencido: financeiro só para consulta', async () => {
+  await env.withSecurityRulesDisabled(async (c) => updateDoc(doc(c.firestore(), 'barbeiros/u_multi'), { trialAte: ts(agora - D) }));
+  await assertFails(setDoc(doc(multi, 'barbeiros/u_multi/lancamentos/F2'), { tipo: 'pagar', valor: 1 }));
+  await assertSucceeds(getDoc(doc(multi, 'barbeiros/u_multi/lancamentos/F1')));
+});
+await caso('Compra do plano do barbeiro é registrada para o servidor conferir', () =>
+  assertSucceeds(setDoc(doc(multi, 'compras/GPA.1'), { tipo: 'barbeiro', uid: 'u_multi', produto: 'bb_barbeiro_mensal', token: 't' })));
+await caso('Ninguém registra compra em nome de outra conta', () =>
+  assertFails(setDoc(doc(cli1, 'compras/GPA.2'), { tipo: 'barbeiro', uid: 'u_multi', produto: 'bb_barbeiro_mensal', token: 't' })));
+
 console.log(`\nRESULTADO: ${ok} aprovados, ${falhou} reprovados`);
 await env.cleanup();
 process.exit(falhou ? 1 : 0);

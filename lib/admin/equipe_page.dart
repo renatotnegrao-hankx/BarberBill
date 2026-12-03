@@ -163,6 +163,7 @@ class _Profissionais extends StatelessWidget {
       return;
     }
     if (d == null) {
+      dados['criadoEm'] = FieldValue.serverTimestamp();
       await ref.set(dados);
     } else {
       await ref.update(dados);
