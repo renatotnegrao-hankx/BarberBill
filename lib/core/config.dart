@@ -347,7 +347,7 @@ ThemeData temaBarber() {
       thumbColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? corSobreAcao : textoSuave),
       trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? azulMarinho : superficie2),
     ),
-    floatingActionButtonTheme: FloatingActionButtonThemeData(backgroundColor: azulMarinho, foregroundColor: corSobreAcao, shape: const CircleBorder()),
+    floatingActionButtonTheme: FloatingActionButtonThemeData(backgroundColor: azulMarinho, foregroundColor: corSobreAcao, shape: const StadiumBorder()),
     tabBarTheme: TabBarThemeData(labelColor: _esc ? azulMarinho : douradoTexto, unselectedLabelColor: textoSuave, indicatorColor: azulMarinho, dividerColor: linhaCor),
   );
 }

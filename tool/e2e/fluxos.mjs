@@ -244,7 +244,7 @@ try {
   await p.setViewport({ width: 412, height: 915, deviceScaleFactor: 1.5 });
   await espera(3000);
   if (await toque(p, 'Menu', { exato: true, ultimo: true, semRolar: true, espera: 2500 })) {
-    if (await toque(p, 'Assinatura', { espera: 3000 })) {
+    if (await toque(p, 'Teste grátis:', { espera: 3000 })) {
       confere('Assinatura: planos Basic, Standard e Premium', await tem(p, /Basic/) && await tem(p, /Standard/) && await tem(p, /Premium/));
       await foto(p, 'assinatura-planos');
     }
@@ -270,7 +270,11 @@ try {
     confere('Barbeiro: aceita o atendimento (atualiza a agenda da barbearia)', c1.data().confirmado === true);
   } else confere('Barbeiro: opção Aceitar atendimento', false);
   await toque(p, 'Financeiro', { exato: true, ultimo: true, semRolar: true, espera: 4000 });
-  confere('Barbeiro: financeiro individual com comissão a receber', await tem(p, /Saldo acumulado/) && await tem(p, /A receber/));
+  confere('Barbeiro: financeiro individual com a comissão da O.S. (R$ 25,00)', await tem(p, /Saldo acumulado/) && await tem(p, /25,00/));
+  await toque(p, 'Comissões', { semRolar: true, espera: 3000 });
+  confere('Barbeiro: comissões consolidadas por barbearia', await tem(p, /Corte — Bruno Balcão/) && await tem(p, /Barbearia Teste/));
+  await foto(p, 'barbeiro-comissoes');
+  await toque(p, 'Voltar', { exato: true, semRolar: true, espera: 1500 });
   await foto(p, 'barbeiro-financeiro');
   await toque(p, 'Cadeiras', { exato: true, ultimo: true, semRolar: true, espera: 3000 }); await foto(p, 'barbeiro-cadeiras');
   await toque(p, 'Perfil', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
