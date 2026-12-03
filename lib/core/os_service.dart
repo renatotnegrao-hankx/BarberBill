@@ -275,4 +275,3 @@ class OsService {
   }
 }
 
-double r2(double v) => (v * 100).roundToDouble() / 100;
