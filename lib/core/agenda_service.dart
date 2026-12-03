@@ -280,9 +280,14 @@ class AgendaService {
         'servicoId': str(ag['servicoId']),
         'profissionalId': str(ag['profissionalId']),
         'profissionalNome': str(ag['profissionalNome']),
+        'desconto': 0.0,
+        'k': DateTime.now().microsecondsSinceEpoch,
       });
     }
     final ref = await col('comandas').add({
+      'profissionalId': ag != null ? str(ag['profissionalId']) : null,
+      'profissionalNome': ag != null ? str(ag['profissionalNome']) : '',
+      'criadoPor': str(auth.currentUser?.email),
       'numero': numero,
       'clienteNome': ag != null ? str(ag['clienteNome']) : clienteNome,
       'clienteUid': ag?['clienteUid'],
@@ -296,95 +301,5 @@ class AgendaService {
       await col('agendamentos').doc(agendamentoId).update({'comandaId': ref.id});
     }
     return ref.id;
-  }
-
-  /// Finaliza a comanda: entra no caixa (contas recebidas), gera a comissão de cada profissional,
-  /// dá baixa nos materiais do serviço e nos produtos vendidos, e conclui o agendamento.
-  static Future<double> finalizarComanda(String id, Map<String, dynamic> c, String forma) async {
-    final itens = ((c['itens'] as List?) ?? []).whereType<Map>().toList();
-    final total = itens.fold<double>(0, (a, i) => a + toDouble(i['valor']) * (toDouble(i['qtd']) <= 0 ? 1 : toDouble(i['qtd'])));
-    final profs = {for (final d in (await col('profissionais').get()).docs) d.id: d.data()};
-    final servs = {for (final d in (await col('servicos').get()).docs) d.id: d.data()};
-    final agora = DateTime.now();
-    final ts = Timestamp.fromDate(agora);
-    final batch = db.batch();
-    final lanc = col('lancamentos').doc();
-    batch.update(col('comandas').doc(id), {
-      'status': 'fechada',
-      'total': total,
-      'formaPagamento': forma,
-      'fechadaEm': ts,
-      'lancamentoId': lanc.id,
-    });
-    batch.set(lanc, {
-      'tipo': 'receber',
-      'descricao': 'O.S. nº ${c['numero']} — ${str(c['clienteNome'])}',
-      'categoria': 'Serviços',
-      'cliente': str(c['clienteNome']),
-      'valor': total,
-      'vencimento': ts,
-      'status': 'pago',
-      'dataPagamento': ts,
-      'formaPagamento': forma,
-      'origem': 'comanda',
-      'refId': id,
-      'criadoEm': FieldValue.serverTimestamp(),
-    });
-    for (final i in itens) {
-      final tipo = str(i['tipo']);
-      final qtd = toDouble(i['qtd']) <= 0 ? 1.0 : toDouble(i['qtd']);
-      final valor = toDouble(i['valor']) * qtd;
-      final profId = str(i['profissionalId']);
-      if ((tipo == 'servico' || tipo == 'gorjeta') && profId.isNotEmpty) {
-        final pct = tipo == 'gorjeta' ? 100.0 : toDouble(profs[profId]?['comissaoPct']);
-        batch.set(col('comissoes').doc(), {
-          'profissionalId': profId,
-          'profissionalNome': str(i['profissionalNome']),
-          'descricao': '${str(i['nome'])} — ${str(c['clienteNome'])}',
-          'valorBase': valor,
-          'pct': pct,
-          'valor': double.parse((valor * pct / 100).toStringAsFixed(2)),
-          'data': ts,
-          'comandaId': id,
-          'fechamentoId': null,
-        });
-      }
-      if (tipo == 'servico') {
-        final consumos = (servs[str(i['servicoId'])]?['consumos'] as List?) ?? const [];
-        for (final cons in consumos.whereType<Map>()) {
-          final itemId = str(cons['itemId']);
-          final q = toDouble(cons['qtd']) * qtd;
-          if (itemId.isEmpty || q <= 0) continue;
-          batch.update(col('estoque_itens').doc(itemId), {'quantidade': FieldValue.increment(-q)});
-          batch.set(col('estoque_movs').doc(), {
-            'itemId': itemId,
-            'itemNome': str(cons['nome']),
-            'tipo': 'saida',
-            'origem': 'consumo',
-            'qtd': q,
-            'data': ts,
-            'obs': 'Baixa automática: ${str(i['nome'])} (O.S. ${c['numero']})',
-          });
-        }
-      }
-      if (tipo == 'produto' && str(i['estoqueItemId']).isNotEmpty) {
-        batch.update(col('estoque_itens').doc(str(i['estoqueItemId'])), {'quantidade': FieldValue.increment(-qtd)});
-        batch.set(col('estoque_movs').doc(), {
-          'itemId': str(i['estoqueItemId']),
-          'itemNome': str(i['nome']),
-          'tipo': 'saida',
-          'origem': 'venda',
-          'qtd': qtd,
-          'data': ts,
-          'obs': 'Venda na O.S. ${c['numero']}',
-        });
-      }
-    }
-    final agId = str(c['agendamentoId']);
-    if (agId.isNotEmpty) {
-      batch.update(col('agendamentos').doc(agId), {'status': 'concluido', 'valor': total, 'formaPagamento': forma});
-    }
-    await batch.commit();
-    return total;
   }
 }
