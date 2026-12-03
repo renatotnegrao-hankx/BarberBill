@@ -349,7 +349,9 @@ service cloud.firestore {
           (resource.data.status == 'aberta' && request.resource.data.status == 'aberta')
           // fechar exige a movimentação do caixa ligada à O.S. na mesma gravação
           || (resource.data.status == 'aberta' && request.resource.data.status == 'fechada'
-              && existsAfter(/databases/$(database)/documents/barbearias/$(bid)/lancamentos/$('os_' + id)))
+              && request.resource.data.lancamentoId is string && request.resource.data.lancamentoId != ''
+              && !exists(/databases/$(database)/documents/barbearias/$(bid)/lancamentos/$(request.resource.data.lancamentoId))
+              && existsAfter(/databases/$(database)/documents/barbearias/$(bid)/lancamentos/$(request.resource.data.lancamentoId)))
           || (resource.data.status == 'fechada' && request.resource.data.status == 'estornada'
               && soMuda(['status', 'estornadaEm', 'estornadaPor', 'motivoEstorno'])
               && existsAfter(/databases/$(database)/documents/barbearias/$(bid)/lancamentos/$('estorno_os_' + id))));
@@ -362,8 +364,7 @@ service cloud.firestore {
         allow read: if souDono(bid);
         allow create: if donoAtivo(bid);
         allow update: if donoAtivo(bid) && (!automatico() || soMuda(['estornado', 'estornoId']));
-        allow delete: if donoAtivo(bid) && !automatico()
-          && !(resource.data.get('origem', '') in ['aluguel', 'taxa_aluguel', 'fechamento']);
+        allow delete: if donoAtivo(bid) && !automatico() && resource.data.get('origem', '') != 'fechamento';
       }
 
       // Histórico do estoque: movimentos só são criados (nunca alterados ou apagados).

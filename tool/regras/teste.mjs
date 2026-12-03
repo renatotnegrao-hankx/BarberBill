@@ -203,12 +203,16 @@ await env.withSecurityRulesDisabled(async (c) => {
 });
 await caso('Fechar O.S. SEM lançar no caixa é recusado', () =>
   assertFails(updateDoc(doc(dono, 'barbearias/B1/comandas/OS1'), { status: 'fechada', total: 50 })));
+await caso('Fechar O.S. apontando para lançamento que já existia é recusado', async () => {
+  await env.withSecurityRulesDisabled(async (c) => setDoc(doc(c.firestore(), 'barbearias/B1/lancamentos/VELHO'), { tipo: 'receber', valor: 1, origem: 'manual' }));
+  await assertFails(updateDoc(doc(dono, 'barbearias/B1/comandas/OS1'), { status: 'fechada', total: 50, lancamentoId: 'VELHO' }));
+});
 await caso('Fechar O.S. com caixa, estoque e comissão na mesma gravação', async () => {
   const b = writeBatch(dono);
   b.set(doc(dono, 'barbearias/B1/lancamentos/os_OS1'), { tipo: 'receber', valor: 50, status: 'pago', origem: 'comanda', comandaId: 'OS1' });
   b.set(doc(dono, 'barbearias/B1/estoque_movs/os_OS1_E1'), { itemId: 'E1', tipo: 'saida', qtd: 1, comandaId: 'OS1' });
   b.set(doc(dono, 'barbearias/B1/comissoes/os_OS1_1'), { profissionalId: 'P1', valor: 25, valorBase: 50, pct: 50, comandaId: 'OS1' });
-  b.update(doc(dono, 'barbearias/B1/comandas/OS1'), { status: 'fechada', total: 50 });
+  b.update(doc(dono, 'barbearias/B1/comandas/OS1'), { status: 'fechada', total: 50, lancamentoId: 'os_OS1' });
   await assertSucceeds(b.commit());
 });
 await caso('O.S. fechada NÃO pode ser alterada', () => assertFails(updateDoc(doc(dono, 'barbearias/B1/comandas/OS1'), { total: 10 })));
@@ -234,7 +238,7 @@ await caso('Barbearia vencida NÃO fecha O.S.', async () => {
   await env.withSecurityRulesDisabled(async (c) => setDoc(doc(c.firestore(), 'barbearias/B2/comandas/X'), { status: 'aberta' }));
   const b = writeBatch(dono2);
   b.set(doc(dono2, 'barbearias/B2/lancamentos/os_X'), { tipo: 'receber', valor: 1, origem: 'comanda' });
-  b.update(doc(dono2, 'barbearias/B2/comandas/X'), { status: 'fechada' });
+  b.update(doc(dono2, 'barbearias/B2/comandas/X'), { status: 'fechada', lancamentoId: 'os_X' });
   await assertFails(b.commit());
 });
 
