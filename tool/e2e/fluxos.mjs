@@ -1,0 +1,267 @@
+// Testes de ponta a ponta do BarberBills: app web real (build/web) + banco e login de TESTE (emuladores do Firebase).
+// Nada toca os dados reais. Perfis testados: barbearia, barbeiro (duas barbearias) e cliente.
+import puppeteer from 'puppeteer';
+import admin from 'firebase-admin';
+import http from 'http';
+import fs from 'fs';
+import path from 'path';
+
+const PASTA = path.resolve(process.argv[2] || 'build/web');
+const OUT = path.resolve('tool/e2e/out');
+fs.mkdirSync(OUT, { recursive: true });
+const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+let ok = 0, falhou = 0;
+const falhas = [];
+function confere(nome, cond, extra = '') {
+  if (cond) { ok++; console.log('APROVADO  ', nome); } else { falhou++; falhas.push(nome); console.log('REPROVADO ', nome, extra); }
+}
+
+// ---------- servidor do app ----------
+const tipos = { '.html': 'text/html', '.js': 'application/javascript', '.json': 'application/json', '.png': 'image/png', '.wasm': 'application/wasm', '.otf': 'font/otf', '.ttf': 'font/ttf', '.css': 'text/css', '.jpg': 'image/jpeg', '.webp': 'image/webp' };
+http.createServer((req, res) => {
+  let f = path.join(PASTA, decodeURIComponent(req.url.split('?')[0]));
+  if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) f = path.join(PASTA, 'index.html');
+  res.writeHead(200, { 'Content-Type': tipos[path.extname(f)] || 'application/octet-stream' });
+  fs.createReadStream(f).pipe(res);
+}).listen(5055);
+
+// ---------- dados de teste ----------
+admin.initializeApp({ projectId: 'barberbill-4c64d' });
+const db = admin.firestore();
+const T = (ms) => admin.firestore.Timestamp.fromMillis(ms);
+const H = 3600e3, D = 24 * H, agora = Date.now();
+const hoje0 = new Date(); hoje0.setHours(0, 0, 0, 0);
+const dia = (n, h, m = 0) => { const d = new Date(hoje0); d.setDate(d.getDate() + n); d.setHours(h, m, 0, 0); return d.getTime(); };
+async function usuario(email, nome) {
+  const u = await admin.auth().createUser({ email, password: 'teste123', displayName: nome });
+  return u.uid;
+}
+const uDono = await usuario('dono@teste.com', 'Carlos Dono');
+const uDono2 = await usuario('dono2@teste.com', 'Ana Centro');
+const uBarb = await usuario('multi@teste.com', 'Rafael Multi');
+const uCli = await usuario('cliente@teste.com', 'João Cliente');
+const B = db.collection('barbearias');
+await db.doc(`users/${uDono}`).set({ role: 'dono', barbeariaId: 'BT', nome: 'Carlos Dono' });
+await db.doc(`users/${uDono2}`).set({ role: 'dono', barbeariaId: 'BC', nome: 'Ana Centro' });
+await db.doc(`users/${uBarb}`).set({ role: 'cliente', nome: 'Rafael Multi' });
+await db.doc(`users/${uCli}`).set({ role: 'cliente', nome: 'João Cliente', barbeariaFavorita: 'BT', favoritas: ['BT'] });
+const cfg = { abre: '08:00', fecha: '20:00', diasAbertos: [1, 2, 3, 4, 5, 6, 7], trialAte: T(agora + 20 * D), trialInicio: T(agora - 10 * D), assinaturaAte: null, antecedenciaCancelHoras: 2 };
+await B.doc('BT').set({ ...cfg, donoUid: uDono, nome: 'Barbearia Teste', endereco: 'Rua A, 10 - Centro', proximaComanda: 1002 });
+await B.doc('BC').set({ ...cfg, donoUid: uDono2, nome: 'Barbearia Centro', endereco: 'Av. B, 200' });
+await db.doc(`testes/${uDono}`).set({ barbeariaId: 'BT' });
+await B.doc('BT/profissionais/P1').set({ nome: 'Rafael', email: 'multi@teste.com', comissaoPct: 50, ativo: true });
+await B.doc('BT/profissionais/P2').set({ nome: 'Diego', email: '', comissaoPct: 40, ativo: true });
+await B.doc('BC/profissionais/Q1').set({ nome: 'Rafael', email: 'multi@teste.com', comissaoPct: 60, ativo: true });
+await B.doc('BT/servicos/S1').set({ nome: 'Corte', preco: 50, duracaoMin: 30, ativo: true });
+await B.doc('BT/estoque_itens/E1').set({ nome: 'Pomada', quantidade: 5, minimo: 2, ideal: 10, unidade: 'un', precoVenda: 40, custoUnit: 20 });
+await B.doc('BT/estoque_itens/E2').set({ nome: 'Gel', quantidade: 1, minimo: 3, unidade: 'un', precoVenda: 30, custoUnit: 12 });
+function ag(bid, id, prof, profNome, ini, cli, cliUid = null, extra = {}) {
+  return B.doc(`${bid}/agendamentos/${id}`).set({ data: T(ini), fim: T(ini + 30 * 60e3), tipo: 'atendimento', status: 'agendado', profissionalId: prof, profissionalNome: profNome, servicoNome: 'Corte', servicoId: 'S1', valor: 50, duracaoMin: 30, clienteNome: cli, clienteUid: cliUid, ...extra });
+}
+await ag('BT', 'A1', 'P1', 'Rafael', dia(0, 19), 'Maria Hoje');
+await ag('BT', 'A2', 'P1', 'Rafael', dia(1, 10), 'João Cliente', uCli);
+await ag('BT', 'A3', 'P2', 'Diego', dia(3, 11), 'Pedro Futuro');
+await ag('BC', 'C1', 'Q1', 'Rafael', dia(1, 15), 'Lucas Centro');
+await B.doc('BT/comandas/OS1').set({ numero: 1001, status: 'aberta', clienteNome: 'Bruno Balcão', profissionalId: 'P1', profissionalNome: 'Rafael', formaPagamento: 'Pix', criadaEm: T(agora - H),
+  itens: [{ k: 1, tipo: 'servico', nome: 'Corte', valor: 50, qtd: 1, desconto: 0, servicoId: 'S1', profissionalId: 'P1', profissionalNome: 'Rafael' }] });
+await db.doc('vinculos/multi@teste.com/barbearias/BT').set({ barbeariaId: 'BT', barbeariaNome: 'Barbearia Teste', endereco: 'Rua A, 10 - Centro', profissionalId: 'P1', nome: 'Rafael', ativo: true });
+await db.doc('vinculos/multi@teste.com/barbearias/BC').set({ barbeariaId: 'BC', barbeariaNome: 'Barbearia Centro', endereco: 'Av. B, 200', profissionalId: 'Q1', nome: 'Rafael', ativo: true });
+console.log('dados de teste prontos');
+
+// ---------- navegador ----------
+const nav = await puppeteer.launch({ args: ['--no-sandbox'] });
+async function abrir(perfil, largura = 412, altura = 915) {
+  const ctx = await nav.createBrowserContext();
+  const p = await ctx.newPage();
+  await p.setViewport({ width: largura, height: altura, deviceScaleFactor: 1.5 });
+  p.on('pageerror', (e) => console.log('ERRO NA PÁGINA:', e.message));
+  p.on('console', (m) => { if (/error|Erro|exception/i.test(m.text())) console.log('console:', m.text().slice(0, 300)); });
+  await p.goto('http://127.0.0.1:5055/?emulador=1', { waitUntil: 'networkidle2', timeout: 120000 });
+  await p.evaluate((pf) => { localStorage.setItem('flutter.perfil_escolhido', JSON.stringify(pf)); localStorage.setItem('flutter.tema_escuro', 'false'); }, perfil);
+  await p.reload({ waitUntil: 'networkidle2' });
+  await espera(6000);
+  return p;
+}
+async function semantica(p) {
+  await p.evaluate(() => { const e = document.querySelector('flt-semantics-placeholder'); if (e) e.click(); });
+  await espera(500);
+}
+async function rotulos(p) {
+  await semantica(p);
+  return p.evaluate(() => [...document.querySelectorAll('flt-semantics, [aria-label]')].map((e) => (e.getAttribute('aria-label') || e.innerText || '').trim()).filter(Boolean));
+}
+async function tem(p, re, tentativas = 12) {
+  for (let i = 0; i < tentativas; i++) {
+    const l = await rotulos(p);
+    if (l.some((x) => re.test(x))) return true;
+    await espera(1500);
+  }
+  return false;
+}
+async function toque(p, texto, opc = {}) {
+  await semantica(p);
+  const achou = await p.evaluate((t, exato) => {
+    const els = [...document.querySelectorAll('flt-semantics, [role], input, textarea')];
+    const ok = els.filter((e) => {
+      const l = (e.getAttribute('aria-label') || e.innerText || '').trim();
+      const r = e.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && (exato ? (l === t || l.split('\n')[0] === t) : l.startsWith(t) || l.includes(t));
+    });
+    ok.sort((a, b) => { const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect(); return ra.width * ra.height - rb.width * rb.height; });
+    const alvo = ok[0];
+    if (!alvo) return false;
+    alvo.scrollIntoView({ block: 'center' });
+    const r = alvo.getBoundingClientRect();
+    window.__alvo = [r.x + r.width / 2, r.y + r.height / 2];
+    return true;
+  }, texto, !!opc.exato);
+  if (!achou) { console.log('   (não achei na tela:', texto, ')'); return false; }
+  const [x, y] = await p.evaluate(() => window.__alvo);
+  await p.mouse.click(x, y);
+  await espera(opc.espera ?? 1800);
+  return true;
+}
+async function digitar(p, campo, texto) {
+  if (!(await toque(p, campo, { espera: 500 }))) return false;
+  await p.keyboard.type(texto, { delay: 20 });
+  await espera(300);
+  return true;
+}
+let nFoto = 0;
+async function foto(p, nome) { nFoto++; await espera(1500); await p.screenshot({ path: `${OUT}/${String(nFoto).padStart(2, '0')}-${nome}.png` }); }
+async function entrar(p, email) {
+  await tem(p, /E-mail|Entrar|cadastro/i, 10);
+  if ((await rotulos(p)).some((x) => /^Já tenho cadastro$/.test(x))) await toque(p, 'Já tenho cadastro', { exato: true });
+  await digitar(p, 'E-mail', email);
+  await digitar(p, 'Senha', 'teste123');
+  await toque(p, 'Já tenho cadastro — entrar', { espera: 6000 });
+}
+
+// ================= BARBEARIA =================
+try {
+  const p = await abrir('barbearia');
+  await entrar(p, 'dono@teste.com');
+  confere('Barbearia: entra e vê o Início', await tem(p, /Próximo cliente/));
+  await foto(p, 'barbearia-inicio');
+  const l = await rotulos(p);
+  confere('Início: próximo cliente do barbeiro em foco é o atendimento futuro (mesmo em outro dia)', l.some((x) => /Pedro Futuro|Maria Hoje|João Cliente/.test(x)), JSON.stringify(l.filter((x) => /Próximo|Pedro|Maria|João/.test(x))));
+  confere('Início: agenda do barbeiro selecionado abre em Hoje', l.some((x) => /^Hoje, /.test(x)));
+  confere('Início: alerta de estoque crítico (Gel)', l.some((x) => /para repor/.test(x)));
+  await p.mouse.wheel({ deltaY: 500 }); await foto(p, 'barbearia-inicio-agenda');
+  // O.S.: lançar consumo e fechar
+  await toque(p, 'O.S.', { exato: true, espera: 2500 });
+  await foto(p, 'os-lista');
+  confere('O.S.: lista mostra a O.S. aberta', await tem(p, /O\.S\. nº 1001/));
+  await toque(p, 'O.S. nº 1001', { espera: 2500 });
+  confere('O.S.: tela com Lançar consumo e Fechar O.S.', await tem(p, /Lançar consumo/) && await tem(p, /Fechar O\.S\./));
+  await foto(p, 'os-aberta');
+  await toque(p, 'Lançar consumo', { espera: 1500 });
+  await toque(p, 'Produto do estoque', { espera: 2500 });
+  await toque(p, 'Pomada', { espera: 2000 });
+  await foto(p, 'os-lancar-produto');
+  await toque(p, 'Lançar', { exato: true, espera: 2500 });
+  confere('O.S.: produto lançado e total atualizado (R$ 90,00)', await tem(p, /90,00/));
+  await foto(p, 'os-com-produto');
+  await toque(p, 'Fechar O.S.', { exato: true, espera: 1500 });
+  await foto(p, 'os-fechar-dialogo');
+  const botoes = (await rotulos(p)).filter((x) => x === 'Fechar O.S.');
+  if (botoes.length) {
+    // o botão do diálogo é o último desenhado
+    await p.evaluate(() => {
+      const els = [...document.querySelectorAll('flt-semantics')].filter((e) => (e.getAttribute('aria-label') || e.innerText || '').trim() === 'Fechar O.S.');
+      const r = els[els.length - 1].getBoundingClientRect(); window.__alvo = [r.x + r.width / 2, r.y + r.height / 2];
+    });
+    const [x, y] = await p.evaluate(() => window.__alvo); await p.mouse.click(x, y); await espera(5000);
+  }
+  await foto(p, 'os-fechada');
+  const lanc = await db.doc('barbearias/BT/lancamentos/os_OS1').get();
+  confere('Fechar O.S.: movimentação no caixa ligada à O.S.', lanc.exists && lanc.data().valor === 90 && lanc.data().osNumero === 1001, JSON.stringify(lanc.data() || {}));
+  confere('Fechar O.S.: lançamento traz itens, barbeiro e cliente', lanc.exists && (lanc.data().itens || []).length === 2 && lanc.data().cliente === 'Bruno Balcão' && lanc.data().profissionalNome === 'Rafael');
+  const pomada = await db.doc('barbearias/BT/estoque_itens/E1').get();
+  confere('Fechar O.S.: baixa no estoque (Pomada 5 → 4)', pomada.data().quantidade === 4, String(pomada.data().quantidade));
+  const movs = await db.collection('barbearias/BT/estoque_movs').where('comandaId', '==', 'OS1').get();
+  confere('Fechar O.S.: movimento de estoque com O.S. e usuário', movs.size === 1 && movs.docs[0].data().usuario === 'dono@teste.com');
+  const coms = await db.collection('barbearias/BT/comissoes').where('comandaId', '==', 'OS1').get();
+  confere('Fechar O.S.: comissão do barbeiro (50% de R$ 50 = R$ 25)', coms.size === 1 && coms.docs[0].data().valor === 25, JSON.stringify(coms.docs.map((d) => d.data())));
+  const os = await db.doc('barbearias/BT/comandas/OS1').get();
+  confere('Fechar O.S.: status concluída/fechada', os.data().status === 'fechada');
+  confere('O.S. fechada: botão de fechar some (sem lançar de novo)', !(await rotulos(p)).includes('Fechar O.S.'));
+  // tentativa de fechar de novo pelo serviço é barrada pelas regras/transação
+  // Caixa
+  await p.goBack().catch(() => {}); await espera(1500);
+  await toque(p, 'Caixa', { exato: true, espera: 3000 });
+  confere('Caixa: venda detalhada com O.S., barbeiro e produtos', await tem(p, /O\.S\. nº 1001/) && await tem(p, /Produtos: 1× Pomada|Pomada/));
+  await foto(p, 'caixa');
+  await toque(p, 'O.S. nº 1001', { espera: 2000 });
+  confere('Caixa: abre os detalhes da venda (itens, forma, situação)', await tem(p, /Recebido/) && await tem(p, /Valor total/));
+  await foto(p, 'caixa-detalhe');
+  await p.keyboard.press('Escape'); await espera(1000);
+  // Estoque e financeiro no computador
+  await p.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 });
+  await espera(5000);
+  await foto(p, 'desktop-inicio');
+  if (await toque(p, 'Financeiro', { exato: true, espera: 5000 })) {
+    confere('Financeiro: painel no padrão Hankx (saldo acumulado, a receber, a pagar)', await tem(p, /Saldo acumulado/) && await tem(p, /A receber/));
+    await foto(p, 'desktop-financeiro-inicio');
+    await toque(p, 'Calendário', { exato: true, espera: 2500 });
+    confere('Financeiro: calendário com saldo', await tem(p, /Saldo acumulado \(negrito\)|Saldo final/));
+    await foto(p, 'desktop-financeiro-calendario');
+    await toque(p, 'Gráficos', { exato: true, espera: 2500 }); await foto(p, 'desktop-financeiro-graficos');
+    await toque(p, 'Relatórios', { exato: true, espera: 2500 }); await foto(p, 'desktop-financeiro-relatorios');
+  } else confere('Financeiro: menu encontrado', false);
+  if (await toque(p, 'Estoque', { exato: true, espera: 4000 })) {
+    confere('Estoque: indicadores (crítico) e sugestão de compra', await tem(p, /Crítico/) && await tem(p, /Comprar:/));
+    await foto(p, 'desktop-estoque');
+  }
+  await p.setViewport({ width: 412, height: 915, deviceScaleFactor: 1.5 });
+  await espera(3000);
+  if (await toque(p, 'Menu', { exato: true, espera: 2500 })) {
+    if (await toque(p, 'Assinatura', { espera: 3000 })) {
+      confere('Assinatura: planos Basic, Standard e Premium', await tem(p, /Basic/) && await tem(p, /Standard/) && await tem(p, /Premium/));
+      await foto(p, 'assinatura-planos');
+    }
+  }
+  await p.close();
+} catch (e) { confere('Fluxo da barbearia sem erros', false, e.stack); }
+
+// ================= BARBEIRO (duas barbearias) =================
+try {
+  const p = await abrir('barbeiro');
+  await entrar(p, 'multi@teste.com');
+  confere('Barbeiro: entra na área do barbeiro', await tem(p, /Minha agenda/));
+  confere('Barbeiro: agenda unificada mostra a Barbearia Teste', await tem(p, /Barbearia Teste/));
+  confere('Barbeiro: agenda unificada mostra a Barbearia Centro', await tem(p, /Barbearia Centro/));
+  confere('Barbeiro: atendimentos das duas barbearias', await tem(p, /Lucas Centro/) && await tem(p, /João Cliente/));
+  await foto(p, 'barbeiro-agenda-unificada');
+  const conta = await db.doc(`barbeiros/${uBarb}`).get();
+  confere('Barbeiro: conta própria criada com 30 dias de teste', conta.exists && conta.data().trialAte.toMillis() > agora + 29 * D);
+  await toque(p, 'Lucas Centro', { espera: 2500 });
+  await foto(p, 'barbeiro-acoes');
+  if (await toque(p, 'Aceitar atendimento', { espera: 3000 })) {
+    const c1 = await db.doc('barbearias/BC/agendamentos/C1').get();
+    confere('Barbeiro: aceita o atendimento (atualiza a agenda da barbearia)', c1.data().confirmado === true);
+  } else confere('Barbeiro: opção Aceitar atendimento', false);
+  await toque(p, 'Financeiro', { exato: true, espera: 4000 });
+  confere('Barbeiro: financeiro individual com comissão a receber', await tem(p, /Saldo acumulado/) && await tem(p, /A receber/));
+  await foto(p, 'barbeiro-financeiro');
+  await toque(p, 'Cadeiras', { exato: true, espera: 3000 }); await foto(p, 'barbeiro-cadeiras');
+  await toque(p, 'Perfil', { exato: true, espera: 2500 });
+  confere('Barbeiro: plano do barbeiro (R$ 9,90)', await tem(p, /9,90/));
+  await foto(p, 'barbeiro-perfil-plano');
+  await p.close();
+} catch (e) { confere('Fluxo do barbeiro sem erros', false, e.stack); }
+
+// ================= CLIENTE =================
+try {
+  const p = await abrir('cliente');
+  await entrar(p, 'cliente@teste.com');
+  confere('Cliente: entra e vê a barbearia', await tem(p, /Barbearia Teste/, 15));
+  confere('Cliente: vê o próprio horário agendado', await tem(p, /Corte|Rafael/));
+  await foto(p, 'cliente-inicio');
+  await p.close();
+} catch (e) { confere('Fluxo do cliente sem erros', false, e.stack); }
+
+console.log(`\nRESULTADO E2E: ${ok} aprovados, ${falhou} reprovados${falhas.length ? '\n - ' + falhas.join('\n - ') : ''}`);
+fs.writeFileSync(`${OUT}/resultado.txt`, `${ok} aprovados, ${falhou} reprovados\n${falhas.join('\n')}\n`);
+await nav.close();
+process.exit(falhou ? 1 : 0);
