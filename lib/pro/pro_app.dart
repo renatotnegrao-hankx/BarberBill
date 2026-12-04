@@ -286,71 +286,118 @@ class _ProShellState extends State<ProShell> {
     if (_secao >= secoes.length) _secao = 0;
     final atual = secoes[_secao];
     final temBarraPropria = atual.$2 == 'O.S.' || atual.$2 == 'Caixa' || atual.$2 == 'Venda de consumíveis';
+    final compacto = MediaQuery.sizeOf(context).width < 1100;
+    const fundoMenu = Color(0xFF131316);
+    const textoMenu = Color(0xFFC6D3E4);
+    const secaoMenu = Color(0xFF8C93A3);
+    Widget item(int i) {
+      final sel = i == _secao;
+      final cor = sel ? Colors.white : textoMenu;
+      final conteudo = compacto
+          ? Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Icon(secoes[i].$3, size: 22, color: sel ? azulAcao : textoMenu),
+                const SizedBox(height: 3),
+                Text(secoes[i].$2, maxLines: 2, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: cor, fontSize: 10.5, height: 1.1, fontWeight: sel ? FontWeight.w700 : FontWeight.w500)),
+              ]),
+            )
+          : Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+              child: Row(children: [
+                Icon(secoes[i].$3, size: 19, color: sel ? azulAcao : textoMenu),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(secoes[i].$2,
+                      style: TextStyle(color: cor, fontSize: 13.5, fontWeight: sel ? FontWeight.w700 : FontWeight.w500)),
+                ),
+              ]),
+            );
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 1),
+        child: Material(
+          color: sel ? const Color(0x1FFFFFFF) : Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+            side: sel ? BorderSide(color: azulAcao.withValues(alpha: .55)) : BorderSide.none,
+          ),
+          child: InkWell(borderRadius: BorderRadius.circular(10), onTap: () => setState(() => _secao = i), child: conteudo),
+        ),
+      );
+    }
+
     return Scaffold(
       body: Row(children: [
         Container(
-          width: 240,
-          color: const Color(0xFF131316),
+          width: compacto ? 92 : 248,
+          color: fundoMenu,
           child: SafeArea(
-            child: ListView(padding: const EdgeInsets.fromLTRB(10, 14, 10, 14), children: [
-              Row(children: [
-                ClipRRect(borderRadius: BorderRadius.circular(10), child: const LogoBarbearia(tamanho: 42)),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(cfg.nome, maxLines: 2, overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 14)),
-                    const Text('BarberBills Pro', style: TextStyle(color: Color(0xFF8FA6C2), fontSize: 12)),
-                  ]),
-                ),
-              ]),
-              const Divider(color: Color(0x33FFFFFF), height: 24),
+            child: ListView(padding: EdgeInsets.fromLTRB(compacto ? 8 : 12, 14, compacto ? 8 : 12, 14), children: [
+              if (compacto)
+                Center(child: ClipRRect(borderRadius: BorderRadius.circular(12), child: const LogoBarbearia(tamanho: 44)))
+              else
+                Row(children: [
+                  ClipRRect(borderRadius: BorderRadius.circular(12), child: const LogoBarbearia(tamanho: 44)),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(cfg.nome, maxLines: 2, overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 14)),
+                      const Text('BarberBills Pro', style: TextStyle(color: secaoMenu, fontSize: 12)),
+                    ]),
+                  ),
+                ]),
+              const Divider(color: Color(0x22FFFFFF), height: 26),
               for (var i = 0; i < secoes.length; i++) ...[
                 if (secoes[i].$1 != null)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(10, 10, 10, 4),
-                    child: Text(secoes[i].$1!, style: const TextStyle(color: Color(0xFF8FA6C2), fontSize: 11, fontWeight: FontWeight.w600)),
-                  ),
-                Material(
-                  color: i == _secao ? const Color(0x1FFFFFFF) : Colors.transparent,
-                  borderRadius: BorderRadius.circular(9),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(9),
-                    onTap: () => setState(() => _secao = i),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-                      child: Row(children: [
-                        Icon(secoes[i].$3, size: 19, color: i == _secao ? Colors.white : const Color(0xFFC6D3E4)),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(secoes[i].$2,
-                              style: TextStyle(color: i == _secao ? Colors.white : const Color(0xFFC6D3E4), fontSize: 13.5)),
+                  compacto
+                      ? (i == 0 ? const SizedBox() : const Divider(color: Color(0x22FFFFFF), height: 14, indent: 14, endIndent: 14))
+                      : Padding(
+                          padding: const EdgeInsets.fromLTRB(10, 14, 10, 6),
+                          child: Text(secoes[i].$1!,
+                              style: const TextStyle(color: secaoMenu, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: .8)),
                         ),
-                      ]),
-                    ),
-                  ),
-                ),
+                item(i),
               ],
-              const Divider(color: Color(0x33FFFFFF), height: 24),
-              TextButton.icon(
-                onPressed: () => auth.signOut(),
-                icon: const Icon(Icons.logout, color: Color(0xFFC6D3E4), size: 18),
-                label: const Text('Sair', style: TextStyle(color: Color(0xFFC6D3E4))),
-              ),
+              const Divider(color: Color(0x22FFFFFF), height: 26),
+              compacto
+                  ? IconButton(tooltip: 'Sair', onPressed: () => auth.signOut(), icon: const Icon(Icons.logout, color: textoMenu))
+                  : TextButton.icon(
+                      onPressed: () => auth.signOut(),
+                      icon: const Icon(Icons.logout, color: textoMenu, size: 18),
+                      label: const Text('Sair', style: TextStyle(color: textoMenu)),
+                    ),
             ]),
           ),
         ),
         Expanded(
           child: Column(children: [
-            Material(
-              color: superficie,
-              elevation: 1,
+            Container(
+              decoration: BoxDecoration(color: superficie, border: Border(bottom: BorderSide(color: linhaCor))),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(22, 12, 16, 12),
+                padding: const EdgeInsets.fromLTRB(24, 12, 18, 12),
                 child: Row(children: [
                   Expanded(
-                    child: Text(temBarraPropria ? '' : atual.$2, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                    child: Text(temBarraPropria ? '' : atual.$2,
+                        maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
                   ),
+                  if (!emDemonstracao && (!cfg.ativa || cfg.emTeste))
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ActionChip(
+                        avatar: Icon(cfg.ativa ? Icons.hourglass_bottom : Icons.lock_outline,
+                            size: 16, color: cfg.ativa ? azulAcao : Colors.white),
+                        backgroundColor: cfg.ativa ? azulAcao.withValues(alpha: .12) : vermelho,
+                        side: BorderSide.none,
+                        shape: const StadiumBorder(),
+                        label: Text(
+                          cfg.ativa ? (compacto ? 'Teste: ${cfg.diasRestantesTeste} dias' : 'Teste grátis: faltam ${cfg.diasRestantesTeste} dias') : 'Vencido: assinar',
+                          style: TextStyle(color: cfg.ativa ? azulMarinho : Colors.white, fontWeight: FontWeight.w700, fontSize: 12.5),
+                        ),
+                        onPressed: () => setState(() => _secao = secoes.length - 1),
+                      ),
+                    ),
                   const BotaoTema(),
                   const SizedBox(width: 6),
                   OutlinedButton.icon(
@@ -376,32 +423,12 @@ class _ProShellState extends State<ProShell> {
               ),
             ),
             if (emDemonstracao) const _FaixaDemo(topo: false),
-            if (!emDemonstracao && (!cfg.ativa || cfg.emTeste))
-              Material(
-                color: cfg.ativa ? superficie2 : vermelho,
-                child: InkWell(
-                  onTap: () => setState(() => _secao = secoes.length - 1),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 8),
-                    child: Row(children: [
-                      Expanded(
-                        child: Text(
-                          cfg.ativa
-                              ? 'Teste grátis: faltam ${cfg.diasRestantesTeste} dias — mesmos dados do app no celular'
-                              : 'Teste/assinatura vencido: modo consulta. Clique para assinar.',
-                          style: TextStyle(color: cfg.ativa ? azulMarinho : Colors.white, fontWeight: FontWeight.w600),
-                        ),
-                      ),
-                    ]),
-                  ),
-                ),
-              ),
             Expanded(
               child: Container(
                 color: superficie2,
                 alignment: Alignment.topCenter,
                 child: ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: atual.$2 == 'Agenda' || atual.$2 == 'Início' ? double.infinity : 1100),
+                  constraints: BoxConstraints(maxWidth: atual.$2 == 'Agendas' || atual.$2 == 'Início' ? double.infinity : 1180),
                   child: Material(
                     color: fundoApp,
                     // Telas abertas dentro da seção ficam na área de conteúdo: o menu lateral continua visível.
@@ -423,7 +450,9 @@ class _ProShellState extends State<ProShell> {
   @override
   Widget build(BuildContext context) {
     final cfg = ConfigScope.of(context);
-    if (MediaQuery.sizeOf(context).width >= 1000) return _desktop(cfg);
+    final tela = MediaQuery.sizeOf(context);
+    // Computador (>= 1000) ou tablet (lado menor >= 600): menu lateral; celular: menu de baixo.
+    if (tela.width >= 1000 || (tela.shortestSide >= 600 && tela.width >= 700)) return _desktop(cfg);
     final paginas = [
       InicioProPage(irPara: _ir, assinatura: _assinatura),
       const ComandasPage(),
@@ -600,35 +629,80 @@ class InicioProPage extends StatelessWidget {
     return Scaffold(
       appBar: semBarra ? null : barraAzul(context, 'Início'),
       backgroundColor: superficie2,
-      body: ListView(padding: const EdgeInsets.only(bottom: 20), children: [
-        if (cfg.emTeste && !semBarra && !emDemonstracao)
-          Material(
-            color: superficie2,
-            child: InkWell(
-              onTap: () => abrirTelaAzul(context, 'Assinatura', AssinaturaProPage(servico: assinatura)),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                child: Row(children: [
-                  Expanded(
-                    child: Text(
-                        cfg.diasRestantesTeste <= 5
-                            ? 'Seu teste grátis termina em ${cfg.diasRestantesTeste} dia(s). Assine para não perder o acesso.'
-                            : 'Teste grátis: faltam ${cfg.diasRestantesTeste} dias',
-                        style: TextStyle(color: cfg.diasRestantesTeste <= 5 ? vermelho : azulMarinho, fontWeight: FontWeight.w600)),
+      body: LayoutBuilder(builder: (context, box) {
+        // Tela larga (tablet deitado / computador): duas colunas, conteúdo centralizado.
+        final largo = box.maxWidth >= 900;
+        final faixaTeste = (cfg.emTeste && !semBarra && !emDemonstracao)
+            ? Material(
+                color: superficie2,
+                child: InkWell(
+                  onTap: () => abrirTelaAzul(context, 'Assinatura', AssinaturaProPage(servico: assinatura)),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                    child: Row(children: [
+                      Expanded(
+                        child: Text(
+                            cfg.diasRestantesTeste <= 5
+                                ? 'Seu teste grátis termina em ${cfg.diasRestantesTeste} dia(s). Assine para não perder o acesso.'
+                                : 'Teste grátis: faltam ${cfg.diasRestantesTeste} dias',
+                            style: TextStyle(color: cfg.diasRestantesTeste <= 5 ? vermelho : azulMarinho, fontWeight: FontWeight.w600)),
+                      ),
+                      const Text('Assinar', style: TextStyle(color: azulAcao, fontWeight: FontWeight.w700)),
+                    ]),
                   ),
-                  const Text('Assinar', style: TextStyle(color: azulAcao, fontWeight: FontWeight.w700)),
-                ]),
-              ),
-            ),
-          ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+                ),
+              )
+            : null;
+        final saudacaoW = Padding(
+          padding: EdgeInsets.fromLTRB(largo ? 12 : 16, 14, 16, 4),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(data[0].toUpperCase() + data.substring(1), style: TextStyle(color: textoSuave)),
-            Text('$saudacao${nome.isEmpty ? '' : ', $nome'}!', style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
+            Text('$saudacao${nome.isEmpty ? '' : ', $nome'}!', style: TextStyle(fontSize: largo ? 28 : 26, fontWeight: FontWeight.w800)),
           ]),
-        ),
-        StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        );
+        Widget tituloSecao(String t) => Padding(
+              padding: const EdgeInsets.fromLTRB(12, 18, 12, 2),
+              child: Text(t, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            );
+        final gradeAtalhos = Padding(
+          padding: const EdgeInsets.all(12),
+          child: LayoutBuilder(builder: (context, c) {
+            final colunas = c.maxWidth > 900 ? 6 : (c.maxWidth > 560 ? 4 : 3);
+            return GridView.count(
+              crossAxisCount: colunas,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              mainAxisSpacing: 10,
+              crossAxisSpacing: 10,
+              childAspectRatio: largo ? 1.15 : .95,
+              children: [
+                for (final (t, ic, cores, acao) in atalhos)
+                  Material(
+                    color: superficie,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: linhaCor)),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: acao,
+                      child: Padding(
+                        padding: const EdgeInsets.all(6),
+                        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                          Container(
+                            width: largo ? 42 : 50,
+                            height: largo ? 42 : 50,
+                            decoration: BoxDecoration(gradient: LinearGradient(colors: cores), borderRadius: BorderRadius.circular(13)),
+                            child: Icon(ic, color: Colors.white, size: largo ? 21 : 24),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(t, textAlign: TextAlign.center, maxLines: 2, style: TextStyle(fontWeight: FontWeight.w600, fontSize: largo ? 12.5 : 13)),
+                        ]),
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          }),
+        );
+        final painel = StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
           stream: col('agendamentos')
               .where('data', isGreaterThanOrEqualTo: Timestamp.fromDate(hoje))
               .where('data', isLessThan: Timestamp.fromDate(hoje.add(const Duration(days: 2))))
@@ -640,44 +714,43 @@ class InicioProPage extends StatelessWidget {
             final amanha = hoje.add(const Duration(days: 1));
             final pend = docs.where((d) =>
                 mesmoDia(toDate(d.data()['data'])!, amanha) && d.data()['status'] == 'agendado' && d.data()['confirmado'] != true).length;
-            return Column(children: [
-              if (MediaQuery.sizeOf(context).width >= 900) _BarbeirosGrade(agendamentosHoje: deHoje) else _BarbeirosHoje(agendamentosHoje: deHoje),
-              const _AgendaDoBarbeiroEmFoco(),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                child: Align(alignment: Alignment.centerLeft, child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 760), child: IntrinsicHeight(
-                  child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    Expanded(
-                      child: ValueListenableBuilder<String?>(
-                        valueListenable: barbeiroEmFoco,
-                        builder: (context, foco, _) {
+            final indicadores = Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Align(alignment: Alignment.centerLeft, child: ConstrainedBox(constraints: BoxConstraints(maxWidth: largo ? double.infinity : 760), child: IntrinsicHeight(
+                child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Expanded(
+                    child: ValueListenableBuilder<String?>(
+                      valueListenable: barbeiroEmFoco,
+                      builder: (context, foco, _) {
                         final doDia = foco == null ? deHoje : deHoje.where((d) => d.data()['profissionalId'] == foco).toList();
                         final feitos = doDia.where((d) => d.data()['status'] == 'concluido').length;
                         return InkWell(
-                        onTap: () => irPara(2),
-                        child: Container(
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(gradient: LinearGradient(colors: _azul), borderRadius: BorderRadius.circular(16)),
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text(foco == null ? 'Atendimentos hoje' : 'Clientes hoje', style: const TextStyle(color: Colors.white70)),
-                            Text('${doDia.length}', style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800)),
-                            Text(doDia.isEmpty ? 'agenda livre' : '$feitos concluído(s)', style: const TextStyle(color: Colors.white70)),
-                          ]),
-                        ),
+                          borderRadius: BorderRadius.circular(16),
+                          onTap: () => irPara(2),
+                          child: Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(gradient: LinearGradient(colors: _azul), borderRadius: BorderRadius.circular(16)),
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Text(foco == null ? 'Atendimentos hoje' : 'Clientes hoje', style: const TextStyle(color: Colors.white70)),
+                              Text('${doDia.length}', style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800)),
+                              Text(doDia.isEmpty ? 'agenda livre' : '$feitos concluído(s)', style: const TextStyle(color: Colors.white70)),
+                            ]),
+                          ),
                         );
-                        },
-                      ),
+                      },
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: ValueListenableBuilder<String?>(
-                        valueListenable: barbeiroEmFoco,
-                        builder: (context, foco, _) => ProximoClienteCard(profissionalId: foco),
-                      ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: ValueListenableBuilder<String?>(
+                      valueListenable: barbeiroEmFoco,
+                      builder: (context, foco, _) => ProximoClienteCard(profissionalId: foco),
                     ),
-                  ]),
-                ))),
-              ),
+                  ),
+                ]),
+              ))),
+            );
+            final alertas = <Widget>[
               AlertaEstoque(onTap: () => abrirTelaAzul(context, 'Estoque', const EstoquePage())),
               if (pend > 0)
                 Padding(
@@ -693,48 +766,58 @@ class InicioProPage extends StatelessWidget {
                     ),
                   ),
                 ),
+            ];
+            if (!largo) {
+              return Column(children: [
+                _BarbeirosHoje(agendamentosHoje: deHoje),
+                const _AgendaDoBarbeiroEmFoco(),
+                indicadores,
+                ...alertas,
+              ]);
+            }
+            return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(
+                flex: 3,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  _BarbeirosHoje(agendamentosHoje: deHoje),
+                  const _AgendaDoBarbeiroEmFoco(),
+                ]),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 2,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  tituloSecao('Resumo do dia'),
+                  indicadores,
+                  ...alertas,
+                  tituloSecao('Acesso rápido'),
+                  gradeAtalhos,
+                ]),
+              ),
             ]);
           },
-        ),
-        Padding(
-          padding: const EdgeInsets.all(12),
-          child: LayoutBuilder(builder: (context, c) {
-            final colunas = c.maxWidth > 900 ? 6 : (c.maxWidth > 600 ? 4 : 3);
-            return GridView.count(
-              crossAxisCount: colunas,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              mainAxisSpacing: 10,
-              crossAxisSpacing: 10,
-              childAspectRatio: .95,
-              children: [
-                for (final (t, ic, cores, acao) in atalhos)
-                  Material(
-                    color: superficie,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: linhaCor)),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(16),
-                      onTap: acao,
-                      child: Padding(
-                        padding: const EdgeInsets.all(6),
-                        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                          Container(
-                            width: 50,
-                            height: 50,
-                            decoration: BoxDecoration(gradient: LinearGradient(colors: cores), borderRadius: BorderRadius.circular(14)),
-                            child: Icon(ic, color: Colors.white),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(t, textAlign: TextAlign.center, maxLines: 2, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-                        ]),
-                      ),
-                    ),
-                  ),
-              ],
-            );
-          }),
-        ),
-      ]),
+        );
+        if (!largo) {
+          return ListView(padding: const EdgeInsets.only(bottom: 20), children: [
+            if (faixaTeste != null) faixaTeste,
+            saudacaoW,
+            painel,
+            gradeAtalhos,
+          ]);
+        }
+        return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 28), children: [
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1320),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                if (faixaTeste != null) faixaTeste,
+                saudacaoW,
+                painel,
+              ]),
+            ),
+          ),
+        ]);
+      }),
     );
   }
 }
@@ -1206,105 +1289,6 @@ class ProximoClienteCard extends StatelessWidget {
               Text(estiloStatus(statusDe(prox.data())).$3,
                   style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: estiloStatus(statusDe(prox.data())).$2)),
             ],
-          ]),
-        );
-      },
-    );
-  }
-}
-
-class _BarbeirosGrade extends StatefulWidget {
-  final List<Doc> agendamentosHoje;
-  const _BarbeirosGrade({required this.agendamentosHoje});
-  @override
-  State<_BarbeirosGrade> createState() => _BarbeirosGradeState();
-}
-
-/// Desktop: todos os barbeiros lado a lado em cartões (sem carrossel).
-class _BarbeirosGradeState extends State<_BarbeirosGrade> {
-  String? _sel;
-
-  @override
-  Widget build(BuildContext context) {
-    final agora = DateTime.now();
-    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-      stream: col('profissionais').orderBy('nome').snapshots(),
-      builder: (c, s) {
-        final profs = (s.data?.docs ?? <Doc>[]).where((d) => d.data()['ativo'] != false).toList();
-        if (profs.isEmpty) return const SizedBox();
-        if (_sel == null || !profs.any((p) => p.id == _sel)) {
-          _sel = profs.first.id;
-          WidgetsBinding.instance.addPostFrameCallback((_) => barbeiroEmFoco.value = _sel);
-        }
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Barbeiros hoje', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-            Text('Toque para ver o próximo cliente · "Agenda" abre o dia dele', style: TextStyle(color: textoSuave, fontSize: 12)),
-            const SizedBox(height: 8),
-            LayoutBuilder(builder: (context, box) {
-              final colunas = box.maxWidth >= 900 ? 4 : (box.maxWidth >= 560 ? 3 : 2);
-              final w = (box.maxWidth - (colunas - 1) * 10) / colunas;
-              return Wrap(spacing: 10, runSpacing: 10, children: [
-                for (final p in profs)
-                  Builder(builder: (_) {
-                    final meus = widget.agendamentosHoje.where((a) => a.data()['profissionalId'] == p.id).toList()
-                      ..sort((a, b) => toDate(a.data()['data'])!.compareTo(toDate(b.data()['data'])!));
-                    final feitos = meus.where((a) => a.data()['status'] == 'concluido').length;
-                    final prox = primeiroOuNulo(meus.where((a) => a.data()['status'] == 'agendado' && toDate(a.data()['data'])!.isAfter(agora)));
-                    final sel = p.id == _sel;
-                    return SizedBox(
-                      width: w,
-                      child: Material(
-                        color: superficie,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                          side: BorderSide(color: sel ? dourado : linhaCor, width: sel ? 2 : 1),
-                        ),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(16),
-                          onTap: () {
-                            setState(() => _sel = p.id);
-                            barbeiroEmFoco.value = p.id;
-                          },
-                          child: Padding(
-                            padding: const EdgeInsets.all(12),
-                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              Row(children: [
-                                AvatarProf(p.data(), raio: 20),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(str(p.data()['nome']), maxLines: 1, overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(fontWeight: FontWeight.w800)),
-                                ),
-                              ]),
-                              const SizedBox(height: 8),
-                              Text('${meus.length} hoje · $feitos feito(s)', style: TextStyle(color: textoSuave, fontSize: 12)),
-                              Text(
-                                prox == null ? 'Livre agora' : 'Próx.: ${fmtHora(toDate(prox.data()['data'])!)} ${str(prox.data()['clienteNome']).split(' ').first}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(color: prox == null ? verdeOk : douradoTexto, fontSize: 12.5, fontWeight: FontWeight.w700),
-                              ),
-                              const SizedBox(height: 6),
-                              SizedBox(
-                                height: 32,
-                                child: OutlinedButton.icon(
-                                  style: OutlinedButton.styleFrom(minimumSize: const Size(10, 32), padding: const EdgeInsets.symmetric(horizontal: 10)),
-                                  onPressed: () => abrirTelaAzul(context, 'Agenda de ${str(p.data()['nome']).split(' ').first}',
-                                      AgendaProPage(profissionalId: p.id)),
-                                  icon: const Icon(Icons.calendar_month, size: 16),
-                                  label: const Text('Agenda'),
-                                ),
-                              ),
-                            ]),
-                          ),
-                        ),
-                      ),
-                    );
-                  }),
-              ]);
-            }),
           ]),
         );
       },

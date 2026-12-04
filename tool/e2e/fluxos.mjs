@@ -231,6 +231,7 @@ try {
   await p.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 });
   await espera(5000);
   await foto(p, 'desktop-inicio');
+  confere('Computador: Início em duas colunas (Resumo do dia e Acesso rápido)', await tem(p, /Resumo do dia/) && await tem(p, /Acesso rápido/));
   if (await toque(p, 'Financeiro', { exato: true, espera: 5000 })) {
     confere('Financeiro: painel no padrão Hankx (saldo acumulado, a receber, a pagar)', await tem(p, /Saldo acumulado/) && await tem(p, /A receber/));
     await foto(p, 'desktop-financeiro-inicio');
@@ -244,6 +245,17 @@ try {
     confere('Estoque: indicadores (crítico) e sugestão de compra', await tem(p, /Crítico/) && await tem(p, /Comprar:/));
     await foto(p, 'desktop-estoque');
   }
+  // Tablet: menu lateral compacto
+  await p.setViewport({ width: 1180, height: 820, deviceScaleFactor: 1 });
+  await espera(3000);
+  await toque(p, 'Início', { exato: true, espera: 3000 });
+  confere('Tablet deitado: menu lateral compacto e Início organizado', await tem(p, /^Caixa$/) && await tem(p, /Resumo do dia/));
+  await foto(p, 'tablet-deitado-inicio');
+  await p.setViewport({ width: 820, height: 1180, deviceScaleFactor: 1 });
+  await espera(3000);
+  confere('Tablet em pé: menu lateral compacto', await tem(p, /^Estoque$/) && await tem(p, /Toque no barbeiro/));
+  await foto(p, 'tablet-empe-inicio');
+  if (await toque(p, 'O.S.', { exato: true, espera: 3000 })) await foto(p, 'tablet-empe-os');
   await p.setViewport({ width: 412, height: 915, deviceScaleFactor: 1.5 });
   await espera(3000);
   if (await toque(p, 'Menu', { exato: true, ultimo: true, semRolar: true, espera: 2500 })) {
