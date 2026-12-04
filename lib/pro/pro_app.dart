@@ -667,6 +667,42 @@ class InicioProPage extends StatelessWidget {
         final gradeAtalhos = Padding(
           padding: const EdgeInsets.all(12),
           child: LayoutBuilder(builder: (context, c) {
+            // Tablet/computador: atalhos compactos (ícone ao lado do nome).
+            if (largo || c.maxWidth >= 560) {
+              return GridView(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                    maxCrossAxisExtent: 230, mainAxisExtent: 62, mainAxisSpacing: 8, crossAxisSpacing: 8),
+                children: [
+                  for (final (t, ic, cores, acao) in atalhos)
+                    Material(
+                      color: superficie,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: linhaCor)),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: acao,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          child: Row(children: [
+                            Container(
+                              width: 38,
+                              height: 38,
+                              decoration: BoxDecoration(gradient: LinearGradient(colors: cores), borderRadius: BorderRadius.circular(11)),
+                              child: Icon(ic, color: Colors.white, size: 20),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(t, maxLines: 2, overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                            ),
+                          ]),
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            }
             final colunas = c.maxWidth > 900 ? 6 : (c.maxWidth > 560 ? 4 : 3);
             return GridView.count(
               crossAxisCount: colunas,
