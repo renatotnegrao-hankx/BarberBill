@@ -200,7 +200,7 @@ class _CaixaPageState extends State<CaixaPage> {
                     _linha('Valor inicial', brl(inicial)),
                     Row(children: [
                       Expanded(child: Text('Saldo', style: TextStyle(color: textoSuave))),
-                      Text(brl(saldo), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
+                      Text(brl(saldo), style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: corSaldo(saldo))),
                     ]),
                     Align(
                       alignment: Alignment.centerRight,
@@ -211,7 +211,7 @@ class _CaixaPageState extends State<CaixaPage> {
                           builder: (c) => SafeArea(
                             child: Column(mainAxisSize: MainAxisSize.min, children: [
                               const ListTile(title: Text('Saldo por forma de pagamento', style: TextStyle(fontWeight: FontWeight.w700))),
-                              for (final e in porForma.entries) ListTile(title: Text(e.key), trailing: Text(brl(e.value))),
+                              for (final e in porForma.entries) ListTile(title: Text(e.key), trailing: Text(brl(e.value), style: TextStyle(fontWeight: FontWeight.w800, color: corSaldo(e.value)))),
                               if (porForma.isEmpty) const ListTile(title: Text('Sem movimentos.')),
                             ]),
                           ),
@@ -269,8 +269,8 @@ class _ResumoCaixa extends StatelessWidget {
         return Padding(
           padding: const EdgeInsets.fromLTRB(9, 4, 9, 4),
           child: Row(children: [
-            bloco('Recebido', entradas, verdeOk),
-            bloco('Saídas', saidas, vermelho),
+            bloco('Entradas', entradas, corEntrada),
+            bloco('Saídas', saidas, corSaida),
             bloco('Pendente', pend, laranja),
             bloco('Cancelado', cancelados, textoSuave),
           ]),
@@ -371,7 +371,15 @@ class _VendaConsumiveisPageState extends State<VendaConsumiveisPage> {
       await batch.commit();
       if (!mounted) return;
       aviso(context, 'Venda de ${brl(total)} registrada no caixa.');
-      Navigator.pop(context);
+      // No computador esta tela é a própria seção do menu (não há para onde voltar): só limpa a venda.
+      if (Navigator.of(context).canPop()) {
+        Navigator.pop(context);
+      } else {
+        setState(() {
+          _qtd.clear();
+          _cliente.clear();
+        });
+      }
     } catch (e) {
       if (mounted) aviso(context, 'Erro ao registrar: $e');
     } finally {
@@ -409,11 +417,13 @@ class _VendaConsumiveisPageState extends State<VendaConsumiveisPage> {
                           style: TextStyle(color: saldo <= 0 ? vermelho : null)),
                       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                         IconButton(
+                          tooltip: 'Menos 1 ${str(d.data()['nome'])}',
                           icon: const Icon(Icons.remove_circle_outline),
                           onPressed: n == 0 ? null : () => setState(() => _qtd[d.id] = n - 1),
                         ),
                         SizedBox(width: 26, child: Text('$n', textAlign: TextAlign.center, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
                         IconButton(
+                          tooltip: 'Mais 1 ${str(d.data()['nome'])}',
                           icon: const Icon(Icons.add_circle, color: verdeOk),
                           onPressed: () => setState(() => _qtd[d.id] = n + 1),
                         ),
