@@ -7,9 +7,11 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../aluguel/aluguel.dart';
 import '../core/abas.dart';
+import '../core/conta.dart';
+import '../core/pendentes.dart';
 import '../core/agenda_service.dart';
 import '../core/config.dart';
-import '../core/perfil.dart' show ItemTema, escolherPerfil;
+import '../core/perfil.dart' show ItemTema;
 import '../core/planos.dart';
 import '../core/util.dart';
 import '../core/vinculos.dart';
@@ -461,6 +463,13 @@ class _AgendaUnificadaPageState extends State<AgendaUnificadaPage> {
           : widget.vinculos.isEmpty
               ? const _SemVinculo()
               : ListView(padding: const EdgeInsets.only(bottom: 24), children: [
+                  PendentesAceite(
+                    fontes: [
+                      for (final v in widget.vinculos)
+                        FontePendentes(barbeariaId: v.barbeariaId, barbeariaNome: v.barbeariaNome, profissionalId: v.profissionalId),
+                    ],
+                    por: 'barbeiro',
+                  ),
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
@@ -880,11 +889,7 @@ class _PerfilBarbeiroHubState extends State<_PerfilBarbeiroHub> {
           ),
         ),
         const ItemTema(),
-        ListTile(
-          leading: const Icon(Icons.swap_horiz),
-          title: const Text('Trocar de perfil'),
-          onTap: () => escolherPerfil(null),
-        ),
+        const ItensConta(),
         ListTile(leading: const Icon(Icons.logout), title: const Text('Sair'), onTap: () => auth.signOut()),
       ]),
     );
