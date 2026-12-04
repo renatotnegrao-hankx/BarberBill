@@ -63,6 +63,12 @@ const azulAcao = dourado;
 Color get cinzaFundo => superficie2;
 const verdeOk = Color(0xFF2FAE5D);
 const vermelho = Color(0xFFE5484D);
+
+/// Cores do dinheiro (padrão do app): entrada azul, saída vermelha,
+/// saldo preto em negrito quando positivo e vermelho quando negativo.
+const corEntrada = Color(0xFF1E6FD9);
+const corSaida = vermelho;
+Color corSaldo(num v) => v < 0 ? vermelho : textoApp;
 const laranja = Color(0xFFE69A1C);
 
 const msgLembretePadrao =

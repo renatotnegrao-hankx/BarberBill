@@ -41,7 +41,7 @@ class LinhaLancamento extends StatelessWidget {
     final produtos = itens.where((i) => i['tipo'] == 'produto').map((i) => '${fmtNum(toDouble(i['qtd']))}× ${str(i['nome'])}').toList();
     final cancelado = m['status'] == 'cancelado';
     return LinhaBorda(
-      cor: cancelado ? textoSuave : (entrada ? verdeOk : vermelho),
+      cor: cancelado ? textoSuave : (entrada ? corEntrada : corSaida),
       titulo: str(m['descricao']),
       subtitulo: [
         [
@@ -56,7 +56,7 @@ class LinhaLancamento extends StatelessWidget {
         Text('${entrada ? '+' : '−'} ${brl(toDouble(m['valor']))}',
             style: TextStyle(
               fontWeight: FontWeight.w800,
-              color: cancelado ? textoSuave : (entrada ? verdeOk : vermelho),
+              color: cancelado ? textoSuave : (entrada ? corEntrada : corSaida),
               decoration: cancelado ? TextDecoration.lineThrough : null,
             )),
         const SizedBox(height: 3),

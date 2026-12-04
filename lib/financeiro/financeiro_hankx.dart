@@ -152,12 +152,15 @@ class _FinanceiroHankxPageState extends State<FinanceiroHankxPage> with SingleTi
   DateTime get _dataSaldo => toDate(_cfg['saldoData']) ?? _corte.subtract(const Duration(days: 1));
 
   /// Saldo informado + entradas − saídas até a data (inclusive). Antes da data informada, desconta para trás.
+/// Até hoje conta só o realizado; depois de hoje soma também o que está agendado (projeção).
   double saldoEm(DateTime dia, {bool soRealizados = false}) {
     var s = _saldoInformado;
     final base = inicioDia(_dataSaldo);
     final alvo = inicioDia(dia);
     for (final l in _vivos) {
-      if (soRealizados && !l.pago) continue;
+      // Até hoje o saldo é o dinheiro que de fato entrou/saiu (só o que foi pago/recebido).
+      // Contas em aberto só entram na projeção, a partir de amanhã (atrasadas não contam até serem baixadas).
+      if (!l.pago && (soRealizados || !l.dia.isAfter(_hoje))) continue;
       final d = l.dia;
       if (!alvo.isBefore(base)) {
         if (d.isAfter(base) && !d.isAfter(alvo)) s += l.sinal;
@@ -369,7 +372,7 @@ class _FinanceiroHankxPageState extends State<FinanceiroHankxPage> with SingleTi
       );
 
   Widget _linhaLanc(Lanc l, {bool data = true}) {
-    final cor = l.cancelado ? textoSuave : (l.receita ? verdeOk : vermelho);
+    final cor = l.cancelado ? textoSuave : (l.receita ? corEntrada : corSaida);
     final atrasado = !l.pago && !l.cancelado && l.venc.isBefore(_hoje);
     return InkWell(
       onTap: () => _abrir(l),
@@ -427,7 +430,7 @@ class _FinanceiroHankxPageState extends State<FinanceiroHankxPage> with SingleTi
   Widget _tres(double rec, double desp, double saldo) => Padding(
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
         child: Row(children: [
-          for (final (t, v, cor) in [('Receitas', rec, verdeOk), ('Despesas', desp, vermelho), ('Saldo final', saldo, saldo >= 0 ? azulMarinho : vermelho)])
+          for (final (t, v, cor) in [('Entradas', rec, corEntrada), ('Saídas', desp, corSaida), ('Saldo final', saldo, corSaldo(saldo))])
             Expanded(
               child: Container(
                 margin: const EdgeInsets.symmetric(horizontal: 3),
@@ -486,13 +489,13 @@ class _FinanceiroHankxPageState extends State<FinanceiroHankxPage> with SingleTi
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
-                  child: Text(brl(acum), style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: acum >= 0 ? null : vermelho)),
+                  child: Text(brl(acum), style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: corSaldo(acum))),
                 ),
                 InkWell(
                   onTap: widget.espaco.podeEditar ? _informarSaldo : null,
                   child: Row(children: [
                     Text('Saldo atual: ', style: TextStyle(color: textoSuave, fontSize: 13)),
-                    Text(brl(atual), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                    Text(brl(atual), style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13, color: corSaldo(atual))),
                     if (widget.espaco.podeEditar) Icon(Icons.edit, size: 14, color: textoSuave),
                   ]),
                 ),
@@ -504,17 +507,17 @@ class _FinanceiroHankxPageState extends State<FinanceiroHankxPage> with SingleTi
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('Saldo do período', style: TextStyle(color: textoSuave, fontSize: 12.5)),
-                Text(brl(per), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: per >= 0 ? verdeOk : vermelho)),
+                Text(brl(per), style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15, color: corSaldo(per))),
               ]),
             ),
             Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
               Text('Saldo do dia', style: TextStyle(color: textoSuave, fontSize: 12.5)),
-              Text(brl(atual), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: atual >= 0 ? verdeOk : vermelho)),
+              Text(brl(atual), style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15, color: corSaldo(atual))),
             ]),
           ]),
           const SizedBox(height: 10),
           Row(children: [
-            for (final (t, v, cor, fundo) in [('Receitas', rec, verdeOk, tintVerde), ('Despesas', desp, vermelho, tintVermelho)])
+            for (final (t, v, cor, fundo) in [('Entradas', rec, corEntrada, corEntrada.withAlpha(24)), ('Saídas', desp, corSaida, tintVermelho)])
               Expanded(
                 child: Container(
                   margin: const EdgeInsets.symmetric(horizontal: 3),
@@ -539,8 +542,8 @@ class _FinanceiroHankxPageState extends State<FinanceiroHankxPage> with SingleTi
               _tabs.animateTo(2);
             }),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [const Icon(Icons.download_for_offline_outlined, color: verdeOk, size: 18), const SizedBox(width: 4), Text('A receber', style: TextStyle(color: textoSuave))]),
-              FittedBox(child: Text(brl(_soma(aReceber, true)), style: const TextStyle(color: verdeOk, fontWeight: FontWeight.w800, fontSize: 18))),
+              Row(children: [const Icon(Icons.download_for_offline_outlined, color: corEntrada, size: 18), const SizedBox(width: 4), Text('A receber', style: TextStyle(color: textoSuave))]),
+              FittedBox(child: Text(brl(_soma(aReceber, true)), style: const TextStyle(color: corEntrada, fontWeight: FontWeight.w800, fontSize: 18))),
               Text(atrasadosR > 0 ? '$atrasadosR atrasada(s)' : 'em dia', style: TextStyle(color: atrasadosR > 0 ? vermelho : textoSuave, fontSize: 12)),
             ]),
           ),
@@ -618,7 +621,7 @@ class _FinanceiroHankxPageState extends State<FinanceiroHankxPage> with SingleTi
     );
     if (ok != true) return;
     // O saldo informado vale no fim de hoje: guarda o saldo sem os lançamentos de hoje (eles somam de novo).
-    final hojeMov = _vivos.where((l) => mesmoDia(l.dia, _hoje)).fold<double>(0, (a, l) => a + l.sinal);
+    final hojeMov = _vivos.where((l) => l.pago && mesmoDia(l.dia, _hoje)).fold<double>(0, (a, l) => a + l.sinal);
     await widget.espaco.config.set({
       'saldoInicial': r2(parseNum(ctl.text) - hojeMov),
       'saldoData': Timestamp.fromDate(_hoje.subtract(const Duration(days: 1))),
@@ -638,10 +641,9 @@ class _FinanceiroHankxPageState extends State<FinanceiroHankxPage> with SingleTi
     }
     // saldo no fim de cada dia (com os mesmos filtros de status/tipo do Hankx)
     final saldos = <int, double>{};
-    var s = saldoEm(ini.subtract(const Duration(days: 1)), soRealizados: _status == 'realizados');
+    // O saldo é sempre do caixa inteiro (entradas e saídas), mesmo com filtro de tipo na lista.
     for (var d = 1; d <= dias; d++) {
-      s += (porDia[d] ?? const []).where((l) => !l.cancelado).fold<double>(0, (a, l) => a + l.sinal);
-      saldos[d] = r2(s);
+      saldos[d] = saldoEm(DateTime(ini.year, ini.month, d), soRealizados: _status == 'realizados');
     }
     final rec = _soma(doMes.where((l) => !l.cancelado), true), desp = _soma(doMes.where((l) => !l.cancelado), false);
     final listaDia = _calDia == null ? doMes : doMes.where((l) => mesmoDia(l.dia, _calDia!)).toList();
@@ -700,14 +702,14 @@ class _FinanceiroHankxPageState extends State<FinanceiroHankxPage> with SingleTi
                           ]),
                           const Spacer(),
                           if (_calSaldo) ...[
-                            if (ent > 0) _valorCel('+${curto(ent)}', verdeOk, fonteValor - 1.5),
+                            if (ent > 0) _valorCel('+${curto(ent)}', corEntrada, fonteValor - 1.5),
                             if (sai > 0) _valorCel('−${curto(sai)}', vermelho, fonteValor - 1.5),
                             if (!data.isBefore(_hoje) || ehHoje || d == dias)
-                              _valorCel(curto(saldo), saldo >= 0 ? azulMarinho : vermelho, fonteValor, forte: true)
+                              _valorCel(curto(saldo), corSaldo(saldo), fonteValor, forte: true)
                             else
                               _valorCel(curto(saldo), textoSuave, fonteValor - 1.5),
                           ] else if (ent > 0 || sai > 0)
-                            _valorCel('${ent - sai >= 0 ? '+' : '−'}${curto((ent - sai).abs())}', ent - sai >= 0 ? verdeOk : vermelho, fonteValor, forte: true),
+                            _valorCel('${ent - sai >= 0 ? '+' : '−'}${curto((ent - sai).abs())}', corSaldo(ent - sai), fonteValor, forte: true),
                         ]),
                       ),
                     ),
@@ -733,11 +735,11 @@ class _FinanceiroHankxPageState extends State<FinanceiroHankxPage> with SingleTi
       padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
       child: Wrap(spacing: 14, runSpacing: 4, children: [
         if (_calSaldo) ...[
-          _leg(verdeOk, 'Entradas do dia'),
+          _leg(corEntrada, 'Entradas do dia'),
           _leg(vermelho, 'Saídas do dia'),
-          _leg(azulMarinho, 'Saldo acumulado (negrito)'),
+          _leg(textoApp, 'Saldo acumulado (negrito; vermelho se negativo)'),
         ] else
-          _leg(verdeOk, 'Resultado do dia'),
+          _leg(textoApp, 'Resultado do dia (vermelho se negativo)'),
         _leg(laranja, 'Tem pendência', bolinha: true),
       ]),
     );
@@ -941,10 +943,10 @@ class _FinanceiroHankxPageState extends State<FinanceiroHankxPage> with SingleTi
                     acum += r - d;
                     return DataRow(cells: [
                       DataCell(Text(fmtMes(k))),
-                      DataCell(Text(brl(r), style: const TextStyle(color: verdeOk))),
-                      DataCell(Text(brl(d), style: const TextStyle(color: vermelho))),
-                      DataCell(Text(brl(r - d), style: TextStyle(fontWeight: FontWeight.w700, color: r - d >= 0 ? verdeOk : vermelho))),
-                      DataCell(Text(brl(acum), style: const TextStyle(fontWeight: FontWeight.w800))),
+                      DataCell(Text(brl(r), style: const TextStyle(color: corEntrada))),
+                      DataCell(Text(brl(d), style: const TextStyle(color: corSaida))),
+                      DataCell(Text(brl(r - d), style: TextStyle(fontWeight: FontWeight.w800, color: corSaldo(r - d)))),
+                      DataCell(Text(brl(acum), style: TextStyle(fontWeight: FontWeight.w900, color: corSaldo(acum)))),
                     ]);
                   }(),
               ],
@@ -1171,7 +1173,7 @@ class _PintorBL extends CustomPainter {
     for (var i = 0; i < d.length; i++) {
       final (m, r, p, sal) = d[i];
       final x = esq + passo * i + passo / 2;
-      c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTRB(x - bw - 1, y(r), x - 1, y(0)), const Radius.circular(3)), Paint()..color = verdeOk);
+      c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTRB(x - bw - 1, y(r), x - 1, y(0)), const Radius.circular(3)), Paint()..color = corEntrada);
       c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTRB(x + 1, y(p), x + bw + 1, y(0)), const Radius.circular(3)), Paint()..color = vermelho);
       pts.add(Offset(x, y(sal)));
       tp.text = TextSpan(text: DateFormatMes.curto(m), style: TextStyle(color: texto, fontSize: 10));
@@ -1299,7 +1301,7 @@ Future<void> editarLancamentoHankx(BuildContext context, FinanceiroEspaco e, {Do
                 SegmentedButton<bool>(
                   showSelectedIcon: false,
                   segments: const [
-                    ButtonSegment(value: true, label: Text('Receita'), icon: Icon(Icons.arrow_downward, color: verdeOk)),
+                    ButtonSegment(value: true, label: Text('Receita'), icon: Icon(Icons.arrow_downward, color: corEntrada)),
                     ButtonSegment(value: false, label: Text('Despesa'), icon: Icon(Icons.arrow_upward, color: vermelho)),
                   ],
                   selected: {receita},

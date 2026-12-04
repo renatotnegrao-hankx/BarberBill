@@ -227,12 +227,25 @@ try {
   confere('Caixa: abre os detalhes da venda (itens, forma, situação)', await tem(p, /Recebido/) && await tem(p, /Valor total/));
   await foto(p, 'caixa-detalhe');
   await p.mouse.click(200, 40); await espera(1200);
+  // Venda de consumíveis (celular)
+  if (await toque(p, 'Venda de consumíveis', { espera: 3000 })) {
+    await toque(p, 'Mais 1 Gel', { exato: true, espera: 800 });
+    await foto(p, 'venda-consumiveis');
+    await toque(p, 'Registrar venda no caixa', { espera: 3500 });
+    const vendas = await db.collection('barbearias/BT/lancamentos').where('origem', '==', 'venda').get();
+    const gel = await db.doc('barbearias/BT/estoque_itens/E2').get();
+    confere('Venda de consumíveis: registra no caixa e baixa o estoque (Gel 1 → 0)', vendas.size === 1 && vendas.docs[0].data().valor === 30 && gel.data().quantidade === 0,
+      JSON.stringify({ vendas: vendas.size, gel: gel.data().quantidade }));
+    confere('Venda de consumíveis: volta ao caixa com a venda', await tem(p, /Venda: 1x Gel/));
+  } else confere('Venda de consumíveis: botão no caixa', false);
   // Estoque e financeiro no computador
   await p.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 });
   await espera(5000);
   await foto(p, 'desktop-inicio');
+  confere('Computador: Início em duas colunas (Resumo do dia e Acesso rápido)', await tem(p, /Resumo do dia/) && await tem(p, /Acesso rápido/));
   if (await toque(p, 'Financeiro', { exato: true, espera: 5000 })) {
     confere('Financeiro: painel no padrão Hankx (saldo acumulado, a receber, a pagar)', await tem(p, /Saldo acumulado/) && await tem(p, /A receber/));
+    confere('Financeiro: saldo = O.S. R$ 90 + venda R$ 30 = R$ 120,00', await tem(p, /R\$\s?120,00/));
     await foto(p, 'desktop-financeiro-inicio');
     await toque(p, 'Calendário', { exato: true, espera: 2500 });
     confere('Financeiro: calendário com saldo', await tem(p, /Saldo acumulado \(negrito\)|Saldo final/));
@@ -244,6 +257,24 @@ try {
     confere('Estoque: indicadores (crítico) e sugestão de compra', await tem(p, /Crítico/) && await tem(p, /Comprar:/));
     await foto(p, 'desktop-estoque');
   }
+  if (await toque(p, 'Venda de consumíveis', { exato: true, espera: 3000 })) {
+    await toque(p, 'Mais 1 Pomada', { exato: true, espera: 800 });
+    await toque(p, 'Registrar venda no caixa', { espera: 3500 });
+    const vendas2 = await db.collection('barbearias/BT/lancamentos').where('origem', '==', 'venda').get();
+    confere('Computador: venda de consumíveis registra e a tela continua aberta', vendas2.size === 2 && await tem(p, /Registrar venda no caixa/), String(vendas2.size));
+    await foto(p, 'desktop-venda-consumiveis');
+  }
+  // Tablet: menu lateral compacto
+  await p.setViewport({ width: 1180, height: 820, deviceScaleFactor: 1 });
+  await espera(3000);
+  await toque(p, 'Início', { exato: true, espera: 3000 });
+  confere('Tablet deitado: menu lateral compacto e Início organizado', await tem(p, /^Caixa$/) && await tem(p, /Resumo do dia/));
+  await foto(p, 'tablet-deitado-inicio');
+  await p.setViewport({ width: 820, height: 1180, deviceScaleFactor: 1 });
+  await espera(3000);
+  confere('Tablet em pé: menu lateral compacto', await tem(p, /^Estoque$/) && await tem(p, /Toque no barbeiro/));
+  await foto(p, 'tablet-empe-inicio');
+  if (await toque(p, 'O.S.', { exato: true, espera: 3000 })) await foto(p, 'tablet-empe-os');
   await p.setViewport({ width: 412, height: 915, deviceScaleFactor: 1.5 });
   await espera(3000);
   if (await toque(p, 'Menu', { exato: true, ultimo: true, semRolar: true, espera: 2500 })) {
