@@ -304,12 +304,12 @@ try {
   await foto(p, 'barbeiro-agenda-unificada');
   const conta = await db.doc(`barbeiros/${uBarb}`).get();
   confere('Barbeiro: conta própria criada com 30 dias de teste', conta.exists && conta.data().trialAte.toMillis() > agora + 29 * D);
-  await toque(p, 'João Cliente', { espera: 2500 });
-  await foto(p, 'barbeiro-acoes');
-  if (await toque(p, 'Aceitar atendimento', { espera: 3000 })) {
+  confere('Barbeiro: pedido do cliente em destaque no topo da agenda', await tem(p, /1 agendamento aguardando sua resposta/));
+  await foto(p, 'barbeiro-pendentes');
+  if (await toque(p, 'Aceitar', { exato: true, espera: 3500 })) {
     const a2 = await db.doc('barbearias/BT/agendamentos/A2').get();
-    confere('Barbeiro: aceita o atendimento (agenda da barbearia atualizada e aviso ao cliente)', a2.data().confirmado === true && a2.data().avisoCliente === true);
-  } else confere('Barbeiro: opção Aceitar atendimento', false);
+    confere('Barbeiro: aceita direto no cartão (agenda da barbearia atualizada e aviso ao cliente)', a2.data().confirmado === true && a2.data().avisoCliente === true);
+  } else confere('Barbeiro: botão Aceitar no cartão de pendentes', false);
   await toque(p, 'Lucas Centro', { espera: 2500 });
   if (await toque(p, 'Recusar atendimento', { espera: 2000 })) {
     await toque(p, 'Imprevisto pessoal', { espera: 800 });
