@@ -13,16 +13,6 @@
           "order": "ASCENDING"
         }
       ]
-    },
-    {
-      "collectionGroup": "assinatura_eventos",
-      "queryScope": "COLLECTION",
-      "fields": [
-        {
-          "fieldPath": "em",
-          "order": "DESCENDING"
-        }
-      ]
     }
   ],
   "fieldOverrides": [
