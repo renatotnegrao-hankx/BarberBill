@@ -3,16 +3,37 @@ import 'package:flutter/material.dart';
 
 import '../core/agenda_service.dart';
 import '../core/config.dart';
+import '../core/os_service.dart';
 import '../core/util.dart';
 import '../core/widgets.dart';
 
-double totalComanda(Map<String, dynamic> c) => ((c['itens'] as List?) ?? [])
-    .whereType<Map>()
-    .fold<double>(0, (a, i) => a + toDouble(i['valor']) * (toDouble(i['qtd']) <= 0 ? 1 : toDouble(i['qtd'])));
+/// Total da O.S. (com descontos).
+double totalComanda(Map<String, dynamic> c) => OsService.total(c);
 
-/// Lista de comandas abertas e fechadas hoje.
-class ComandasPage extends StatelessWidget {
+const _statusOs = {
+  'aberta': ('Aberta', Color(0xFF3B82F6)),
+  'fechada': ('Fechada', verdeOk),
+  'estornada': ('Estornada', vermelho),
+};
+
+Widget seloStatusOs(String status) {
+  final (nome, cor) = _statusOs[status] ?? ('—', Colors.grey);
+  return Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+    decoration: BoxDecoration(color: cor.withAlpha(30), borderRadius: BorderRadius.circular(20), border: Border.all(color: cor)),
+    child: Text(nome, style: TextStyle(color: cor, fontWeight: FontWeight.w700, fontSize: 11)),
+  );
+}
+
+/// Lista das ordens de serviço: abertas e as fechadas/estornadas dos últimos 30 dias.
+class ComandasPage extends StatefulWidget {
   const ComandasPage({super.key});
+  @override
+  State<ComandasPage> createState() => _ComandasPageState();
+}
+
+class _ComandasPageState extends State<ComandasPage> {
+  String _busca = '';
 
   Future<void> _nova(BuildContext context) async {
     final id = await AgendaService.abrirComanda();
@@ -36,31 +57,51 @@ class ComandasPage extends StatelessWidget {
         builder: (c, s) {
           if (s.hasError) return ErroTela(s.error);
           if (!s.hasData) return const Center(child: CircularProgressIndicator());
-          final docs = s.data!.docs.toList()..sort((a, b) => toInt(b.data()['numero']).compareTo(toInt(a.data()['numero'])));
+          bool casa(Doc d) {
+            if (_busca.isEmpty) return true;
+            final m = d.data();
+            return '${m['numero']} ${m['clienteNome']} ${m['profissionalNome']}'.toLowerCase().contains(_busca);
+          }
+
+          final docs = s.data!.docs.where(casa).toList()..sort((a, b) => toInt(b.data()['numero']).compareTo(toInt(a.data()['numero'])));
           final abertas = docs.where((d) => d.data()['status'] == 'aberta').toList();
-          final fechadas = docs.where((d) {
-            final f = toDate(d.data()['fechadaEm']);
-            return d.data()['status'] == 'fechada' && f != null && !f.isBefore(hoje);
-          }).toList();
+          final outras = docs.where((d) => d.data()['status'] != 'aberta').toList();
+          Widget linha(Doc d) {
+            final m = d.data();
+            final aberta = m['status'] == 'aberta';
+            final quando = toDate(aberta ? m['criadaEm'] : m['fechadaEm']);
+            return LinhaBorda(
+              cor: (_statusOs[str(m['status'])] ?? ('', Colors.grey)).$2,
+              titulo: 'O.S. nº ${m['numero']} — ${str(m['clienteNome'])}',
+              subtitulo: [
+                if (str(m['profissionalNome']).isNotEmpty) str(m['profissionalNome']),
+                '${OsService.itensDe(m).length} item(ns)',
+                if (quando != null) fmtDataHora(quando),
+                if (!aberta && str(m['formaPagamento']).isNotEmpty) str(m['formaPagamento']),
+              ].join(' • '),
+              trailing: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                Text(brl(aberta ? OsService.total(m) : toDouble(m['total'])), style: const TextStyle(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 3),
+                seloStatusOs(str(m['status'])),
+              ]),
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ComandaPage(id: d.id))),
+            );
+          }
+
           return ListView(padding: const EdgeInsets.only(bottom: 90), children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+              child: TextField(
+                decoration: rotulo('Buscar por número, cliente ou barbeiro').copyWith(prefixIcon: const Icon(Icons.search)),
+                onChanged: (v) => setState(() => _busca = v.trim().toLowerCase()),
+              ),
+            ),
             const Secao('Abertas'),
-            if (abertas.isEmpty) Padding(padding: EdgeInsets.all(16), child: Text('Nenhuma O.S. aberta.', style: TextStyle(color: textoSuave))),
-            for (final d in abertas)
-              LinhaBorda(
-                cor: azulAcao,
-                titulo: 'O.S. nº ${d.data()['numero']}',
-                subtitulo: '${d.data()['clienteNome']} • ${((d.data()['itens'] as List?) ?? []).length} item(ns)',
-                trailing: Text(brl(totalComanda(d.data())), style: const TextStyle(fontWeight: FontWeight.w700)),
-                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ComandaPage(id: d.id))),
-              ),
-            const Secao('Fechadas hoje'),
-            for (final d in fechadas)
-              LinhaBorda(
-                cor: verdeOk,
-                titulo: 'O.S. nº ${d.data()['numero']}',
-                subtitulo: '${d.data()['clienteNome']} • ${d.data()['formaPagamento']}',
-                trailing: Text(brl(toDouble(d.data()['total'])), style: const TextStyle(fontWeight: FontWeight.w700, color: verdeOk)),
-              ),
+            if (abertas.isEmpty) Padding(padding: const EdgeInsets.all(16), child: Text('Nenhuma O.S. aberta.', style: TextStyle(color: textoSuave))),
+            for (final d in abertas) linha(d),
+            const Secao('Fechadas (últimos 30 dias)'),
+            if (outras.isEmpty) Padding(padding: const EdgeInsets.all(16), child: Text('Nenhuma O.S. fechada.', style: TextStyle(color: textoSuave))),
+            for (final d in outras) linha(d),
           ]);
         },
       ),
@@ -68,7 +109,8 @@ class ComandasPage extends StatelessWidget {
   }
 }
 
-/// Comanda do cliente: serviços, produtos e gorjeta; ao finalizar, lança tudo automaticamente.
+/// Ordem de serviço: cliente, barbeiro, itens consumidos, totais e os dois botões principais
+/// ("Lançar consumo" e "Fechar O.S.").
 class ComandaPage extends StatefulWidget {
   final String id;
   const ComandaPage({super.key, required this.id});
@@ -80,131 +122,15 @@ class _ComandaPageState extends State<ComandaPage> {
   bool _salvando = false;
   DocumentReference<Map<String, dynamic>> get _ref => col('comandas').doc(widget.id);
 
-  Future<void> _addItem(Map<String, dynamic> item) => _ref.update({'itens': FieldValue.arrayUnion([item])});
-
-  Future<String?> _escolherProf() async {
-    final profs = (await col('profissionais').orderBy('nome').get()).docs.where((d) => d.data()['ativo'] != false).toList();
-    if (!mounted) return null;
-    if (profs.length == 1) return profs.first.id;
-    return showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      builder: (c) => SafeArea(
-        child: ListView(shrinkWrap: true, children: [
-          const ListTile(title: Text('Profissional', style: TextStyle(fontWeight: FontWeight.w700))),
-          for (final p in profs) ListTile(title: Text(str(p.data()['nome'])), onTap: () => Navigator.pop(c, p.id)),
-        ]),
-      ),
-    );
-  }
-
-  Future<void> _addServico() async {
-    final servs = (await col('servicos').orderBy('nome').get()).docs.where((d) => d.data()['ativo'] != false).toList();
-    if (!mounted) return;
-    final sid = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      builder: (c) => SafeArea(
-        child: ListView(shrinkWrap: true, children: [
-          const ListTile(title: Text('Adicionar serviço', style: TextStyle(fontWeight: FontWeight.w700))),
-          for (final s in servs)
-            ListTile(title: Text(str(s.data()['nome'])), trailing: Text(brl(toDouble(s.data()['preco']))), onTap: () => Navigator.pop(c, s.id)),
-        ]),
-      ),
-    );
-    if (sid == null) return;
-    final pid = await _escolherProf();
-    if (pid == null) return;
-    final s = servs.firstWhere((e) => e.id == sid).data();
-    final p = (await col('profissionais').doc(pid).get()).data() ?? {};
-    await _addItem({
-      'tipo': 'servico',
-      'nome': str(s['nome']),
-      'valor': toDouble(s['preco']),
-      'qtd': 1,
-      'servicoId': sid,
-      'profissionalId': pid,
-      'profissionalNome': str(p['nome']),
-      'k': DateTime.now().microsecondsSinceEpoch,
-    });
-  }
-
-  Future<void> _addProduto() async {
-    final itens = (await col('estoque_itens').orderBy('nome').get()).docs.where((d) => toDouble(d.data()['precoVenda']) > 0).toList();
-    if (!mounted) return;
-    final escolha = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      builder: (c) => SafeArea(
-        child: ListView(shrinkWrap: true, children: [
-          const ListTile(title: Text('Adicionar produto', style: TextStyle(fontWeight: FontWeight.w700))),
-          if (itens.isEmpty)
-            const ListTile(subtitle: Text('Para vender produtos, informe o "preço de venda" no cadastro do item em Estoque.')),
-          for (final i in itens)
-            ListTile(
-              title: Text(str(i.data()['nome'])),
-              subtitle: Text('Estoque: ${fmtNum(toDouble(i.data()['quantidade']))}'),
-              trailing: Text(brl(toDouble(i.data()['precoVenda']))),
-              onTap: () => Navigator.pop(c, i.id),
-            ),
-          ListTile(leading: const Icon(Icons.edit), title: const Text('Item avulso (digitar)'), onTap: () => Navigator.pop(c, '')),
-        ]),
-      ),
-    );
-    if (escolha == null) return;
-    if (escolha.isEmpty) {
-      final r = await _dialogoValor('Item avulso', comNome: true);
-      if (r != null) await _addItem({'tipo': 'produto', 'nome': r.$1, 'valor': r.$2, 'qtd': 1, 'k': DateTime.now().microsecondsSinceEpoch});
-      return;
+  Future<void> _seguro(Future<void> Function() f) async {
+    try {
+      await f();
+    } catch (e) {
+      if (mounted) aviso(context, e.toString().replaceFirst('Exception: ', ''));
     }
-    final i = itens.firstWhere((e) => e.id == escolha).data();
-    await _addItem({
-      'tipo': 'produto',
-      'nome': str(i['nome']),
-      'valor': toDouble(i['precoVenda']),
-      'qtd': 1,
-      'estoqueItemId': escolha,
-      'k': DateTime.now().microsecondsSinceEpoch,
-    });
   }
 
-  Future<void> _addGorjeta() async {
-    final r = await _dialogoValor('Gorjeta');
-    if (r == null) return;
-    final pid = await _escolherProf();
-    if (pid == null) return;
-    final p = (await col('profissionais').doc(pid).get()).data() ?? {};
-    await _addItem({
-      'tipo': 'gorjeta',
-      'nome': 'Gorjeta',
-      'valor': r.$2,
-      'qtd': 1,
-      'profissionalId': pid,
-      'profissionalNome': str(p['nome']),
-      'k': DateTime.now().microsecondsSinceEpoch,
-    });
-  }
-
-  Future<(String, double)?> _dialogoValor(String titulo, {bool comNome = false}) async {
-    final nome = TextEditingController();
-    final valor = TextEditingController();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text(titulo),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          if (comNome) ...[TextField(controller: nome, decoration: rotulo('Descrição')), espaco],
-          TextField(controller: valor, keyboardType: tecladoValor, autofocus: !comNome, decoration: rotulo('Valor', prefixo: r'R$ ')),
-        ]),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Voltar')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Adicionar')),
-        ],
-      ),
-    );
-    if (ok != true || parseNum(valor.text) <= 0) return null;
-    return (nome.text.trim().isEmpty ? 'Item avulso' : nome.text.trim(), parseNum(valor.text));
-  }
+  Future<List<Doc>> _profs() async => (await col('profissionais').orderBy('nome').get()).docs.where((d) => d.data()['ativo'] != false).toList();
 
   Future<void> _trocarCliente(String atual) async {
     final ctl = TextEditingController(text: atual == 'Sem cadastro' ? '' : atual);
@@ -222,34 +148,244 @@ class _ComandaPageState extends State<ComandaPage> {
     if (ok == true) await _ref.update({'clienteNome': ctl.text.trim().isEmpty ? 'Sem cadastro' : ctl.text.trim()});
   }
 
-  Future<void> _finalizar(Map<String, dynamic> c) async {
-    if (((c['itens'] as List?) ?? []).isEmpty) return aviso(context, 'Adicione pelo menos um item.');
+  Future<void> _trocarBarbeiro() async {
+    final profs = await _profs();
+    if (!mounted) return;
+    final pid = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: ListView(shrinkWrap: true, children: [
+          const ListTile(title: Text('Barbeiro responsável', style: TextStyle(fontWeight: FontWeight.w700))),
+          for (final p in profs) ListTile(leading: AvatarProf(p.data(), raio: 16), title: Text(str(p.data()['nome'])), onTap: () => Navigator.pop(c, p.id)),
+        ]),
+      ),
+    );
+    if (pid == null) return;
+    final p = profs.firstWhere((e) => e.id == pid);
+    await _ref.update({'profissionalId': pid, 'profissionalNome': str(p.data()['nome'])});
+  }
+
+  /// Botão 1 — Lançar consumo: escolhe serviço, produto, gorjeta ou item avulso.
+  Future<void> _lancarConsumo(Map<String, dynamic> c) async {
+    final tipo = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const ListTile(title: Text('Lançar consumo', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17))),
+          ListTile(leading: const Icon(Icons.content_cut, color: Color(0xFFC38BD8)), title: const Text('Serviço'), onTap: () => Navigator.pop(ctx, 'servico')),
+          ListTile(leading: const Icon(Icons.shopping_bag_outlined, color: Color(0xFF6EA8FE)), title: const Text('Produto do estoque'), onTap: () => Navigator.pop(ctx, 'produto')),
+          ListTile(leading: const Icon(Icons.volunteer_activism_outlined, color: verdeOk), title: const Text('Gorjeta'), onTap: () => Navigator.pop(ctx, 'gorjeta')),
+          ListTile(leading: const Icon(Icons.edit_note), title: const Text('Item avulso (digitar)'), onTap: () => Navigator.pop(ctx, 'avulso')),
+        ]),
+      ),
+    );
+    if (tipo == null || !mounted) return;
+    Map<String, dynamic>? base;
+    if (tipo == 'servico') {
+      final servs = (await col('servicos').orderBy('nome').get()).docs.where((d) => d.data()['ativo'] != false).toList();
+      if (!mounted) return;
+      final s = await _escolher(servs, 'Serviço', (m) => brl(toDouble(m['preco'])));
+      if (s == null) return;
+      base = {'tipo': 'servico', 'nome': str(s.data()['nome']), 'valor': toDouble(s.data()['preco']), 'servicoId': s.id};
+    } else if (tipo == 'produto') {
+      final itens = (await col('estoque_itens').orderBy('nome').get()).docs.where((d) => toDouble(d.data()['precoVenda']) > 0).toList();
+      if (!mounted) return;
+      if (itens.isEmpty) return aviso(context, 'Para vender produtos, informe o "preço de venda" no cadastro do item em Estoque.');
+      final p = await _escolher(itens, 'Produto', (m) => '${brl(toDouble(m['precoVenda']))} • estoque ${fmtNum(toDouble(m['quantidade']))}');
+      if (p == null) return;
+      base = {'tipo': 'produto', 'nome': str(p.data()['nome']), 'valor': toDouble(p.data()['precoVenda']), 'estoqueItemId': p.id};
+    } else if (tipo == 'gorjeta') {
+      base = {'tipo': 'gorjeta', 'nome': 'Gorjeta', 'valor': 0.0};
+    } else {
+      base = {'tipo': 'produto', 'nome': '', 'valor': 0.0};
+    }
+    base['qtd'] = 1;
+    base['desconto'] = 0.0;
+    if (tipo != 'produto' && tipo != 'avulso') {
+      base['profissionalId'] = str(c['profissionalId']);
+      base['profissionalNome'] = str(c['profissionalNome']);
+    }
+    if (!mounted) return;
+    await _editarItem(base, novo: true, avulso: tipo == 'avulso');
+  }
+
+  Future<Doc?> _escolher(List<Doc> docs, String titulo, String Function(Map<String, dynamic>) detalhe) => showModalBottomSheet<Doc>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (c) => SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .75),
+            child: ListView(shrinkWrap: true, children: [
+              ListTile(title: Text(titulo, style: const TextStyle(fontWeight: FontWeight.w700))),
+              if (docs.isEmpty) const ListTile(title: Text('Nada cadastrado.')),
+              for (final d in docs)
+                ListTile(title: Text(str(d.data()['nome'])), trailing: Text(detalhe(d.data())), onTap: () => Navigator.pop(c, d)),
+            ]),
+          ),
+        ),
+      );
+
+  /// Quantidade, preço unitário, desconto e barbeiro do item; mostra o subtotal na hora.
+  Future<void> _editarItem(Map<String, dynamic> item, {bool novo = false, bool avulso = false}) async {
+    final profs = (item['tipo'] == 'servico' || item['tipo'] == 'gorjeta') ? await _profs() : <Doc>[];
+    if (!mounted) return;
+    final nome = TextEditingController(text: str(item['nome']));
+    final qtd = TextEditingController(text: fmtNum(OsService.qtdItem(item)));
+    final preco = TextEditingController(text: toDouble(item['valor']) == 0 ? '' : toDouble(item['valor']).toStringAsFixed(2).replaceAll('.', ','));
+    final desc = TextEditingController(text: toDouble(item['desconto']) == 0 ? '' : toDouble(item['desconto']).toStringAsFixed(2).replaceAll('.', ','));
+    String profId = str(item['profissionalId']);
+    if (profs.isNotEmpty && !profs.any((p) => p.id == profId)) profId = profs.first.id;
+    final res = await showDialog<String>(
+      context: context,
+      builder: (c) => StatefulBuilder(builder: (c, setS) {
+        final it = {'valor': parseNum(preco.text), 'qtd': parseNum(qtd.text), 'desconto': parseNum(desc.text)};
+        return AlertDialog(
+          title: Text(novo ? 'Lançar ${item['tipo'] == 'servico' ? 'serviço' : item['tipo'] == 'gorjeta' ? 'gorjeta' : 'produto'}' : 'Alterar item'),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              if (avulso || item['tipo'] == 'gorjeta' && !novo || str(item['nome']).isEmpty)
+                TextField(controller: nome, textCapitalization: TextCapitalization.sentences, decoration: rotulo('Descrição'))
+              else
+                Align(alignment: Alignment.centerLeft, child: Text(str(item['nome']), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
+              espaco,
+              Row(children: [
+                Expanded(
+                  child: TextField(controller: qtd, keyboardType: tecladoValor, decoration: rotulo('Quantidade'), onChanged: (_) => setS(() {})),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  flex: 2,
+                  child: TextField(
+                      controller: preco, keyboardType: tecladoValor, decoration: rotulo('Preço unitário', prefixo: r'R$ '), onChanged: (_) => setS(() {})),
+                ),
+              ]),
+              espaco,
+              TextField(controller: desc, keyboardType: tecladoValor, decoration: rotulo('Desconto (opcional)', prefixo: r'R$ '), onChanged: (_) => setS(() {})),
+              if (profs.isNotEmpty) ...[
+                espaco,
+                DropdownButtonFormField<String>(
+                  initialValue: profId,
+                  isExpanded: true,
+                  decoration: rotulo('Barbeiro'),
+                  items: [for (final p in profs) DropdownMenuItem(value: p.id, child: Text(str(p.data()['nome'])))],
+                  onChanged: (v) => profId = v ?? profId,
+                ),
+              ],
+              espaco,
+              Row(children: [
+                Expanded(child: Text('Subtotal do item', style: TextStyle(color: textoSuave))),
+                Text(brl(OsService.totalItem(it)), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+              ]),
+            ]),
+          ),
+          actions: [
+            if (!novo) TextButton(onPressed: () => Navigator.pop(c, 'remover'), child: const Text('Remover', style: TextStyle(color: vermelho))),
+            TextButton(onPressed: () => Navigator.pop(c), child: const Text('Voltar')),
+            FilledButton(onPressed: () => Navigator.pop(c, 'ok'), child: Text(novo ? 'Lançar' : 'Salvar')),
+          ],
+        );
+      }),
+    );
+    if (res == 'remover') return _seguro(() => OsService.removerItem(widget.id, item['k']));
+    if (res != 'ok') return;
+    final q = parseNum(qtd.text);
+    final v = parseNum(preco.text);
+    if (q <= 0 || v <= 0) {
+      if (mounted) aviso(context, 'Informe quantidade e preço maiores que zero.');
+      return;
+    }
+    final novoItem = Map<String, dynamic>.from(item)
+      ..['nome'] = nome.text.trim().isEmpty ? (str(item['nome']).isEmpty ? 'Item avulso' : str(item['nome'])) : nome.text.trim()
+      ..['qtd'] = q
+      ..['valor'] = v
+      ..['desconto'] = parseNum(desc.text).clamp(0, q * v).toDouble();
+    if (profs.isNotEmpty) {
+      novoItem['profissionalId'] = profId;
+      novoItem['profissionalNome'] = str(profs.firstWhere((p) => p.id == profId).data()['nome']);
+    }
+    await _seguro(() => OsService.salvarItem(widget.id, novoItem));
+  }
+
+  /// Botão 2 — Fechar O.S.
+  Future<void> _fechar(Map<String, dynamic> c) async {
+    if (OsService.itensDe(c).isEmpty) return aviso(context, 'Lance pelo menos um serviço ou produto antes de fechar.');
+    String forma = formasPagamento.contains(str(c['formaPagamento'])) ? str(c['formaPagamento']) : 'Pix';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => AlertDialog(
+          title: Text('Fechar O.S. nº ${c['numero']}'),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Total: ${brl(OsService.total(c))}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+            espaco,
+            DropdownButtonFormField<String>(
+              initialValue: forma,
+              decoration: rotulo('Forma de pagamento'),
+              items: [for (final f in formasPagamento) DropdownMenuItem(value: f, child: Text(f))],
+              onChanged: (v) => setS(() => forma = v ?? forma),
+            ),
+            espaco,
+            Text('Ao fechar, o valor entra no caixa, os produtos saem do estoque e as comissões são lançadas. '
+                'Depois de fechada, a O.S. não pode ser alterada (só estornada).',
+                style: TextStyle(color: textoSuave, fontSize: 13)),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Voltar')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Fechar O.S.')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
     setState(() => _salvando = true);
     try {
-      final total = await AgendaService.finalizarComanda(widget.id, c, str(c['formaPagamento']).isEmpty ? 'Pix' : str(c['formaPagamento']));
+      final total = await OsService.fechar(widget.id, formaPagamento: forma);
       if (!mounted) return;
-      aviso(context, 'O.S. finalizada: ${brl(total)} no caixa, comissões e estoque lançados.');
-      Navigator.pop(context);
+      aviso(context, 'O.S. fechada: ${brl(total)} lançado no caixa.');
     } catch (e) {
-      if (mounted) aviso(context, 'Erro ao finalizar: $e');
+      if (mounted) aviso(context, e.toString().replaceFirst('Exception: ', ''));
     } finally {
       if (mounted) setState(() => _salvando = false);
     }
   }
 
-  Widget _chip(String t, Color fundo, Color texto, VoidCallback onTap) => Padding(
-        padding: const EdgeInsets.only(right: 10),
-        child: Material(
-          color: fundo,
-          borderRadius: BorderRadius.circular(8),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(8),
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              child: Text(t, style: TextStyle(color: texto, fontWeight: FontWeight.w600)),
-            ),
-          ),
+  Future<void> _estornar(Map<String, dynamic> c) async {
+    final motivo = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Estornar O.S. nº ${c['numero']}?'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text('Será lançada uma saída de ${brl(toDouble(c['total']))} no caixa, os produtos voltam ao estoque e as comissões são descontadas. '
+              'O lançamento original continua no histórico.'),
+          espaco,
+          TextField(controller: motivo, decoration: rotulo('Motivo do estorno')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Voltar')),
+          FilledButton(style: FilledButton.styleFrom(backgroundColor: vermelho), onPressed: () => Navigator.pop(ctx, true), child: const Text('Estornar')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await _seguro(() async {
+      await OsService.estornar(widget.id, motivo: motivo.text.trim());
+      if (mounted) aviso(context, 'O.S. estornada.');
+    });
+  }
+
+  Widget _info(String rotuloTxt, String valor, {VoidCallback? onTap}) => InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(children: [
+            SizedBox(width: 130, child: Text(rotuloTxt, style: TextStyle(color: textoSuave))),
+            Expanded(child: Text(valor, style: const TextStyle(fontWeight: FontWeight.w600))),
+            if (onTap != null) Icon(Icons.chevron_right, color: textoSuave, size: 20),
+          ]),
         ),
       );
 
@@ -264,12 +400,13 @@ class _ComandaPageState extends State<ComandaPage> {
           appBar: AppBar(
             title: Text(c == null ? 'O.S.' : 'O.S. nº ${c['numero']}'),
             actions: [
-              if (aberta)
+              if (aberta && OsService.itensDe(c!).isEmpty)
                 IconButton(
+                  tooltip: 'Excluir O.S. vazia',
                   icon: const Icon(Icons.delete_outline, color: vermelho),
                   onPressed: () async {
                     if (await confirmar(context, 'Excluir esta O.S.?', ok: 'Excluir')) {
-                      final ag = str(c!['agendamentoId']);
+                      final ag = str(c['agendamentoId']);
                       await _ref.delete();
                       if (ag.isNotEmpty) await col('agendamentos').doc(ag).update({'comandaId': null});
                       if (context.mounted) Navigator.pop(context);
@@ -280,79 +417,135 @@ class _ComandaPageState extends State<ComandaPage> {
           ),
           body: c == null
               ? (s.hasData ? const Vazio('O.S. não encontrada.') : const Center(child: CircularProgressIndicator()))
-              : Column(children: [
-                  Expanded(
-                    child: ListView(children: [
-                      const Secao('Cliente'),
-                      ListTile(
-                        leading: CircleAvatar(backgroundColor: linhaCor, child: Icon(Icons.person, color: Colors.white)),
-                        title: Text(str(c['clienteNome']), style: const TextStyle(fontWeight: FontWeight.w600)),
-                        trailing: aberta ? const Icon(Icons.chevron_right) : null,
-                        onTap: aberta ? () => _trocarCliente(str(c['clienteNome'])) : null,
-                      ),
-                      const Secao('Itens'),
-                      for (final i in ((c['itens'] as List?) ?? []).whereType<Map>())
-                        LinhaBorda(
-                          cor: azulMarinho,
-                          titulo: str(i['nome']),
-                          subtitulo: str(i['profissionalNome']).isEmpty ? (i['tipo'] == 'produto' ? 'Produto' : '') : str(i['profissionalNome']),
-                          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                            Text('${fmtNum(toDouble(i['qtd']) <= 0 ? 1 : toDouble(i['qtd']))} und  ',
-                                style: TextStyle(color: textoSuave, fontSize: 13)),
-                            Text(brl(toDouble(i['valor'])), style: const TextStyle(fontWeight: FontWeight.w700)),
-                            if (aberta)
-                              IconButton(
-                                icon: const Icon(Icons.close, size: 18),
-                                onPressed: () => _ref.update({'itens': FieldValue.arrayRemove([i])}),
-                              ),
-                          ]),
-                        ),
-                      if (aberta)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(14, 14, 14, 4),
-                          child: Row(children: [
-                            _chip('+ produto', superficie2, const Color(0xFF6EA8FE), _addProduto),
-                            _chip('+ serviço', tintRoxo, const Color(0xFFC38BD8), _addServico),
-                            _chip('+ gorjeta', tintVerde, const Color(0xFF4ADE80), _addGorjeta),
-                          ]),
-                        ),
-                    ]),
-                  ),
-                  SafeArea(
-                    top: false,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                      child: Column(children: [
-                        Row(children: [
-                          Expanded(child: Text('Pagamento', style: TextStyle(color: textoSuave, fontSize: 16))),
-                          DropdownButton<String>(
-                            value: formasPagamento.contains(str(c['formaPagamento'])) ? str(c['formaPagamento']) : 'Pix',
-                            underline: const SizedBox(),
-                            style: TextStyle(fontWeight: FontWeight.w700, color: textoApp, fontSize: 16),
-                            items: [for (final f in formasPagamento) DropdownMenuItem(value: f, child: Text(f))],
-                            onChanged: aberta ? (v) => _ref.update({'formaPagamento': v}) : null,
-                          ),
-                        ]),
-                        const Divider(),
-                        Row(children: [
-                          Expanded(child: Text('Valor total', style: TextStyle(color: textoSuave, fontSize: 18))),
-                          Text(brl(aberta ? totalComanda(c) : toDouble(c['total'])),
-                              style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
-                        ]),
-                        const SizedBox(height: 10),
-                        SizedBox(
-                          width: double.infinity,
-                          child: FilledButton(
-                            onPressed: (!aberta || _salvando) ? null : () => _finalizar(c),
-                            child: Text(aberta ? 'Finalizar' : 'O.S. finalizada'),
-                          ),
-                        ),
-                      ]),
-                    ),
-                  ),
-                ]),
+              : _corpo(c, aberta),
         );
       },
     );
+  }
+
+  Widget _corpo(Map<String, dynamic> c, bool aberta) {
+    final itens = OsService.itensDe(c);
+    final servicos = itens.where((i) => i['tipo'] == 'servico' || i['tipo'] == 'gorjeta').toList();
+    final produtos = itens.where((i) => i['tipo'] == 'produto').toList();
+    final sub = aberta ? OsService.subtotal(c) : toDouble(c['subtotal'] ?? OsService.subtotal(c));
+    final desc = aberta ? OsService.desconto(c) : toDouble(c['desconto'] ?? OsService.desconto(c));
+    final tot = aberta ? OsService.total(c) : toDouble(c['total']);
+    final criada = toDate(c['criadaEm']);
+    final fechada = toDate(c['fechadaEm']);
+
+    Widget tabela(String titulo, List<Map<String, dynamic>> lista) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Secao(titulo),
+          if (lista.isEmpty) Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 10), child: Text('Nenhum.', style: TextStyle(color: textoSuave))),
+          for (final i in lista)
+            InkWell(
+              onTap: aberta ? () => _editarItem(i) : null,
+              child: Container(
+                decoration: BoxDecoration(border: Border(bottom: BorderSide(color: linhaCor))),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                child: Row(children: [
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(str(i['nome']), style: const TextStyle(fontWeight: FontWeight.w700)),
+                      Text(
+                        [
+                          '${fmtNum(OsService.qtdItem(i))} × ${brl(toDouble(i['valor']))}',
+                          if (OsService.descontoItem(i) > 0) 'desconto ${brl(OsService.descontoItem(i))}',
+                          if (str(i['profissionalNome']).isNotEmpty) str(i['profissionalNome']),
+                        ].join(' • '),
+                        style: TextStyle(color: textoSuave, fontSize: 13),
+                      ),
+                    ]),
+                  ),
+                  Text(brl(OsService.totalItem(i)), style: const TextStyle(fontWeight: FontWeight.w800)),
+                  if (aberta) Icon(Icons.edit_outlined, size: 18, color: textoSuave),
+                ]),
+              ),
+            ),
+        ]);
+
+    return Column(children: [
+      Expanded(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 820),
+            child: ListView(padding: const EdgeInsets.only(bottom: 16), children: [
+              Container(
+                margin: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+                decoration: BoxDecoration(color: superficie, borderRadius: BorderRadius.circular(14), border: Border.all(color: linhaCor)),
+                child: Column(children: [
+                  Row(children: [
+                    Expanded(child: Text('O.S. nº ${c['numero']}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18))),
+                    seloStatusOs(str(c['status'])),
+                  ]),
+                  const SizedBox(height: 4),
+                  _info('Cliente', str(c['clienteNome']), onTap: aberta ? () => _trocarCliente(str(c['clienteNome'])) : null),
+                  _info('Barbeiro', str(c['profissionalNome']).isEmpty ? 'Escolher' : str(c['profissionalNome']), onTap: aberta ? _trocarBarbeiro : null),
+                  _info('Barbearia', ConfigScope.of(context).nome),
+                  if (criada != null) _info('Aberta em', fmtDataHora(criada)),
+                  if (fechada != null) _info('Fechada em', '${fmtDataHora(fechada)}${str(c['fechadaPor']).isEmpty ? '' : ' por ${c['fechadaPor']}'}'),
+                  if (!aberta) _info('Pagamento', str(c['formaPagamento'])),
+                  if (c['status'] == 'estornada') _info('Estorno', '${fmtDataHora(toDate(c['estornadaEm'])!)} — ${str(c['motivoEstorno']).isEmpty ? 'sem motivo' : c['motivoEstorno']}'),
+                ]),
+              ),
+              tabela('Serviços realizados', servicos),
+              tabela('Produtos consumidos', produtos),
+            ]),
+          ),
+        ),
+      ),
+      SafeArea(
+        top: false,
+        child: Container(
+          decoration: BoxDecoration(color: superficie, border: Border(top: BorderSide(color: linhaCor))),
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 820),
+              child: Column(children: [
+                Row(children: [Expanded(child: Text('Subtotal', style: TextStyle(color: textoSuave))), Text(brl(sub))]),
+                if (desc > 0)
+                  Row(children: [Expanded(child: Text('Descontos', style: TextStyle(color: textoSuave))), Text('− ${brl(desc)}', style: const TextStyle(color: vermelho))]),
+                Row(children: [
+                  Expanded(child: Text('Valor total', style: TextStyle(color: textoSuave, fontSize: 18))),
+                  Text(brl(tot), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
+                ]),
+                const SizedBox(height: 10),
+                if (aberta)
+                  Row(children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        key: const ValueKey('btnLancarConsumo'),
+                        onPressed: _salvando ? null : () => _lancarConsumo(c),
+                        icon: const Icon(Icons.add_shopping_cart),
+                        label: const Text('Lançar consumo'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FilledButton.icon(
+                        key: const ValueKey('btnFecharOs'),
+                        onPressed: _salvando ? null : () => _fechar(c),
+                        icon: const Icon(Icons.lock_outline),
+                        label: const Text('Fechar O.S.'),
+                      ),
+                    ),
+                  ])
+                else if (c['status'] == 'fechada')
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(foregroundColor: vermelho),
+                      onPressed: () => _estornar(c),
+                      icon: const Icon(Icons.undo),
+                      label: const Text('Estornar O.S.'),
+                    ),
+                  ),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    ]);
   }
 }

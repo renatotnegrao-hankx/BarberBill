@@ -8,6 +8,7 @@ import '../admin/servicos_page.dart' show resumoPacote;
 import '../auth/login_page.dart';
 import '../chat/chat_pages.dart';
 import '../core/agenda_service.dart';
+import '../core/notificacoes.dart';
 import '../core/config.dart';
 import '../core/localizacao.dart';
 import '../core/perfil.dart' show BotaoTema, ItemTema;
@@ -350,6 +351,7 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
               .map((e) => Map<String, dynamic>.from(e))
               .toList();
           return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
+            AvisosRespostas(uid: auth.currentUser!.uid, todasBarbearias: true),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
               child: Text('Olá${nome.isEmpty ? '' : ', $nome'}!', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
@@ -447,6 +449,12 @@ class _ClienteShellState extends State<ClienteShell> {
   late int _aba = widget.pre == null ? 0 : (toInt(widget.pre!['aba']) > 0 ? toInt(widget.pre!['aba']) : 1);
 
   @override
+  void initState() {
+    super.initState();
+    if (!emDemonstracaoCliente) registrarNotificacoes(widget.uid);
+  }
+
+  @override
   Widget build(BuildContext context) {
     final cfg = ConfigScope.of(context);
     final nome = str(widget.dados['nome']);
@@ -506,6 +514,7 @@ class _Inicio extends StatelessWidget {
     final cfg = ConfigScope.of(context);
     return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
       const CapaPerfil(),
+      AvisosRespostas(uid: uid),
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -747,6 +756,7 @@ class _MeusHorarios extends StatelessWidget {
         final historico = docs.reversed.where((d) => !proximos.contains(d)).take(30).toList();
         if (docs.isEmpty) return const Vazio('Você ainda não tem horários. Toque em "Agendar".', icone: Icons.event);
         return ListView(children: [
+          AvisosRespostas(uid: uid),
           const Secao('Próximos'),
           if (proximos.isEmpty) const Padding(padding: EdgeInsets.all(16), child: Text('Nenhum horário marcado.')),
           for (final d in proximos)
@@ -758,7 +768,8 @@ class _MeusHorarios extends StatelessWidget {
               title: Text('${fmtData(toDate(d.data()['data'])!)} • ${d.data()['servicoNome']}'),
               subtitle: Text('${statusAgendamento[str(d.data()['status'])] ?? 'Pendente'}'
                   '${d.data()['reagendadoEm'] != null ? ' · reagendado' : ''}'
-                  '${d.data()['status'] == 'cancelado' && d.data()['canceladoEm'] != null ? ' em ${fmtDataHora(toDate(d.data()['canceladoEm'])!)}' : ''}'),
+                  '${d.data()['status'] == 'cancelado' && d.data()['canceladoEm'] != null ? ' em ${fmtDataHora(toDate(d.data()['canceladoEm'])!)}' : ''}'
+                  '${d.data()['status'] == 'recusado' && str(d.data()['motivoRecusa']).isNotEmpty ? ' — ${d.data()['motivoRecusa']}' : ''}'),
             ),
         ]);
       },
@@ -889,6 +900,7 @@ class HistoricoClientePage extends StatelessWidget {
             final st = switch (str(m['status'])) {
               'concluido' => ('Concluído', verdeOk),
               'cancelado' => ('Cancelado', vermelho),
+              'recusado' => ('Recusado', vermelho),
               _ => quando.isAfter(agora) ? (m['confirmado'] == true ? 'Confirmado' : 'Agendado', douradoTexto) : ('Não concluído', textoSuave),
             };
             return Card(
@@ -931,7 +943,7 @@ class _CartaoHorario extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('${fmtData(ini)} às ${fmtHora(ini)}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
           Text('${m['servicoNome']} com ${m['profissionalNome']} · ${toInt(m['duracaoMin'])} min'),
-          Text(m['confirmado'] == true ? 'Confirmado pela barbearia' : 'Aguardando confirmação',
+          Text(m['confirmado'] == true ? 'Aceito por ${str(m['profissionalNome']).split(' ').first}' : 'Aguardando ${str(m['profissionalNome']).split(' ').first} aceitar',
               style: TextStyle(color: m['confirmado'] == true ? verdeOk : douradoTexto, fontWeight: FontWeight.w600, fontSize: 13)),
           if (!pode)
             Padding(
@@ -1048,3 +1060,66 @@ class _ReagendarClientePageState extends State<ReagendarClientePage> {
     );
   }
 }
+
+
+/// Avisos ao cliente: o barbeiro aceitou ou recusou o agendamento. Some quando o cliente toca em "Ok".
+class AvisosRespostas extends StatelessWidget {
+  final String uid;
+  final bool todasBarbearias; // na lista "Minhas barbearias": avisos de qualquer barbearia
+  const AvisosRespostas({super.key, required this.uid, this.todasBarbearias = false});
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: (todasBarbearias ? db.collectionGroup('agendamentos') : col('agendamentos'))
+          .where('clienteUid', isEqualTo: uid)
+          .where('avisoCliente', isEqualTo: true)
+          .snapshots(),
+      builder: (c, s) {
+        final docs = (s.data?.docs ?? <Doc>[]).toList();
+        if (docs.isEmpty) return const SizedBox();
+        return Column(children: [
+          for (final d in docs)
+            Builder(builder: (context) {
+              final m = d.data();
+              final aceito = m['resposta'] == 'aceito';
+              final quando = toDate(m['data'])!;
+              final barbeiro = str(m['profissionalNome']).split(' ').first;
+              return Container(
+                margin: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+                padding: const EdgeInsets.fromLTRB(14, 12, 6, 8),
+                decoration: BoxDecoration(
+                  color: aceito ? tintVerde : tintVermelho,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: aceito ? verdeOk : vermelho),
+                ),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Icon(aceito ? Icons.check_circle : Icons.cancel, color: aceito ? verdeOk : vermelho),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(aceito ? '$barbeiro aceitou seu horário!' : '$barbeiro não pôde aceitar seu horário',
+                          style: TextStyle(fontWeight: FontWeight.w800, color: aceito ? verdeOk : vermelho)),
+                      Text('${str(m['servicoNome'])} · ${fmtDiaSemana(quando)} ${fmtData(quando)} às ${fmtHora(quando)}'),
+                      if (!aceito)
+                        Text(
+                          '${str(m['motivoRecusa']).isEmpty ? '' : 'Motivo: ${m['motivoRecusa']}. '}O horário foi liberado — agende outro quando quiser.',
+                          style: TextStyle(color: textoSuave, fontSize: 13),
+                        ),
+                    ]),
+                  ),
+                  TextButton(
+                    onPressed: () => d.reference.update({'avisoCliente': false}).catchError((_) {}),
+                    child: const Text('Ok'),
+                  ),
+                ]),
+              );
+            }),
+        ]);
+      },
+    );
+  }
+}
+
+/// Login anônimo (demonstração) não recebe notificações.
+bool get emDemonstracaoCliente => auth.currentUser?.isAnonymous == true;

@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import '../admin/faturamento_page.dart';
+import '../admin/lancamento_detalhe.dart';
 import '../core/config.dart';
 import '../core/util.dart';
 import '../core/widgets.dart';
@@ -130,14 +131,21 @@ class _CaixaPageState extends State<CaixaPage> {
               .where('dataPagamento', isLessThan: Timestamp.fromDate(fim))
               .snapshots(),
           builder: (c, s) {
-            final docs = (s.data?.docs ?? <Doc>[]).where((d) => d.data()['status'] == 'pago').toList()
+            final todos = (s.data?.docs ?? <Doc>[]).toList()
               ..sort((a, b) => toDate(a.data()['dataPagamento'])!.compareTo(toDate(b.data()['dataPagamento'])!));
-            double saldo = inicial;
+            final docs = todos.where((d) => d.data()['status'] == 'pago').toList();
+            final cancelados = todos.where((d) => d.data()['status'] == 'cancelado').toList();
+            double saldo = inicial, entradas = 0, saidas = 0;
             final porForma = <String, double>{};
             for (final d in docs) {
               final v = toDouble(d.data()['valor']);
               final ent = d.data()['tipo'] == 'receber';
               saldo += ent ? v : -v;
+              if (ent) {
+                entradas += v;
+              } else {
+                saidas += v;
+              }
               final f = str(d.data()['formaPagamento']).isEmpty ? 'Outro' : str(d.data()['formaPagamento']);
               porForma[f] = (porForma[f] ?? 0) + (ent ? v : -v);
             }
@@ -157,22 +165,13 @@ class _CaixaPageState extends State<CaixaPage> {
               body: Column(children: [
                 SeletorDia(dia: _dia, onChanged: (d) => setState(() => _dia = d)),
                 const Secao('Movimentações'),
+                _ResumoCaixa(dia: _dia, entradas: entradas, saidas: saidas, cancelados: cancelados.fold<double>(0, (a, d) => a + toDouble(d.data()['valor']))),
                 Expanded(
                   child: s.hasError
                       ? ErroTela(s.error)
-                      : docs.isEmpty
-                          ? const Vazio('Nenhuma movimentação neste dia. As O.S. finalizadas aparecem aqui.', icone: Icons.point_of_sale)
-                          : ListView(children: [
-                              for (final d in docs)
-                                LinhaBorda(
-                                  cor: d.data()['tipo'] == 'receber' ? verdeOk : vermelho,
-                                  titulo: str(d.data()['descricao']),
-                                  subtitulo: '${fmtHora(toDate(d.data()['dataPagamento'])!)} • ${str(d.data()['formaPagamento'])}',
-                                  trailing: Text(brl(toDouble(d.data()['valor'])),
-                                      style: TextStyle(
-                                          fontWeight: FontWeight.w700, color: d.data()['tipo'] == 'receber' ? verdeOk : vermelho)),
-                                ),
-                            ]),
+                      : todos.isEmpty
+                          ? const Vazio('Nenhuma movimentação neste dia. As O.S. fechadas aparecem aqui.', icone: Icons.point_of_sale)
+                          : ListView(children: [for (final d in todos) LinhaLancamento(doc: d)]),
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
@@ -239,6 +238,48 @@ class _CaixaPageState extends State<CaixaPage> {
       );
 }
 
+/// Resumo do dia no caixa: recebido, saídas, pendentes (a receber com vencimento no dia) e cancelados.
+class _ResumoCaixa extends StatelessWidget {
+  final DateTime dia;
+  final double entradas, saidas, cancelados;
+  const _ResumoCaixa({required this.dia, required this.entradas, required this.saidas, required this.cancelados});
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: col('lancamentos')
+          .where('vencimento', isGreaterThanOrEqualTo: Timestamp.fromDate(dia))
+          .where('vencimento', isLessThan: Timestamp.fromDate(dia.add(const Duration(days: 1))))
+          .snapshots(),
+      builder: (c, s) {
+        final pend = (s.data?.docs ?? <Doc>[])
+            .where((d) => d.data()['status'] == 'aberto' && d.data()['tipo'] == 'receber')
+            .fold<double>(0, (a, d) => a + toDouble(d.data()['valor']));
+        Widget bloco(String t, double v, Color cor) => Expanded(
+              child: Container(
+                margin: const EdgeInsets.symmetric(horizontal: 3),
+                padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+                decoration: BoxDecoration(color: cor.withAlpha(22), borderRadius: BorderRadius.circular(10)),
+                child: Column(children: [
+                  Text(t, style: TextStyle(color: textoSuave, fontSize: 12)),
+                  FittedBox(child: Text(brl(v), style: TextStyle(color: cor, fontWeight: FontWeight.w800, fontSize: 15))),
+                ]),
+              ),
+            );
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(9, 4, 9, 4),
+          child: Row(children: [
+            bloco('Recebido', entradas, verdeOk),
+            bloco('Saídas', saidas, vermelho),
+            bloco('Pendente', pend, laranja),
+            bloco('Cancelado', cancelados, textoSuave),
+          ]),
+        );
+      },
+    );
+  }
+}
+
 /// Seletor de dia com setas (‹ hoje ›).
 class SeletorDia extends StatelessWidget {
   final DateTime dia;
@@ -297,9 +338,19 @@ class _VendaConsumiveisPageState extends State<VendaConsumiveisPage> {
         'dataPagamento': agora,
         'formaPagamento': _forma,
         'origem': 'venda',
+        'subtotal': total,
+        'criadoPor': str(auth.currentUser?.email),
         'itens': [
           for (final d in vendidos)
-            {'itemId': d.id, 'nome': d.data()['nome'], 'qtd': _qtd[d.id], 'preco': toDouble(d.data()['precoVenda'])},
+            {
+              'tipo': 'produto',
+              'itemId': d.id,
+              'nome': d.data()['nome'],
+              'qtd': _qtd[d.id],
+              'valorUnit': toDouble(d.data()['precoVenda']),
+              'desconto': 0.0,
+              'total': _qtd[d.id]! * toDouble(d.data()['precoVenda']),
+            },
         ],
         'criadoEm': FieldValue.serverTimestamp(),
       });
@@ -312,6 +363,8 @@ class _VendaConsumiveisPageState extends State<VendaConsumiveisPage> {
           'origem': 'venda',
           'qtd': _qtd[d.id],
           'data': agora,
+          'lancamentoId': lanc.id,
+          'usuario': str(auth.currentUser?.email),
           'obs': 'Venda no caixa${_cliente.text.trim().isEmpty ? '' : ' — ${_cliente.text.trim()}'}',
         });
       }

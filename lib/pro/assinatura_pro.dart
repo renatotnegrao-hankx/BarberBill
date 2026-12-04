@@ -7,19 +7,24 @@ import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/config.dart';
+import '../core/planos.dart';
 import '../core/util.dart';
 import '../core/widgets.dart';
 
-/// Assinatura do BarberBills Pro pela barbearia (Google Play), após 30 dias de teste grátis.
+/// Assinatura pelo Google Play: planos da barbearia (Basic, Standard, Premium) ou plano individual do barbeiro.
+/// O app NUNCA libera nada sozinho: grava o comprovante em compras/ e o servidor confere no Google Play.
 class AssinaturaProService {
+  final bool barbeiro;
+  AssinaturaProService({this.barbeiro = false});
   StreamSubscription<List<PurchaseDetails>>? _sub;
   void Function(String msg)? onMensagem;
+
+  Set<String> get _produtos => barbeiro ? {produtoBarbeiroMensal, produtoBarbeiroAnual} : todosProdutosBarbearia;
 
   void iniciar() {
     if (kIsWeb) return; // no computador a assinatura é feita pelo app do celular
     final iap = InAppPurchase.instance;
     _sub = iap.purchaseStream.listen(_processar, onError: (e) => onMensagem?.call('Erro no pagamento: $e'));
-    // Renovação mensal: ao abrir o app, o Google Play devolve as assinaturas ativas.
     iap.isAvailable().then((ok) {
       if (ok) iap.restorePurchases();
     }).catchError((_) {});
@@ -29,14 +34,13 @@ class AssinaturaProService {
 
   Future<void> _processar(List<PurchaseDetails> compras) async {
     for (final p in compras) {
-      final anual = p.productID == produtoAssinaturaProAnual;
-      if (p.productID != produtoAssinaturaPro && !anual) continue;
+      if (!_produtos.contains(p.productID)) continue;
       if (p.status == PurchaseStatus.purchased || p.status == PurchaseStatus.restored) {
         try {
-          // O app NÃO libera a assinatura sozinho: grava o comprovante e o servidor confere no Google Play.
           final id = (p.purchaseID ?? '').isNotEmpty ? p.purchaseID! : p.verificationData.serverVerificationData.hashCode.toString();
           await db.collection('compras').doc(id.replaceAll('/', '_')).set({
-            'barbeariaId': barbeariaId,
+            'tipo': barbeiro ? 'barbeiro' : 'barbearia',
+            if (!barbeiro) 'barbeariaId': barbeariaId,
             'uid': auth.currentUser?.uid,
             'produto': p.productID,
             'compraId': p.purchaseID,
@@ -46,7 +50,6 @@ class AssinaturaProService {
           });
           if (p.status == PurchaseStatus.purchased) onMensagem?.call('Pagamento recebido! Confirmando com o Google Play — leva alguns segundos.');
         } catch (e) {
-          // Já registrada antes (restauração da mesma compra): nada a fazer.
           if (!e.toString().contains('permission-denied')) onMensagem?.call('Pagamento aprovado, mas não consegui registrar: $e');
         }
       } else if (p.status == PurchaseStatus.error) {
@@ -56,19 +59,20 @@ class AssinaturaProService {
     }
   }
 
-  Future<String?> assinar({bool anual = false}) async {
-    if (kIsWeb) return 'No computador não dá para assinar. Assine pelo app BarberBills Pro no celular (mesma conta).';
+  Future<String?> comprar(String produto) async {
+    if (kIsWeb) return 'No computador não dá para assinar. Assine pelo app BarberBills no celular Android (mesma conta).';
     final iap = InAppPurchase.instance;
     if (!await iap.isAvailable()) return 'Pagamento pelo Google Play indisponível neste aparelho.';
-    final resp = await iap.queryProductDetails({anual ? produtoAssinaturaProAnual : produtoAssinaturaPro});
+    final resp = await iap.queryProductDetails({produto});
     if (resp.productDetails.isEmpty) {
-      return 'A assinatura ainda não está disponível no Google Play (o app precisa estar publicado).';
+      return 'Este plano ainda não está disponível no Google Play. Tente de novo mais tarde.';
     }
     final ok = await iap.buyNonConsumable(purchaseParam: PurchaseParam(productDetails: resp.productDetails.first));
     return ok ? null : 'Não foi possível abrir o pagamento.';
   }
 }
 
+/// Planos da barbearia: Basic (1 barbeiro), Standard (até 3) e Premium (até 10), mensal ou anual.
 class AssinaturaProPage extends StatefulWidget {
   final AssinaturaProService servico;
   final bool bloqueado;
@@ -79,99 +83,115 @@ class AssinaturaProPage extends StatefulWidget {
 
 class _AssinaturaProPageState extends State<AssinaturaProPage> {
   bool _ocupado = false;
-  static const _anualCompensa = precoAssinaturaProAnual < precoAssinaturaPro * 12;
-  bool _anual = _anualCompensa;
+  bool _anual = false;
+  String _plano = 'standard';
+  bool _iniciou = false;
 
   @override
   Widget build(BuildContext context) {
     final cfg = ConfigScope.of(context);
-    final ativa = cfg.assinaturaAte?.isAfter(DateTime.now()) ?? false;
+    final atual = planoAtual(cfg);
+    if (!_iniciou) {
+      _iniciou = true;
+      if (atual != null) _plano = atual.id;
+      _anual = cfg.assinaturaCiclo == 'anual' || cfg.assinaturaPlano == 'anual';
+    }
+    final ativa = atual != null;
+    final escolhido = planoPorId(_plano)!;
+    final produto = _anual ? escolhido.produtoAnual : escolhido.produtoMensal;
+    final mesmo = ativa && atual.id == escolhido.id && (cfg.assinaturaCiclo == (_anual ? 'anual' : 'mensal'));
     final status = ativa
-        ? 'Assinatura ativa até ${fmtData(cfg.assinaturaAte!)}'
+        ? 'Plano ${atual.nome} ativo até ${fmtData(cfg.assinaturaAte!)}'
         : cfg.emTeste
             ? 'Teste grátis: faltam ${cfg.diasRestantesTeste} dias'
             : 'Seu teste grátis terminou';
     final corpo = ListView(padding: EdgeInsets.zero, children: [
       Container(
         decoration: BoxDecoration(gradient: LinearGradient(colors: gradEscuro, begin: Alignment.topCenter, end: Alignment.bottomCenter)),
-        padding: const EdgeInsets.fromLTRB(20, 30, 20, 26),
+        padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
         child: Column(children: [
-          const Text('BarberBills Pro', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 8),
-          Text(_anual ? '${brl(precoAssinaturaProAnual)}/ano' : '${brl(precoAssinaturaPro)}/mês',
-              style: const TextStyle(color: Colors.white, fontSize: 34, fontWeight: FontWeight.w800)),
-          if (_anual)
-            Text('equivale a ${brl(precoAssinaturaProAnual / 12)}/mês', style: const TextStyle(color: Color(0xFFF2B33D), fontWeight: FontWeight.w700)),
+          const Text('Planos BarberBills', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700)),
           const SizedBox(height: 6),
           Text(status, style: const TextStyle(color: Color(0xFFC6D3E4))),
+          const SizedBox(height: 14),
+          SegmentedButton<bool>(
+            showSelectedIcon: false,
+            style: SegmentedButton.styleFrom(backgroundColor: Colors.white10, foregroundColor: Colors.white, selectedBackgroundColor: dourado, selectedForegroundColor: corSobreAcao),
+            segments: const [ButtonSegment(value: false, label: Text('Mensal')), ButtonSegment(value: true, label: Text('Anual'))],
+            selected: {_anual},
+            onSelectionChanged: (v) => setState(() => _anual = v.first),
+          ),
         ]),
       ),
       Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-        child: Row(children: [
-          Expanded(
-            child: _Plano(
-              titulo: 'Mensal',
-              preco: '${brl(precoAssinaturaPro)}/mês',
-              detalhe: 'Renova todo mês',
-              selecionado: !_anual,
-              onTap: () => setState(() => _anual = false),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: _Plano(
-              titulo: 'Anual',
-              preco: '${brl(precoAssinaturaProAnual)}/ano',
-              detalhe: _anualCompensa
-                  ? 'Economize ${((1 - precoAssinaturaProAnual / (precoAssinaturaPro * 12)) * 100).round()}%'
-                  : 'Pague uma vez por ano',
-              selecionado: _anual,
-              selo: _anualCompensa ? 'MAIS VANTAJOSO' : null,
-              onTap: () => setState(() => _anual = true),
-            ),
-          ),
-        ]),
+        padding: const EdgeInsets.fromLTRB(12, 14, 12, 4),
+        child: LayoutBuilder(builder: (context, box) {
+          final cards = [
+            for (final p in planosBarbearia)
+              _Plano(
+                titulo: p.nome,
+                preco: _anual ? '${brl(p.anual)}/ano' : '${brl(p.mensal)}/mês',
+                detalhe: '${p.limite == 1 ? '1 barbeiro' : 'Até ${p.limite} barbeiros'}'
+                    '${_anual ? '\nequivale a ${brl(p.anual / 12)}/mês' : ''}',
+                selecionado: _plano == p.id,
+                selo: atual?.id == p.id ? 'SEU PLANO' : (p.id == 'standard' ? 'MAIS ESCOLHIDO' : null),
+                onTap: () => setState(() => _plano = p.id),
+              ),
+          ];
+          if (box.maxWidth >= 620) {
+            return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              for (final c in cards) Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: c)),
+            ]);
+          }
+          return Column(children: [for (final c in cards) Padding(padding: const EdgeInsets.only(bottom: 8), child: c)]);
+        }),
       ),
+      _AvisoLimite(plano: escolhido),
       _DetalhesAssinatura(cfg: cfg),
       for (final t in const [
-        'Agenda por profissional e jornada de trabalho',
-        'Ordens de serviço (O.S.), caixa e comissões dos terceirizados',
-        'Estoque com entrada por nota fiscal',
-        'Contas a pagar e receber, fluxo de caixa e envio ao contador',
+        'Todas as funções de gestão: agenda, O.S., caixa, estoque, financeiro e comissões',
+        'O limite do plano conta barbeiros ativos (a mesma pessoa conta uma vez)',
         'App BarberBills grátis para seus clientes agendarem',
+        'Barbeiros com plano próprio (R\$ 9,90) não pagam nada a mais para a barbearia',
       ])
-        ListTile(leading: const Icon(Icons.check_circle, color: verdeOk), title: Text(t)),
+        ListTile(dense: true, leading: const Icon(Icons.check_circle, color: verdeOk), title: Text(t)),
       Padding(
         padding: const EdgeInsets.all(16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           FilledButton(
-            onPressed: (_ocupado || ativa)
+            onPressed: (_ocupado || mesmo)
                 ? null
                 : () async {
                     setState(() => _ocupado = true);
-                    final msg = await widget.servico.assinar(anual: _anual);
+                    final msg = await widget.servico.comprar(produto);
                     if (!mounted) return;
                     setState(() => _ocupado = false);
                     if (msg != null) aviso(context, msg);
                   },
-            child: Text(ativa ? 'Assinatura ativa' : (_anual ? 'Assinar plano anual' : 'Assinar plano mensal')),
+            child: Text(mesmo
+                ? 'Este é o seu plano'
+                : ativa
+                    ? 'Mudar para ${escolhido.nome} ${_anual ? 'anual' : 'mensal'}'
+                    : 'Assinar ${escolhido.nome} ${_anual ? 'anual' : 'mensal'}'),
           ),
           const SizedBox(height: 8),
-          Text('Cancele quando quiser pela Google Play.', textAlign: TextAlign.center, style: TextStyle(color: textoSuave)),
+          Text('Cancele quando quiser pela Google Play. Ao mudar de plano, o Google Play ajusta o valor proporcional.',
+              textAlign: TextAlign.center, style: TextStyle(color: textoSuave, fontSize: 12.5)),
           if (!kIsWeb && cfg.assinaturaStatus.isNotEmpty)
             TextButton.icon(
               onPressed: () => launchUrl(
                 Uri.parse('https://play.google.com/store/account/subscriptions?package=com.barberbill.pro'
-                    '${cfg.assinaturaPlano.isEmpty ? '' : '&sku=barberbill_pro_${cfg.assinaturaPlano}'}'),
+                    '${cfg.assinaturaProduto.isEmpty ? '' : '&sku=${cfg.assinaturaProduto}'}'),
                 mode: LaunchMode.externalApplication,
               ),
               icon: const Icon(Icons.manage_accounts_outlined),
-              label: const Text('Gerenciar assinatura no Google Play'),
+              label: const Text('Gerenciar ou cancelar no Google Play'),
             ),
           if (kIsWeb)
             Text('No computador, a assinatura é contratada pelo app BarberBills no celular Android (mesma conta).',
                 textAlign: TextAlign.center, style: TextStyle(color: textoSuave, fontSize: 12.5)),
+          const SizedBox(height: 8),
+          const _HistoricoPagamentos(),
           if (widget.bloqueado) ...[
             const SizedBox(height: 16),
             TextButton.icon(onPressed: () => auth.signOut(), icon: const Icon(Icons.logout), label: const Text('Sair')),
@@ -181,6 +201,60 @@ class _AssinaturaProPageState extends State<AssinaturaProPage> {
     ]);
     if (!widget.bloqueado) return corpo;
     return Scaffold(appBar: AppBar(title: const Text('Assinatura')), body: corpo);
+  }
+}
+
+/// Avisa quando o plano escolhido tem limite menor que os barbeiros ativos hoje.
+class _AvisoLimite extends StatelessWidget {
+  final PlanoBarbearia plano;
+  const _AvisoLimite({required this.plano});
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: col('profissionais').snapshots(),
+      builder: (c, s) {
+        final n = contarBarbeiros((s.data?.docs ?? <Doc>[]).map((d) => d.data()));
+        if (n <= plano.limite) return const SizedBox();
+        return Container(
+          margin: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(color: tintVermelho, borderRadius: BorderRadius.circular(12)),
+          child: Text(
+            'Você tem $n barbeiros ativos e o ${plano.nome} permite ${plano.limite}. '
+            'Ao assinar, os que passarem do limite ficam inativos (os dados são mantidos) até você escolher quem fica em Equipe.',
+            style: const TextStyle(color: vermelho, fontWeight: FontWeight.w600),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Histórico de pagamentos/renovações informados pelo Google Play (gravado pelo servidor).
+class _HistoricoPagamentos extends StatelessWidget {
+  const _HistoricoPagamentos();
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: col('assinatura_eventos').orderBy('em', descending: true).limit(24).snapshots(),
+      builder: (c, s) {
+        final docs = s.data?.docs ?? <Doc>[];
+        if (docs.isEmpty) return const SizedBox();
+        return Card(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const Padding(padding: EdgeInsets.fromLTRB(14, 12, 14, 4), child: Text('Histórico da assinatura', style: TextStyle(fontWeight: FontWeight.w800))),
+            for (final d in docs)
+              ListTile(
+                dense: true,
+                title: Text(str(d.data()['descricao'])),
+                subtitle: Text('${fmtDataHora(toDate(d.data()['em']) ?? DateTime.now())}'
+                    '${toDate(d.data()['validoAte']) == null ? '' : ' • válido até ${fmtData(toDate(d.data()['validoAte'])!)}'}'),
+                trailing: Text(str(d.data()['plano'])),
+              ),
+          ]),
+        );
+      },
+    );
   }
 }
 
@@ -269,7 +343,8 @@ class _DetalhesAssinatura extends StatelessWidget {
         padding: const EdgeInsets.all(14),
         child: Column(children: [
           linha('Situação', situacao),
-          linha('Plano', cfg.assinaturaPlano.isEmpty ? (pago ? 'BarberBills Pro' : '—') : 'BarberBills Pro ${cfg.assinaturaPlano}'),
+          linha('Plano', planoAtual(cfg) == null ? '—' : '${planoAtual(cfg)!.nome} ${cfg.assinaturaCiclo}'),
+          linha('Barbeiros permitidos', '${limiteBarbeiros(cfg)}'),
           if (cfg.trialInicio != null) linha('Início do teste', fmtData(cfg.trialInicio!)),
           if (cfg.trialAte != null) linha('Fim do teste', fmtData(cfg.trialAte!)),
           if (cfg.emTeste) linha('Dias restantes do teste', '${cfg.diasRestantesTeste}'),

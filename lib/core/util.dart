@@ -95,3 +95,6 @@ T? primeiroOuNulo<T>(Iterable<T> it) => it.isEmpty ? null : it.first;
 
 /// "Seg", "Ter"... para chips de data.
 String fmtDiaSemana(DateTime d) => const ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'][d.weekday - 1];
+
+/// Arredonda para centavos.
+double r2(double v) => (v * 100).roundToDouble() / 100;

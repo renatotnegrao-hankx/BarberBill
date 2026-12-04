@@ -90,7 +90,8 @@ class _ConviteBarbeiroPageState extends State<ConviteBarbeiroPage> {
 
 /// App Pro no perfil "barbeiro": só a agenda dele, as comissões dele e o perfil.
 class BarbeiroShell extends StatefulWidget {
-  const BarbeiroShell({super.key});
+  final bool voltar; // aberto a partir da área do barbeiro (várias barbearias)
+  const BarbeiroShell({super.key, this.voltar = false});
   @override
   State<BarbeiroShell> createState() => _BarbeiroShellState();
 }
@@ -121,6 +122,24 @@ class _BarbeiroShellState extends State<BarbeiroShell> {
     ];
     return Scaffold(
       body: Column(children: [
+        if (widget.voltar)
+          Material(
+            color: superficie2,
+            child: SafeArea(
+              bottom: false,
+              child: InkWell(
+                onTap: () => Navigator.maybePop(context),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 6, 12, 6),
+                  child: Row(children: [
+                    const Icon(Icons.arrow_back),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text('Todas as barbearias  ·  ${cfg.nome}', style: const TextStyle(fontWeight: FontWeight.w700))),
+                  ]),
+                ),
+              ),
+            ),
+          ),
         if (!cfg.ativa)
           Material(
             color: vermelho,
@@ -136,7 +155,7 @@ class _BarbeiroShellState extends State<BarbeiroShell> {
         Expanded(
           child: MediaQuery.removePadding(
             context: context,
-            removeTop: !cfg.ativa,
+            removeTop: !cfg.ativa || widget.voltar,
             child: IndexedStack(index: _aba, children: paginas),
           ),
         ),

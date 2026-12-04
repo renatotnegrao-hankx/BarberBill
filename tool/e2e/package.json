@@ -1,0 +1,1 @@
+{ "name": "e2e", "private": true, "type": "module", "dependencies": { "puppeteer": "^23.0.0", "firebase-admin": "^12.0.0" } }

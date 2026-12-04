@@ -4,3 +4,5 @@ build/
 *.iml
 .flutter-plugins*
 node_modules/
+tool/e2e/node_modules/
+tool/e2e/out/

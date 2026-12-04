@@ -20,6 +20,8 @@ import '../chat/chat_pages.dart';
 import '../core/agenda_service.dart';
 import '../core/config.dart';
 import '../core/perfil.dart' show ItemTema, BotaoTema;
+import '../core/planos.dart';
+import '../core/vinculos.dart';
 import '../core/demo.dart';
 import '../core/util.dart';
 import '../core/widgets.dart';
@@ -29,6 +31,7 @@ import 'agenda_pro.dart';
 import 'assinatura_pro.dart';
 import '../aluguel/aluguel.dart';
 import 'barbeiro_app.dart';
+import '../barbeiro/barbeiro_hub.dart';
 import 'bloqueio_page.dart';
 import 'caixa_page.dart';
 import 'comandas_page.dart';
@@ -57,6 +60,11 @@ class ProGate extends StatelessWidget {
             if (!us.hasData || !us.data!.exists) return Carregando(texto: 'Preparando sua conta...', acao: sair);
             final dados = us.data!.data()!;
             final bid = str(dados['barbeariaId']);
+            // App único, perfil "Barbeiro": área do barbeiro com todas as barbearias ligadas ao e-mail dele.
+            if (barbeiro) {
+              meuProfissionalId = null;
+              return const BarbeiroHub();
+            }
             if (dados['role'] == 'barbeiro' && bid.isNotEmpty) {
               meuProfissionalId = str(dados['profissionalId']);
               return BarbeariaScope(
@@ -217,6 +225,12 @@ class _ProShellState extends State<ProShell> {
         if (mounted) aviso(context, m);
       }
       ..iniciar();
+    // Garante o vínculo (por e-mail) de cada barbeiro da equipe — permite o barbeiro atender em várias barbearias.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || emDemonstracao) return;
+      final cfg = ConfigScope.of(context);
+      sincronizarVinculos(barbeariaNome: cfg.nome, endereco: cfg.endereco);
+    });
   }
 
   @override
@@ -603,7 +617,6 @@ class InicioProPage extends StatelessWidget {
           builder: (c, s) {
             final docs = (s.data?.docs ?? <Doc>[]).where((d) => d.data()['status'] != 'cancelado' && d.data()['tipo'] != 'bloqueio').toList();
             final deHoje = docs.where((d) => mesmoDia(toDate(d.data()['data'])!, hoje)).toList();
-                        final proxGeral = primeiroOuNulo(docs.where((d) => d.data()['status'] == 'agendado' && toDate(d.data()['data'])!.isAfter(agora)));
             final amanha = hoje.add(const Duration(days: 1));
             final pend = docs.where((d) =>
                 mesmoDia(toDate(d.data()['data'])!, amanha) && d.data()['status'] == 'agendado' && d.data()['confirmado'] != true).length;
@@ -638,48 +651,14 @@ class InicioProPage extends StatelessWidget {
                     Expanded(
                       child: ValueListenableBuilder<String?>(
                         valueListenable: barbeiroEmFoco,
-                        builder: (context, foco, _) {
-                        final usarFoco = foco != null;
-                        final prox = usarFoco
-                            ? primeiroOuNulo(docs.where((d) =>
-                                d.data()['profissionalId'] == foco &&
-                                d.data()['status'] == 'agendado' &&
-                                toDate(d.data()['data'])!.isAfter(agora)))
-                            : proxGeral;
-                        return AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 250),
-                        child: Container(
-                        key: ValueKey('prox_${foco ?? ''}_${prox?.id ?? ''}'),
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: superficie,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: linhaCor),
-                        ),
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text('Próximo cliente', style: TextStyle(color: textoSuave)),
-                          const SizedBox(height: 4),
-                          if (prox == null)
-                            Text(usarFoco ? 'Sem horários marcados' : '—', style: TextStyle(color: textoSuave))
-                          else ...[
-                            Text(str(prox.data()['clienteNome']), maxLines: 1, overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-                            Text(
-                              '${mesmoDia(toDate(prox.data()['data'])!, hoje) ? 'Hoje' : 'Amanhã'} às ${fmtHora(toDate(prox.data()['data'])!)}'
-                              ' · ${prox.data()['profissionalNome']}',
-                              style: const TextStyle(color: azulAcao, fontWeight: FontWeight.w600, fontSize: 13),
-                            ),
-                          ],
-                        ]),
-                      ),
-                        );
-                        },
+                        builder: (context, foco, _) => ProximoClienteCard(profissionalId: foco),
                       ),
                     ),
                   ]),
                 ))),
               ),
               const _AgendaDoBarbeiroEmFoco(),
+              AlertaEstoque(onTap: () => abrirTelaAzul(context, 'Estoque', const EstoquePage())),
               if (pend > 0)
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
@@ -973,7 +952,7 @@ class _MenuProPageState extends State<MenuProPage> {
           cor: azulMarinho,
           icone: Icons.workspace_premium,
           titulo: cfg.emTeste ? 'Teste grátis: ${cfg.diasRestantesTeste} dias' : 'Assinatura BarberBills Pro',
-          subtitulo: cfg.emTeste ? 'Depois, ${brl(precoAssinaturaPro)}/mês ou ${brl(precoAssinaturaProAnual)}/ano' : 'Ativa até ${cfg.assinaturaAte == null ? '-' : fmtData(cfg.assinaturaAte!)}',
+          subtitulo: cfg.emTeste ? 'Depois, planos a partir de R\$ 19,90/mês' : '${nomePlanoBarbearia(cfg)} até ${cfg.assinaturaAte == null ? '-' : fmtData(cfg.assinaturaAte!)}',
           destaque: cfg.emTeste,
           onTap: () => abrir('Assinatura', AssinaturaProPage(servico: widget.assinatura)),
         ),
@@ -1027,8 +1006,16 @@ class _TituloMenu extends StatelessWidget {
 
 
 /// Agenda de hoje do barbeiro escolhido no carrossel do Início.
-class _AgendaDoBarbeiroEmFoco extends StatelessWidget {
+/// Agenda do barbeiro selecionado no carrossel. Sempre abre no dia de hoje; dá para navegar entre os dias.
+class _AgendaDoBarbeiroEmFoco extends StatefulWidget {
   const _AgendaDoBarbeiroEmFoco();
+  @override
+  State<_AgendaDoBarbeiroEmFoco> createState() => _AgendaDoBarbeiroEmFocoState();
+}
+
+class _AgendaDoBarbeiroEmFocoState extends State<_AgendaDoBarbeiroEmFoco> {
+  DateTime _dia = inicioDia(DateTime.now());
+
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
@@ -1040,34 +1027,207 @@ class _AgendaDoBarbeiroEmFoco extends StatelessWidget {
           valueListenable: barbeiroEmFoco,
           builder: (context, foco, _) {
             final p = profs.firstWhere((d) => d.id == foco, orElse: () => profs.first);
+            final primeiro = str(p.data()['nome']).split(' ').first;
+            final hoje = mesmoDia(_dia, DateTime.now());
             return Padding(
               padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  Expanded(
-                    child: Text('Agenda de hoje — ${str(p.data()['nome']).split(' ').first}',
-                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-                  ),
-                  TextButton(
-                    onPressed: () => abrirTelaAzul(context, 'Agenda de ${str(p.data()['nome']).split(' ').first}', AgendaProPage(profissionalId: p.id)),
-                    child: const Text('Abrir agenda'),
-                  ),
-                ]),
-                Container(
-                  height: 460,
-                  clipBehavior: Clip.antiAlias,
-                  decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), border: Border.all(color: linhaCor)),
-                  child: AgendaEquipeView(
-                    key: ValueKey('ag_${p.id}'),
-                    profs: [p],
-                    dia: inicioDia(DateTime.now()),
-                    semana: false,
-                    aoAbrirDia: (_) {},
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 760),
+                  child: Container(
+                    decoration: BoxDecoration(color: superficie, borderRadius: BorderRadius.circular(16), border: Border.all(color: linhaCor)),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 10, 4, 0),
+                        child: Row(children: [
+                          AvatarProf(p.data(), raio: 16),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text('Agenda de $primeiro', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                          ),
+                          TextButton(
+                            onPressed: () => abrirTelaAzul(context, 'Agenda de $primeiro', AgendaProPage(profissionalId: p.id)),
+                            child: const Text('Abrir agenda'),
+                          ),
+                        ]),
+                      ),
+                      Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                        IconButton(
+                          tooltip: 'Dia anterior',
+                          icon: const Icon(Icons.chevron_left, color: azulAcao),
+                          onPressed: () => setState(() => _dia = _dia.subtract(const Duration(days: 1))),
+                        ),
+                        TextButton(
+                          onPressed: () async {
+                            final d = await escolherData(context, _dia);
+                            if (d != null) setState(() => _dia = inicioDia(d));
+                          },
+                          child: Text('${hoje ? 'Hoje, ' : '${fmtDiaSemana(_dia)}, '}${fmtData(_dia)}',
+                              style: const TextStyle(fontWeight: FontWeight.w700)),
+                        ),
+                        IconButton(
+                          tooltip: 'Próximo dia',
+                          icon: const Icon(Icons.chevron_right, color: azulAcao),
+                          onPressed: () => setState(() => _dia = _dia.add(const Duration(days: 1))),
+                        ),
+                        if (!hoje)
+                          TextButton(onPressed: () => setState(() => _dia = inicioDia(DateTime.now())), child: const Text('Hoje')),
+                      ]),
+                      const Divider(height: 1),
+                      AgendaDiaLista(key: ValueKey('ag_${p.id}_${_dia.millisecondsSinceEpoch}'), profissionalId: p.id, dia: _dia),
+                    ]),
                   ),
                 ),
-              ]),
+              ),
             );
           },
+        );
+      },
+    );
+  }
+}
+
+/// Lista dos atendimentos de um barbeiro num dia (horário, cliente, serviço e status).
+class AgendaDiaLista extends StatelessWidget {
+  final String profissionalId;
+  final DateTime dia;
+  const AgendaDiaLista({super.key, required this.profissionalId, required this.dia});
+
+  @override
+  Widget build(BuildContext context) {
+    final ini = inicioDia(dia);
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: agendamentosQ()
+          .where('data', isGreaterThanOrEqualTo: Timestamp.fromDate(ini))
+          .where('data', isLessThan: Timestamp.fromDate(ini.add(const Duration(days: 1))))
+          .orderBy('data')
+          .snapshots(),
+      builder: (c, s) {
+        if (s.hasError) return Padding(padding: const EdgeInsets.all(12), child: ErroTela(s.error));
+        if (!s.hasData) return const Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator()));
+        final itens = s.data!.docs.where((d) => d.data()['profissionalId'] == profissionalId && !const ['cancelado', 'recusado'].contains(d.data()['status'])).toList();
+        if (itens.isEmpty) {
+          return Padding(
+            padding: const EdgeInsets.all(20),
+            child: Text('Nenhum atendimento neste dia.', style: TextStyle(color: textoSuave)),
+          );
+        }
+        return Column(children: [
+          for (final d in itens) LinhaAgendamento(doc: d),
+        ]);
+      },
+    );
+  }
+}
+
+/// Uma linha de agendamento com a cor do status. Tocar abre as ações.
+class LinhaAgendamento extends StatelessWidget {
+  final Doc doc;
+  final String? extra; // ex.: nome da barbearia na agenda unificada do barbeiro
+  final VoidCallback? onTap;
+  const LinhaAgendamento({super.key, required this.doc, this.extra, this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final m = doc.data();
+    final ini = toDate(m['data'])!;
+    final fim = toDate(m['fim']);
+    final (fundo, borda, nomeStatus) = estiloStatus(statusDe(m));
+    final bloqueio = m['tipo'] == 'bloqueio';
+    return InkWell(
+      onTap: onTap ?? () => acoesAgendamento(context, doc),
+      child: Container(
+        margin: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        decoration: BoxDecoration(
+          color: fundo,
+          borderRadius: BorderRadius.circular(10),
+          border: Border(left: BorderSide(color: borda, width: 4)),
+        ),
+        child: Row(children: [
+          SizedBox(
+            width: 52,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(fmtHora(ini), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+              if (fim != null) Text(fmtHora(fim), style: TextStyle(color: textoSuave, fontSize: 12)),
+            ]),
+          ),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(bloqueio ? 'Horário bloqueado' : str(m['clienteNome']),
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+              Text(
+                [if (str(m['servicoNome']).isNotEmpty) str(m['servicoNome']), if (extra != null && extra!.isNotEmpty) extra!].join(' • '),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: textoSuave, fontSize: 13),
+              ),
+            ]),
+          ),
+          if (!bloqueio)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(color: superficie, borderRadius: BorderRadius.circular(20), border: Border.all(color: borda)),
+              child: Text(nomeStatus, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: borda)),
+            ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Próximo cliente do barbeiro selecionado: o próximo atendimento futuro, em qualquer dia.
+class ProximoClienteCard extends StatelessWidget {
+  final String? profissionalId;
+  const ProximoClienteCard({super.key, this.profissionalId});
+
+  @override
+  Widget build(BuildContext context) {
+    final agora = DateTime.now();
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: agendamentosQ()
+          .where('data', isGreaterThanOrEqualTo: Timestamp.fromDate(agora.subtract(const Duration(minutes: 1))))
+          .orderBy('data')
+          .limit(400)
+          .snapshots(),
+      builder: (c, s) {
+        final prox = primeiroOuNulo((s.data?.docs ?? <Doc>[]).where((d) {
+          final m = d.data();
+          return m['tipo'] != 'bloqueio' &&
+              m['status'] == 'agendado' &&
+              (profissionalId == null || m['profissionalId'] == profissionalId) &&
+              toDate(m['data'])!.isAfter(agora);
+        }));
+        final hoje = inicioDia(agora);
+        String quando(DateTime d) {
+          final dd = inicioDia(d).difference(hoje).inDays;
+          final dia = dd == 0 ? 'Hoje' : (dd == 1 ? 'Amanhã' : '${fmtDiaSemana(d)}, ${fmtDataCurta(d)}');
+          return '$dia às ${fmtHora(d)}';
+        }
+
+        return Container(
+          key: ValueKey('prox_${profissionalId ?? ''}_${prox?.id ?? ''}'),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(color: superficie, borderRadius: BorderRadius.circular(16), border: Border.all(color: linhaCor)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Próximo cliente', style: TextStyle(color: textoSuave)),
+            const SizedBox(height: 4),
+            if (!s.hasData)
+              const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2))
+            else if (prox == null)
+              Text('Nenhum atendimento futuro agendado', style: TextStyle(color: textoSuave))
+            else ...[
+              Text(str(prox.data()['clienteNome']),
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+              Text(quando(toDate(prox.data()['data'])!),
+                  style: const TextStyle(color: azulAcao, fontWeight: FontWeight.w700, fontSize: 13)),
+              Text(str(prox.data()['servicoNome']), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: textoSuave, fontSize: 13)),
+              const SizedBox(height: 2),
+              Text(estiloStatus(statusDe(prox.data())).$3,
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: estiloStatus(statusDe(prox.data())).$2)),
+            ],
+          ]),
         );
       },
     );

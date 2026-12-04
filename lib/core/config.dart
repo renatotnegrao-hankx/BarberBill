@@ -87,7 +87,9 @@ class AppConfig {
   final DateTime? trialAte;
   final DateTime? assinaturaAte;
   final DateTime? trialInicio;
-  final String assinaturaPlano; // mensal | anual
+  final String assinaturaPlano; // basic | standard | premium (antigas: mensal | anual)
+  final String assinaturaCiclo; // mensal | anual
+  final String assinaturaProduto; // ID do produto no Google Play
   final String assinaturaStatus; // estado informado pelo Google Play (servidor)
   final bool assinaturaRenova;
   final int antecedenciaCancelHoras; // cliente só cancela/reagenda com essa antecedência
@@ -116,6 +118,8 @@ class AppConfig {
     this.assinaturaAte,
     this.trialInicio,
     this.assinaturaPlano = '',
+    this.assinaturaCiclo = '',
+    this.assinaturaProduto = '',
     this.assinaturaStatus = '',
     this.assinaturaRenova = false,
     this.antecedenciaCancelHoras = 0,
@@ -182,6 +186,8 @@ class AppConfig {
       assinaturaAte: toDate(m['assinaturaAte']),
       trialInicio: toDate(m['trialInicio']) ?? toDate(m['criadoEm']),
       assinaturaPlano: str(m['assinaturaPlano']),
+      assinaturaCiclo: str(m['assinaturaCiclo']).isNotEmpty ? str(m['assinaturaCiclo']) : (const ['mensal', 'anual'].contains(str(m['assinaturaPlano'])) ? str(m['assinaturaPlano']) : ''),
+      assinaturaProduto: str(m['assinaturaProduto']),
       assinaturaStatus: str(m['assinaturaStatus']),
       assinaturaRenova: m['assinaturaRenova'] == true,
       antecedenciaCancelHoras: toInt(m['antecedenciaCancelHoras']),
@@ -341,7 +347,7 @@ ThemeData temaBarber() {
       thumbColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? corSobreAcao : textoSuave),
       trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? azulMarinho : superficie2),
     ),
-    floatingActionButtonTheme: FloatingActionButtonThemeData(backgroundColor: azulMarinho, foregroundColor: corSobreAcao, shape: const CircleBorder()),
+    floatingActionButtonTheme: FloatingActionButtonThemeData(backgroundColor: azulMarinho, foregroundColor: corSobreAcao, shape: const StadiumBorder()),
     tabBarTheme: TabBarThemeData(labelColor: _esc ? azulMarinho : douradoTexto, unselectedLabelColor: textoSuave, indicatorColor: azulMarinho, dividerColor: linhaCor),
   );
 }
