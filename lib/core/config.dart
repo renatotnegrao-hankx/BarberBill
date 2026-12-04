@@ -78,6 +78,9 @@ class AppConfig {
   final String endereco;
   final String cnpj;
   final String razaoSocial;
+  final String chavePix; // chave Pix da barbearia (QR code ao fechar O.S.)
+  final String pixNome; // nome do recebedor no Pix
+  final String pixCidade; // cidade do recebedor no Pix
   final String abre;
   final String fecha;
   final int intervalo;
@@ -108,6 +111,9 @@ class AppConfig {
     this.endereco = '',
     this.cnpj = '',
     this.razaoSocial = '',
+    this.chavePix = '',
+    this.pixNome = '',
+    this.pixCidade = '',
     this.abre = '09:00',
     this.fecha = '19:00',
     this.intervalo = 30,
@@ -176,6 +182,9 @@ class AppConfig {
       lng: (m['lng'] is num) ? (m['lng'] as num).toDouble() : null,
       cnpj: str(m['cnpj']),
       razaoSocial: str(m['razaoSocial']),
+      chavePix: str(m['chavePix']),
+      pixNome: str(m['pixNome']),
+      pixCidade: str(m['pixCidade']),
       abre: str(m['abre']).isEmpty ? '09:00' : str(m['abre']),
       fecha: str(m['fecha']).isEmpty ? '19:00' : str(m['fecha']),
       intervalo: toInt(m['intervalo']) <= 0 ? 30 : toInt(m['intervalo']),

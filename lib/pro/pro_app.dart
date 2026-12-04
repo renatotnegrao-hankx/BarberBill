@@ -17,6 +17,7 @@ import '../admin/produtos_page.dart';
 import '../admin/servicos_page.dart';
 import '../auth/login_page.dart';
 import '../chat/chat_pages.dart';
+import '../core/abas.dart';
 import '../core/agenda_service.dart';
 import '../core/config.dart';
 import '../core/perfil.dart' show ItemTema, BotaoTema;
@@ -239,8 +240,19 @@ class _ProShellState extends State<ProShell> {
     super.dispose();
   }
 
-  void _ir(int i) => setState(() => _aba = i);
+  late final _pilhas = PilhasAbas(5, () {
+    if (mounted) setState(() {});
+  });
+
+  void _ir(int i) {
+    if (i == _aba) {
+      _pilhas.irParaRaiz(i); // tocar de novo na aba atual volta ao começo dela
+    } else {
+      setState(() => _aba = i);
+    }
+  }
   int _secao = 0;
+  final _heroiDesk = MaterialApp.createMaterialHeroController();
 
   /// Versão para computador (navegador) e tablet deitado: menu lateral com todos os módulos.
   Widget _desktop(AppConfig cfg) {
@@ -390,7 +402,18 @@ class _ProShellState extends State<ProShell> {
                 alignment: Alignment.topCenter,
                 child: ConstrainedBox(
                   constraints: BoxConstraints(maxWidth: atual.$2 == 'Agenda' || atual.$2 == 'Início' ? double.infinity : 1100),
-                  child: Material(color: fundoApp, child: KeyedSubtree(key: ValueKey(_secao), child: atual.$4())),
+                  child: Material(
+                    color: fundoApp,
+                    // Telas abertas dentro da seção ficam na área de conteúdo: o menu lateral continua visível.
+                    child: HeroControllerScope(
+                      controller: _heroiDesk,
+                      child: Navigator(
+                        key: ValueKey('secao_$_secao'),
+                        pages: [MaterialPage<void>(key: ValueKey('raiz_secao_$_secao'), child: atual.$4())],
+                        onDidRemovePage: (_) {},
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -411,7 +434,7 @@ class _ProShellState extends State<ProShell> {
       const CaixaPage(),
       MenuProPage(assinatura: _assinatura),
     ];
-    return Scaffold(
+    return _pilhas.comVoltar(aba: _aba, irParaPrimeira: () => setState(() => _aba = 0), child: Scaffold(
       body: Column(children: [
         if (emDemonstracao) const _FaixaDemo(),
         if (!cfg.ativa)
@@ -439,12 +462,12 @@ class _ProShellState extends State<ProShell> {
           child: MediaQuery.removePadding(
             context: context,
             removeTop: !cfg.ativa || emDemonstracao,
-            child: IndexedStack(index: _aba, children: paginas),
+            child: IndexedStack(index: _aba, children: [for (var i = 0; i < paginas.length; i++) _pilhas.aba(i, paginas[i])]),
           ),
         ),
       ]),
       bottomNavigationBar: _BarraInferior(aba: _aba, onTap: _ir),
-    );
+    ));
   }
 }
 
@@ -622,6 +645,7 @@ class InicioProPage extends StatelessWidget {
                 mesmoDia(toDate(d.data()['data'])!, amanha) && d.data()['status'] == 'agendado' && d.data()['confirmado'] != true).length;
             return Column(children: [
               if (MediaQuery.sizeOf(context).width >= 900) _BarbeirosGrade(agendamentosHoje: deHoje) else _BarbeirosHoje(agendamentosHoje: deHoje),
+              const _AgendaDoBarbeiroEmFoco(),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 child: Align(alignment: Alignment.centerLeft, child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 760), child: IntrinsicHeight(
@@ -657,7 +681,6 @@ class InicioProPage extends StatelessWidget {
                   ]),
                 ))),
               ),
-              const _AgendaDoBarbeiroEmFoco(),
               AlertaEstoque(onTap: () => abrirTelaAzul(context, 'Estoque', const EstoquePage())),
               if (pend > 0)
                 Padding(
@@ -719,9 +742,7 @@ class InicioProPage extends StatelessWidget {
   }
 }
 
-/// Modo "um só celular": carrossel de barbeiros no Início. O do meio fica maior e destacado;
-/// os laterais ficam menores. Tocando num lateral, ele vem para o meio; tocando no do meio, abre a agenda dele.
-/// Barbeiro em destaque no carrossel do Início (o "Próximo cliente" acompanha).
+/// Barbeiro selecionado no Início (lado a lado). A agenda logo abaixo e o "Próximo cliente" acompanham.
 final barbeiroEmFoco = ValueNotifier<String?>(null);
 
 class _BarbeirosHoje extends StatefulWidget {
@@ -758,12 +779,19 @@ class _AnelGoogle extends StatelessWidget {
 }
 
 class _BarbeirosHojeState extends State<_BarbeirosHoje> {
-  final _pagina = PageController(viewportFraction: .42);
-  int _atual = 0;
+  void _mudouFoco() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    barbeiroEmFoco.addListener(_mudouFoco);
+  }
 
   @override
   void dispose() {
-    _pagina.dispose();
+    barbeiroEmFoco.removeListener(_mudouFoco);
     super.dispose();
   }
 
@@ -775,111 +803,65 @@ class _BarbeirosHojeState extends State<_BarbeirosHoje> {
       builder: (c, s) {
         final profs = (s.data?.docs ?? <Doc>[]).where((d) => d.data()['ativo'] != false).toList();
         if (profs.isEmpty) return const SizedBox();
-        if (_atual >= profs.length) _atual = 0;
-        final idFoco = profs[_atual].id;
+        final idFoco = profs.any((p) => p.id == barbeiroEmFoco.value) ? barbeiroEmFoco.value! : profs.first.id;
         if (barbeiroEmFoco.value != idFoco) {
           WidgetsBinding.instance.addPostFrameCallback((_) => barbeiroEmFoco.value = idFoco);
         }
         return Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Column(children: [
-            const Text('Barbeiros hoje', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-            Text('Deslize para o lado · toque no do meio para abrir a agenda',
-                style: TextStyle(color: textoSuave, fontSize: 12)),
-            SizedBox(
-              height: 210,
-              child: PageView.builder(
-                controller: _pagina,
-                itemCount: profs.length,
-                onPageChanged: (i) {
-                  setState(() => _atual = i);
-                  barbeiroEmFoco.value = profs[i].id;
-                },
-                itemBuilder: (context, i) {
-                  final p = profs[i];
-                  final nome = str(p.data()['nome']);
-                  final meus = widget.agendamentosHoje.where((a) => a.data()['profissionalId'] == p.id).toList()
-                    ..sort((a, b) => toDate(a.data()['data'])!.compareTo(toDate(b.data()['data'])!));
-                  final feitos = meus.where((a) => a.data()['status'] == 'concluido').length;
-                  final prox = primeiroOuNulo(meus.where((a) => a.data()['status'] == 'agendado' && toDate(a.data()['data'])!.isAfter(agora)));
-                  final (fundo, forte) = _coresGoogle[i % _coresGoogle.length];
-                  return AnimatedBuilder(
-                    animation: _pagina,
-                    builder: (context, _) {
-                      final pagina = _pagina.hasClients && _pagina.position.haveDimensions ? (_pagina.page ?? _atual.toDouble()) : _atual.toDouble();
-                      final dist = (pagina - i).abs().clamp(0.0, 1.0).toDouble();
-                      final escala = 1 - dist * .3;
-                      final centro = dist < .5;
-                      return Center(
-                        child: Transform.scale(
-                          scale: escala,
-                          child: Opacity(
-                            opacity: 1 - dist * .35,
-                            child: GestureDetector(
-                              onTap: () {
-                                if (i == _atual) {
-                                  abrirTelaAzul(context, 'Agenda dos barbeiros', AgendaProPage(profissionalId: p.id, fixo: true));
-                                } else {
-                                  _pagina.animateToPage(i, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
-                                }
-                              },
-                              child: Container(
-                                width: 150,
-                                padding: const EdgeInsets.fromLTRB(8, 12, 8, 10),
-                                decoration: BoxDecoration(
-                                  color: fundo,
-                                  borderRadius: BorderRadius.circular(24),
-                                  border: centro ? Border.all(color: forte, width: 2) : null,
-                                  boxShadow: centro ? [BoxShadow(color: forte.withAlpha(70), blurRadius: 16, offset: const Offset(0, 8))] : null,
-                                ),
-                                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                                  _AnelGoogle(child: AvatarProf(p.data(), raio: 32)),
-                                  const SizedBox(height: 6),
-                                  Text(nome, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: forte)),
-                                  Text('${meus.length} hoje · $feitos feito(s)', style: TextStyle(color: textoSuave, fontSize: 12)),
-                                  Text(
-                                    prox == null
-                                        ? 'Livre agora'
-                                        : 'Próx.: ${fmtHora(toDate(prox.data()['data'])!)} ${str(prox.data()['clienteNome']).split(' ').first}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(color: prox == null ? verdeOk : azulAcao, fontSize: 12, fontWeight: FontWeight.w600),
-                                  ),
-                                  if (centro) ...[
-                                    const SizedBox(height: 6),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                                      decoration: BoxDecoration(color: forte, borderRadius: BorderRadius.circular(20)),
-                                      child: const Text('Ver agenda', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
-                                    ),
-                                  ],
-                                ]),
-                              ),
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  );
-                },
-              ),
-            ),
-            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              for (var i = 0; i < profs.length; i++)
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  margin: const EdgeInsets.symmetric(horizontal: 3),
-                  width: i == _atual ? 18 : 7,
-                  height: 7,
-                  decoration: BoxDecoration(
-                    color: i == _atual ? _coresGoogle[i % 4].$2 : _coresGoogle[i % 4].$2.withAlpha(85),
-                    borderRadius: BorderRadius.circular(9),
-                  ),
-                ),
-            ]),
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Barbeiros', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            Text('Toque no barbeiro para ver a agenda dele aqui embaixo', style: TextStyle(color: textoSuave, fontSize: 12)),
+            const SizedBox(height: 8),
+            LayoutBuilder(builder: (context, box) {
+              const espacoEntre = 8.0;
+              final n = profs.length;
+              final largura = ((box.maxWidth - espacoEntre * (n - 1)) / n).clamp(84.0, 150.0);
+              final linha = Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                for (var i = 0; i < n; i++) ...[
+                  if (i > 0) const SizedBox(width: espacoEntre),
+                  SizedBox(width: largura, child: _cartao(profs[i], i, profs[i].id == idFoco, agora)),
+                ],
+              ]);
+              final cabe = largura * n + espacoEntre * (n - 1) <= box.maxWidth + .5;
+              return cabe ? linha : SingleChildScrollView(scrollDirection: Axis.horizontal, child: linha);
+            }),
           ]),
         );
       },
+    );
+  }
+
+  Widget _cartao(Doc p, int i, bool sel, DateTime agora) {
+    final nome = str(p.data()['nome']).split(' ').first;
+    final meus = widget.agendamentosHoje.where((a) => a.data()['profissionalId'] == p.id).toList()
+      ..sort((a, b) => toDate(a.data()['data'])!.compareTo(toDate(b.data()['data'])!));
+    final prox = primeiroOuNulo(meus.where((a) => a.data()['status'] == 'agendado' && toDate(a.data()['data'])!.isAfter(agora)));
+    final (fundo, forte) = _coresGoogle[i % _coresGoogle.length];
+    return Material(
+      color: sel ? fundo : superficie,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: sel ? forte : linhaCor, width: sel ? 2 : 1),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: () => barbeiroEmFoco.value = p.id,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(6, 10, 6, 8),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            sel ? _AnelGoogle(child: AvatarProf(p.data(), raio: 24)) : Padding(padding: const EdgeInsets.all(5.5), child: AvatarProf(p.data(), raio: 24)),
+            const SizedBox(height: 4),
+            Text(nome, maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: sel ? forte : textoApp)),
+            Text('${meus.length} hoje', style: TextStyle(color: textoSuave, fontSize: 11.5)),
+            Text(prox == null ? 'Livre' : 'Próx. ${fmtHora(toDate(prox.data()['data'])!)}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: prox == null ? verdeOk : azulAcao, fontSize: 11.5, fontWeight: FontWeight.w600)),
+          ]),
+        ),
+      ),
     );
   }
 }

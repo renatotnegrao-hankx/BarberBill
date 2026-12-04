@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../aluguel/aluguel.dart';
+import '../core/abas.dart';
 import '../core/agenda_service.dart';
 import '../core/config.dart';
 import '../core/perfil.dart' show ItemTema, escolherPerfil;
@@ -126,6 +127,17 @@ class BarbeiroHub extends StatefulWidget {
 class _BarbeiroHubState extends State<BarbeiroHub> {
   int _aba = 0;
   final _assinatura = AssinaturaProService(barbeiro: true);
+  late final _pilhas = PilhasAbas(5, () {
+    if (mounted) setState(() {});
+  });
+
+  void _ir(int i) {
+    if (i == _aba) {
+      _pilhas.irParaRaiz(i);
+    } else {
+      setState(() => _aba = i);
+    }
+  }
 
   @override
   void initState() {
@@ -162,11 +174,11 @@ class _BarbeiroHubState extends State<BarbeiroHub> {
               _FinanceiroBarbeiro(vinculos: vinculos, plano: plano, irParaPlano: () => setState(() => _aba = 4)),
               _PerfilBarbeiroHub(conta: conta, servico: _assinatura, vinculos: vinculos),
             ];
-            return Scaffold(
-              body: IndexedStack(index: _aba, children: paginas),
+            return _pilhas.comVoltar(aba: _aba, irParaPrimeira: () => setState(() => _aba = 0), child: Scaffold(
+              body: IndexedStack(index: _aba, children: [for (var i = 0; i < paginas.length; i++) _pilhas.aba(i, paginas[i])]),
               bottomNavigationBar: NavigationBar(
                 selectedIndex: _aba,
-                onDestinationSelected: (i) => setState(() => _aba = i),
+                onDestinationSelected: _ir,
                 destinations: const [
                   NavigationDestination(icon: Icon(Icons.calendar_month_outlined), selectedIcon: Icon(Icons.calendar_month), label: 'Agenda'),
                   NavigationDestination(icon: Icon(Icons.store_outlined), selectedIcon: Icon(Icons.store), label: 'Barbearias'),
@@ -175,7 +187,7 @@ class _BarbeiroHubState extends State<BarbeiroHub> {
                   NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Perfil'),
                 ],
               ),
-            );
+            ));
           },
         );
       },
@@ -188,8 +200,7 @@ class _BarbeiroHubState extends State<BarbeiroHub> {
 /// Entra numa barbearia específica (agenda em grade, novo agendamento, bloqueios, comissões daquela casa).
 void entrarNaBarbearia(BuildContext context, Vinculo v) {
   meuProfissionalId = v.profissionalId;
-  Navigator.push(
-    context,
+  Navigator.of(context, rootNavigator: true).push(
     MaterialPageRoute(
       builder: (_) => BarbeariaScope(
         id: v.barbeariaId,

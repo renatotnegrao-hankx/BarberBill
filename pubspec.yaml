@@ -25,6 +25,7 @@ dependencies:
   url_launcher: ^6.3.1
   geolocator: ^14.0.2
   shared_preferences: ^2.3.2
+  qr_flutter: ^4.1.0
 
 # Google Play exige a Biblioteca Play Faturamento 8+ (in_app_purchase_android 0.5.x)
 dependency_overrides:

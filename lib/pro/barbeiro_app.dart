@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
+import '../core/abas.dart';
 import '../core/config.dart';
 import '../core/perfil.dart' show ItemTema;
 import '../core/util.dart';
@@ -98,6 +99,17 @@ class BarbeiroShell extends StatefulWidget {
 
 class _BarbeiroShellState extends State<BarbeiroShell> {
   int _aba = 0;
+  late final _pilhas = PilhasAbas(4, () {
+    if (mounted) setState(() {});
+  });
+
+  void _ir(int i) {
+    if (i == _aba) {
+      _pilhas.irParaRaiz(i);
+    } else {
+      setState(() => _aba = i);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -120,7 +132,7 @@ class _BarbeiroShellState extends State<BarbeiroShell> {
       const LocatarioHomePage(),
       Scaffold(appBar: barraAzul(context, 'Perfil'), body: const _PerfilBarbeiro()),
     ];
-    return Scaffold(
+    return _pilhas.comVoltar(aba: _aba, irParaPrimeira: () => setState(() => _aba = 0), child: Scaffold(
       body: Column(children: [
         if (widget.voltar)
           Material(
@@ -156,13 +168,13 @@ class _BarbeiroShellState extends State<BarbeiroShell> {
           child: MediaQuery.removePadding(
             context: context,
             removeTop: !cfg.ativa || widget.voltar,
-            child: IndexedStack(index: _aba, children: paginas),
+            child: IndexedStack(index: _aba, children: [for (var i = 0; i < paginas.length; i++) _pilhas.aba(i, paginas[i])]),
           ),
         ),
       ]),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _aba,
-        onDestinationSelected: (i) => setState(() => _aba = i),
+        onDestinationSelected: _ir,
         destinations: const [
           NavigationDestination(icon: Icon(Icons.calendar_month_outlined), selectedIcon: Icon(Icons.calendar_month), label: 'Agenda'),
           NavigationDestination(icon: Icon(Icons.payments_outlined), selectedIcon: Icon(Icons.payments), label: 'Comissões'),
@@ -170,7 +182,7 @@ class _BarbeiroShellState extends State<BarbeiroShell> {
           NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Perfil'),
         ],
       ),
-    );
+    ));
   }
 }
 

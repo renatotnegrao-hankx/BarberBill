@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../core/agenda_service.dart';
 import '../core/config.dart';
 import '../core/os_service.dart';
+import '../core/pix_qr.dart';
 import '../core/util.dart';
 import '../core/widgets.dart';
 
@@ -313,13 +314,17 @@ class _ComandaPageState extends State<ComandaPage> {
   Future<void> _fechar(Map<String, dynamic> c) async {
     if (OsService.itensDe(c).isEmpty) return aviso(context, 'Lance pelo menos um serviço ou produto antes de fechar.');
     String forma = formasPagamento.contains(str(c['formaPagamento'])) ? str(c['formaPagamento']) : 'Pix';
+    final cfg = ConfigScope.of(context);
+    final total = OsService.total(c);
+    final codigoPix = codigoPixBarbearia(cfg, total, txid: 'OS${c['numero'] ?? ''}');
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setS) => AlertDialog(
           title: Text('Fechar O.S. nº ${c['numero']}'),
-          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Total: ${brl(OsService.total(c))}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+          content: SingleChildScrollView(
+           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Total: ${brl(total)}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
             espaco,
             DropdownButtonFormField<String>(
               initialValue: forma,
@@ -328,10 +333,29 @@ class _ComandaPageState extends State<ComandaPage> {
               onChanged: (v) => setS(() => forma = v ?? forma),
             ),
             espaco,
+            if (forma == 'Pix' && codigoPix != null) ...[
+              Center(child: PixQrCard(codigo: codigoPix, valor: total, chave: cfg.chavePix)),
+              const SizedBox(height: 6),
+              Text('Mostre o QR code ao cliente. Feche a O.S. depois de conferir o Pix na sua conta.',
+                  style: TextStyle(color: textoSuave, fontSize: 13)),
+              espaco,
+            ],
+            if (forma == 'Pix' && codigoPix == null) ...[
+              Card(
+                margin: EdgeInsets.zero,
+                child: ListTile(
+                  leading: const Icon(Icons.qr_code_2),
+                  title: const Text('Cadastre a chave Pix'),
+                  subtitle: const Text('Em Menu › Empresa › Pix da barbearia, para o QR code aparecer aqui.'),
+                ),
+              ),
+              espaco,
+            ],
             Text('Ao fechar, o valor entra no caixa, os produtos saem do estoque e as comissões são lançadas. '
                 'Depois de fechada, a O.S. não pode ser alterada (só estornada).',
                 style: TextStyle(color: textoSuave, fontSize: 13)),
-          ]),
+           ]),
+          ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Voltar')),
             FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Fechar O.S.')),
@@ -342,9 +366,9 @@ class _ComandaPageState extends State<ComandaPage> {
     if (ok != true) return;
     setState(() => _salvando = true);
     try {
-      final total = await OsService.fechar(widget.id, formaPagamento: forma);
+      final lancado = await OsService.fechar(widget.id, formaPagamento: forma);
       if (!mounted) return;
-      aviso(context, 'O.S. fechada: ${brl(total)} lançado no caixa.');
+      aviso(context, 'O.S. fechada: ${brl(lancado)} lançado no caixa.');
     } catch (e) {
       if (mounted) aviso(context, e.toString().replaceFirst('Exception: ', ''));
     } finally {
