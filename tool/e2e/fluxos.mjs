@@ -46,7 +46,7 @@ await db.doc(`users/${uDono2}`).set({ role: 'dono', barbeariaId: 'BC', nome: 'An
 await db.doc(`users/${uBarb}`).set({ role: 'cliente', nome: 'Rafael Multi' });
 await db.doc(`users/${uCli}`).set({ role: 'cliente', nome: 'João Cliente', barbeariaFavorita: 'BT', favoritas: ['BT'] });
 const cfg = { abre: '08:00', fecha: '20:00', diasAbertos: [1, 2, 3, 4, 5, 6, 7], trialAte: T(agora + 20 * D), trialInicio: T(agora - 10 * D), assinaturaAte: null, antecedenciaCancelHoras: 2 };
-await B.doc('BT').set({ ...cfg, donoUid: uDono, nome: 'Barbearia Teste', endereco: 'Rua A, 10 - Centro', proximaComanda: 1002 });
+await B.doc('BT').set({ ...cfg, donoUid: uDono, nome: 'Barbearia Teste', endereco: 'Rua A, 10 - Centro', proximaComanda: 1002, chavePix: 'pix@barbeariateste.com', pixCidade: 'São Paulo' });
 await B.doc('BC').set({ ...cfg, donoUid: uDono2, nome: 'Barbearia Centro', endereco: 'Av. B, 200' });
 await db.doc(`testes/${uDono}`).set({ barbeariaId: 'BT' });
 await B.doc('BT/profissionais/P1').set({ nome: 'Rafael', email: 'multi@teste.com', comissaoPct: 50, ativo: true });
@@ -173,6 +173,7 @@ try {
   const l = await rotulos(p);
   confere('Início: próximo cliente do barbeiro em foco é o atendimento futuro (mesmo em outro dia)', l.some((x) => /Pedro Futuro|Maria Hoje|João Cliente/.test(x)), JSON.stringify(l.filter((x) => /Próximo|Pedro|Maria|João/.test(x))));
   confere('Início: agenda do barbeiro selecionado abre em Hoje', l.some((x) => /^Hoje, /.test(x)));
+  confere('Início: barbeiros lado a lado (sem carrossel)', l.some((x) => /Toque no barbeiro para ver a agenda/.test(x)));
   confere('Início: alerta de estoque crítico (Gel)', l.some((x) => /para repor/.test(x)));
   await p.mouse.wheel({ deltaY: 500 }); await foto(p, 'barbearia-inicio-agenda');
   // O.S.: lançar consumo e fechar
@@ -183,6 +184,7 @@ try {
   await toque(p, 'O.S. nº 1001', { espera: 2500 });
   confere('O.S.: tela com Lançar consumo e Fechar O.S.', await tem(p, /Lançar consumo/) && await tem(p, /Fechar O\.S\./));
   await foto(p, 'os-aberta');
+  confere('Menu de baixo continua visível dentro da O.S. aberta', (await rotulos(p)).some((x) => /^Caixa$/.test(x)) && (await rotulos(p)).some((x) => /^Agenda$/.test(x)));
   await toque(p, 'Lançar consumo', { espera: 1500 });
   await toque(p, 'Produto do estoque', { espera: 2500 });
   await toque(p, 'Pomada', { espera: 2000 });
@@ -192,6 +194,7 @@ try {
   await foto(p, 'os-com-produto');
   await toque(p, 'Fechar O.S.', { exato: true, espera: 1500 });
   await foto(p, 'os-fechar-dialogo');
+  confere('Fechar O.S. com Pix: mostra QR code com o valor (Pix de R$ 90,00) e copiar código', await tem(p, /Pix de R\$\s?90,00/) && await tem(p, /Copiar código/));
   const botoes = (await rotulos(p)).filter((x) => x === 'Fechar O.S.');
   if (botoes.length) {
     // o botão do diálogo é o último desenhado

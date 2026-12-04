@@ -27,6 +27,9 @@ class _ConfigPageState extends State<ConfigPage> {
   final _fecha = TextEditingController();
   final _intervalo = TextEditingController();
   final _antecedencia = TextEditingController();
+  final _chavePix = TextEditingController();
+  final _pixNome = TextEditingController();
+  final _pixCidade = TextEditingController();
   late List<int> _dias;
   bool _iniciado = false;
   bool _salvando = false;
@@ -58,6 +61,9 @@ class _ConfigPageState extends State<ConfigPage> {
     _fecha.text = c.fecha;
     _intervalo.text = '${c.intervalo}';
     _antecedencia.text = '${c.antecedenciaCancelHoras}';
+    _chavePix.text = c.chavePix;
+    _pixNome.text = c.pixNome;
+    _pixCidade.text = c.pixCidade;
     _dias = [...c.dias];
   }
 
@@ -93,6 +99,9 @@ class _ConfigPageState extends State<ConfigPage> {
         'intervalo': int.tryParse(_intervalo.text.trim()) ?? 30,
         'antecedenciaCancelHoras': (int.tryParse(_antecedencia.text.trim()) ?? 0).clamp(0, 72),
         'dias': _dias..sort(),
+        'chavePix': _chavePix.text.trim(),
+        'pixNome': _pixNome.text.trim(),
+        'pixCidade': _pixCidade.text.trim(),
       });
       if (mounted) aviso(context, 'Configurações salvas.');
     } catch (e) {
@@ -207,6 +216,17 @@ class _ConfigPageState extends State<ConfigPage> {
         ),
       ),
       espaco,
+      const SizedBox(height: 20),
+      const Text('Pix da barbearia', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+      const SizedBox(height: 4),
+      Text('Ao fechar uma O.S. com Pix, o app mostra o QR code com o valor para o cliente pagar.',
+          style: TextStyle(color: textoSuave, fontSize: 13)),
+      espaco,
+      TextField(controller: _chavePix, decoration: rotulo('Chave Pix', ajuda: 'CPF, CNPJ, celular, e-mail ou chave aleatória')),
+      espaco,
+      TextField(controller: _pixNome, decoration: rotulo('Nome do recebedor', ajuda: 'Como está no banco. Vazio = nome da barbearia')),
+      espaco,
+      TextField(controller: _pixCidade, decoration: rotulo('Cidade do recebedor')),
       const SizedBox(height: 20),
       const Text('Dados para o contador', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
       espaco,
