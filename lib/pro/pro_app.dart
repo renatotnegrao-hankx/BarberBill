@@ -405,13 +405,10 @@ class _ProShellState extends State<ProShell> {
                   child: Material(
                     color: fundoApp,
                     // Telas abertas dentro da seção ficam na área de conteúdo: o menu lateral continua visível.
-                    child: HeroControllerScope(
-                      controller: _heroiDesk,
-                      child: Navigator(
-                        key: ValueKey('secao_$_secao'),
-                        pages: [MaterialPage<void>(key: ValueKey('raiz_secao_$_secao'), child: atual.$4())],
-                        onDidRemovePage: (_) {},
-                      ),
+                    child: navegadorInterno(
+                      chave: ValueKey('secao_$_secao'),
+                      heroi: _heroiDesk,
+                      raiz: MaterialPage<void>(key: ValueKey('raiz_secao_$_secao'), child: atual.$4()),
                     ),
                   ),
                 ),

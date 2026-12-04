@@ -19,14 +19,11 @@ class PilhasAbas {
   void _avisar() => WidgetsBinding.instance.addPostFrameCallback((_) => _mudou());
 
   /// Conteúdo da aba [i]: a tela inicial [raiz] e, por cima, as telas abertas a partir dela.
-  Widget aba(int i, Widget raiz) => HeroControllerScope(
-        controller: _herois[i],
-        child: Navigator(
-          key: chaves[i],
-          observers: [_obs[i]],
-          pages: [MaterialPage<void>(key: ValueKey('raiz_aba_$i'), child: raiz)],
-          onDidRemovePage: (_) {},
-        ),
+  Widget aba(int i, Widget raiz) => navegadorInterno(
+        chave: chaves[i],
+        heroi: _herois[i],
+        observadores: [_obs[i]],
+        raiz: MaterialPage<void>(key: ValueKey('raiz_aba_$i'), child: raiz),
       );
 
   bool podeVoltar(int i) => chaves[i].currentState?.canPop() ?? false;
@@ -60,3 +57,15 @@ class _Observador extends NavigatorObserver {
   @override
   void didReplace({Route? newRoute, Route? oldRoute}) => aoMudar();
 }
+
+/// Navegador dentro de uma área da tela (aba ou seção). O container de semântica impede que a
+/// tela aberta "esconda" do leitor de tela o que está fora dela (menu de baixo/lateral, faixas do topo).
+Widget navegadorInterno({Key? chave, required HeroController heroi, List<NavigatorObserver> observadores = const [], required Page<void> raiz}) =>
+    Semantics(
+      container: true,
+      explicitChildNodes: true,
+      child: HeroControllerScope(
+        controller: heroi,
+        child: Navigator(key: chave, observers: observadores, pages: [raiz], onDidRemovePage: (_) {}),
+      ),
+    );
