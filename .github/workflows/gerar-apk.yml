@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      apk_teste:
+        description: 'Gerar também um APK para teste (fica no ramo apk-teste)'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -117,6 +122,18 @@ jobs:
           grep -n "applicationId" "$GRADLE"
           flutter build appbundle --release -t lib/main_unico.dart --build-number ${{ github.run_number }} --build-name 2.1.${{ github.run_number }}
           cp build/app/outputs/bundle/release/app-release.aab BarberBill.aab
+
+      - name: APK para teste (só quando pedido manualmente)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.apk_teste }}
+        run: |
+          flutter build apk --release -t lib/main_unico.dart --build-number ${{ github.run_number }} --build-name 2.1.${{ github.run_number }}
+          V=2.1.${{ github.run_number }}
+          mkdir -p /tmp/apkteste && cp build/app/outputs/flutter-apk/app-release.apk /tmp/apkteste/BarberBills-v$V-teste.apk
+          cd /tmp/apkteste
+          git init -q -b apk-teste
+          git config user.name "github-actions"; git config user.email "actions@github.com"
+          git add . && git commit -q -m "APK de teste v$V"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" apk-teste
 
       - uses: actions/upload-artifact@v4
         with:
