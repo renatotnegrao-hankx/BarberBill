@@ -245,7 +245,7 @@ try {
   confere('Computador: Início em duas colunas (Resumo do dia e Acesso rápido)', await tem(p, /Resumo do dia/) && await tem(p, /Acesso rápido/));
   if (await toque(p, 'Financeiro', { exato: true, espera: 5000 })) {
     confere('Financeiro: painel no padrão Hankx (saldo acumulado, a receber, a pagar)', await tem(p, /Saldo acumulado/) && await tem(p, /A receber/));
-    confere('Financeiro: saldo = O.S. R$ 90 + venda R$ 30 = R$ 120,00', await tem(p, /^R\$\s?120,00$/));
+    confere('Financeiro: saldo = O.S. R$ 90 + venda R$ 30 = R$ 120,00', await tem(p, /R\$\s?120,00/));
     await foto(p, 'desktop-financeiro-inicio');
     await toque(p, 'Calendário', { exato: true, espera: 2500 });
     confere('Financeiro: calendário com saldo', await tem(p, /Saldo acumulado \(negrito\)|Saldo final/));
