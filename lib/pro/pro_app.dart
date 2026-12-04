@@ -18,9 +18,11 @@ import '../admin/servicos_page.dart';
 import '../auth/login_page.dart';
 import '../chat/chat_pages.dart';
 import '../core/abas.dart';
+import '../core/conta.dart';
+import '../core/pendentes.dart';
 import '../core/agenda_service.dart';
 import '../core/config.dart';
-import '../core/perfil.dart' show ItemTema, BotaoTema;
+import '../core/perfil.dart' show ItemTema, BotaoTema, perfilAtual, escolherPerfil;
 import '../core/planos.dart';
 import '../core/vinculos.dart';
 import '../core/demo.dart';
@@ -66,6 +68,12 @@ class ProGate extends StatelessWidget {
               meuProfissionalId = null;
               return const BarbeiroHub();
             }
+            // App único, perfil "Barbearia": só a barbearia de que este e-mail é dono.
+            // O mesmo e-mail pode ser cliente e/ou barbeiro: isso não muda o que aparece aqui.
+            if (appUnico) {
+              meuProfissionalId = null;
+              return _BarbeariaDoDono(uid: user.uid, bidSalva: dados['role'] == 'dono' ? bid : '', sair: sair);
+            }
             if (dados['role'] == 'barbeiro' && bid.isNotEmpty) {
               meuProfissionalId = str(dados['profissionalId']);
               return BarbeariaScope(
@@ -87,6 +95,40 @@ class ProGate extends StatelessWidget {
             );
           },
         );
+      },
+    );
+  }
+}
+
+/// Perfil "Barbearia" do app único: abre a barbearia cujo dono é este usuário.
+/// Se ainda não tem barbearia, mostra o cadastro (o convite de barbeiro fica no perfil "Barbeiro").
+class _BarbeariaDoDono extends StatelessWidget {
+  final String uid;
+  final String bidSalva;
+  final Widget sair;
+  const _BarbeariaDoDono({required this.uid, required this.bidSalva, required this.sair});
+
+  Widget _abrir(String bid) => BarbeariaScope(
+        id: bid,
+        builder: (context, cfg) {
+          if (!cfg.existe) return Carregando(texto: 'Carregando a barbearia...', acao: sair);
+          return ProShell(key: ValueKey(bid));
+        },
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    if (bidSalva.isNotEmpty) return _abrir(bidSalva);
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: db.collection('barbearias').where('donoUid', isEqualTo: uid).limit(1).snapshots(),
+      builder: (c, s) {
+        if (s.hasError) return Carregando(texto: 'Erro ao abrir sua barbearia.', acao: sair);
+        if (!s.hasData) return const Carregando(texto: 'Procurando sua barbearia...');
+        if (s.data!.docs.isEmpty) return const CriarBarbeariaPage();
+        final bid = s.data!.docs.first.id;
+        // Guarda no cadastro para as próximas entradas (o e-mail continua podendo ser cliente/barbeiro).
+        usersRef.doc(uid).set({'role': 'dono', 'barbeariaId': bid}, SetOptions(merge: true)).catchError((_) {});
+        return _abrir(bid);
       },
     );
   }
@@ -135,10 +177,19 @@ class _CriarBarbeariaPageState extends State<CriarBarbeariaPage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Cadastre sua barbearia'),
-        actions: [IconButton(onPressed: () => auth.signOut(), icon: const Icon(Icons.logout))],
+        actions: [
+          if (perfilAtual.value != null)
+            IconButton(tooltip: 'Trocar perfil', onPressed: () => escolherPerfil(null), icon: const Icon(Icons.swap_horiz)),
+          IconButton(tooltip: 'Sair', onPressed: () => auth.signOut(), icon: const Icon(Icons.logout)),
+        ],
       ),
       body: ListView(padding: const EdgeInsets.all(20), children: [
-        const Text('Comece seu teste grátis de 30 dias. Depois, R\$ 44,90 por mês ou R\$ 399,90 por ano.', style: TextStyle(fontSize: 16)),
+        Text('Você entrou com ${auth.currentUser?.email ?? 'seu e-mail'} no perfil Barbearia. '
+            'Este e-mail ainda não tem barbearia: cadastre a sua abaixo. '
+            'Se você é cliente ou barbeiro, toque em "Trocar perfil" no topo.',
+            style: TextStyle(color: textoSuave)),
+        espaco,
+        const Text('Comece seu teste grátis de 30 dias.', style: TextStyle(fontSize: 16)),
         espaco,
         TextField(controller: _nome, textCapitalization: TextCapitalization.words, decoration: rotulo('Nome da barbearia')),
         espaco,
@@ -361,6 +412,21 @@ class _ProShellState extends State<ProShell> {
                 item(i),
               ],
               const Divider(color: Color(0x22FFFFFF), height: 26),
+              compacto
+                  ? IconButton(tooltip: 'Trocar senha', onPressed: () => trocarSenha(context), icon: const Icon(Icons.lock_reset, color: textoMenu))
+                  : TextButton.icon(
+                      onPressed: () => trocarSenha(context),
+                      icon: const Icon(Icons.lock_reset, color: textoMenu, size: 18),
+                      label: const Text('Trocar senha', style: TextStyle(color: textoMenu)),
+                    ),
+              if (perfilAtual.value != null)
+                compacto
+                    ? IconButton(tooltip: 'Trocar perfil', onPressed: () => escolherPerfil(null), icon: const Icon(Icons.swap_horiz, color: textoMenu))
+                    : TextButton.icon(
+                        onPressed: () => escolherPerfil(null),
+                        icon: const Icon(Icons.swap_horiz, color: textoMenu, size: 18),
+                        label: const Text('Trocar perfil', style: TextStyle(color: textoMenu)),
+                      ),
               compacto
                   ? IconButton(tooltip: 'Sair', onPressed: () => auth.signOut(), icon: const Icon(Icons.logout, color: textoMenu))
                   : TextButton.icon(
@@ -660,6 +726,11 @@ class InicioProPage extends StatelessWidget {
             Text('$saudacao${nome.isEmpty ? '' : ', $nome'}!', style: TextStyle(fontSize: largo ? 28 : 26, fontWeight: FontWeight.w800)),
           ]),
         );
+        // Agendamentos de clientes esperando "aceitar/recusar" (de todos os barbeiros).
+        final pendentes = PendentesAceite(
+          fontes: [FontePendentes(barbeariaId: barbeariaId, profissionalId: meuProfissionalId)],
+          por: meuProfissionalId == null ? 'barbearia' : 'barbeiro',
+        );
         Widget tituloSecao(String t) => Padding(
               padding: const EdgeInsets.fromLTRB(12, 18, 12, 2),
               child: Text(t, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
@@ -837,6 +908,7 @@ class InicioProPage extends StatelessWidget {
           return ListView(padding: const EdgeInsets.only(bottom: 20), children: [
             if (faixaTeste != null) faixaTeste,
             saudacaoW,
+            pendentes,
             painel,
             gradeAtalhos,
           ]);
@@ -848,6 +920,7 @@ class InicioProPage extends StatelessWidget {
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 if (faixaTeste != null) faixaTeste,
                 saudacaoW,
+                pendentes,
                 painel,
               ]),
             ),
@@ -1074,6 +1147,7 @@ class _MenuProPageState extends State<MenuProPage> {
         CartaoMenu(cor: const Color(0xFF3F3F46), icone: Icons.block, titulo: 'Bloquear agenda', subtitulo: 'Folga, férias ou compromisso', onTap: () => abrir('Bloquear agenda', const BloqueioAgendaPage())),
         CartaoMenu(cor: const Color(0xFF3AA64C), icone: Icons.info_outline, titulo: 'Empresa', subtitulo: 'Nome, logo, endereço, horário e localização', onTap: () => abrir('Empresa', const ConfigPage())),
         const ItemTema(),
+        const ItensConta(),
         if (_admin)
           CartaoMenu(cor: const Color(0xFF3F3F46), icone: Icons.admin_panel_settings_outlined, titulo: 'Painel do administrador', subtitulo: 'Barbearias, testes, assinaturas e cortesias', onTap: () => abrir('Painel do administrador', const AdminSistemaPage())),
         const SizedBox(height: 8),

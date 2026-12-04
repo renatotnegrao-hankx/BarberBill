@@ -2,6 +2,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import '../core/abas.dart';
+import '../core/conta.dart';
+import '../core/pendentes.dart';
 import '../core/config.dart';
 import '../core/perfil.dart' show ItemTema;
 import '../core/util.dart';
@@ -124,6 +126,12 @@ class _BarbeiroShellState extends State<BarbeiroShell> {
           ),
         ]),
         body: Column(children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .45),
+            child: SingleChildScrollView(
+              child: PendentesAceite(fontes: [FontePendentes(barbeariaId: barbeariaId, profissionalId: meuProfissionalId)], por: 'barbeiro'),
+            ),
+          ),
           const _ProximoClienteBarbeiro(),
           Expanded(child: AgendaProPage(profissionalId: meuProfissionalId, fixo: true)),
         ]),
@@ -254,6 +262,7 @@ class _PerfilBarbeiro extends StatelessWidget {
               textAlign: TextAlign.center, style: TextStyle(color: textoSuave, fontSize: 12)),
           const SizedBox(height: 20),
           const ItemTema(),
+          const ItensConta(),
           const SizedBox(height: 8),
           FilledButton.icon(onPressed: () => auth.signOut(), icon: const Icon(Icons.logout), label: const Text('Sair')),
           TextButton(

@@ -7,6 +7,7 @@ import 'package:table_calendar/table_calendar.dart';
 import '../admin/servicos_page.dart' show resumoPacote;
 import '../auth/login_page.dart';
 import '../chat/chat_pages.dart';
+import '../core/conta.dart';
 import '../core/agenda_service.dart';
 import '../core/notificacoes.dart';
 import '../core/config.dart';
@@ -327,7 +328,7 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
           child: Image.asset('assets/logo.png', width: 38, height: 38, fit: BoxFit.contain),
         ),
         title: const Text('Minhas barbearias'),
-        actions: [const BotaoTema(), IconButton(tooltip: 'Sair', onPressed: () => auth.signOut(), icon: const Icon(Icons.logout))],
+        actions: [const BotaoTema(), IconButton(tooltip: 'Trocar senha', onPressed: () => trocarSenha(context), icon: const Icon(Icons.lock_reset)), IconButton(tooltip: 'Sair', onPressed: () => auth.signOut(), icon: const Icon(Icons.logout))],
       ),
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: db.collection('barbearias').snapshots(),
@@ -818,6 +819,7 @@ class _Perfil extends StatelessWidget {
         label: const Text('Minhas barbearias'),
       ),
       const SizedBox(height: 8),
+      const ItensConta(),
       TextButton.icon(
         onPressed: () => auth.signOut(),
         icon: const Icon(Icons.logout, color: vermelho),

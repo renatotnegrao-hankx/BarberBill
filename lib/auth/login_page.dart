@@ -63,8 +63,10 @@ class _LoginPageState extends State<LoginPage> {
 
   String _erroAuth(FirebaseAuthException e) => switch (e.code) {
         'invalid-email' => 'E-mail inválido.',
-        'user-not-found' || 'wrong-password' || 'invalid-credential' => 'E-mail ou senha incorretos.',
-        'email-already-in-use' => 'Este e-mail já tem cadastro. Use "Já tenho cadastro".',
+        'user-not-found' || 'wrong-password' || 'invalid-credential' =>
+          'E-mail ou senha incorretos. Se você já usa este e-mail em outro perfil (cliente, barbearia ou barbeiro), a senha é a mesma.',
+        'email-already-in-use' || 'ja-tem-cadastro' =>
+          'Este e-mail já tem cadastro (em outro perfil). Digite a mesma senha que você já usa para entrar também neste perfil, ou toque em "Esqueci minha senha".',
         'weak-password' => 'Senha fraca: use pelo menos 6 caracteres.',
         'network-request-failed' => 'Sem internet. Verifique a conexão.',
         _ => 'Erro: ${e.message ?? e.code}',
@@ -78,7 +80,28 @@ class _LoginPageState extends State<LoginPage> {
         await auth.signInWithEmailAndPassword(email: _email.text.trim(), password: _senha.text);
         return;
       }
-      final cred = await auth.createUserWithEmailAndPassword(email: _email.text.trim(), password: _senha.text);
+      final UserCredential cred;
+      try {
+        cred = await auth.createUserWithEmailAndPassword(email: _email.text.trim(), password: _senha.text);
+      } on FirebaseAuthException catch (e) {
+        if (e.code != 'email-already-in-use') rethrow;
+        // O mesmo e-mail pode ter vários perfis: com a senha certa, entra também neste perfil.
+        try {
+          await auth.signInWithEmailAndPassword(email: _email.text.trim(), password: _senha.text);
+        } on FirebaseAuthException {
+          throw FirebaseAuthException(code: 'ja-tem-cadastro');
+        }
+        if (widget.pro && !widget.barbeiro) {
+          final uid = auth.currentUser!.uid;
+          final temBarbearia = (await db.collection('barbearias').where('donoUid', isEqualTo: uid).limit(1).get()).docs.isNotEmpty;
+          if (!temBarbearia) await criarBarbearia(nomeBarbearia: _barbearia.text, telefone: _tel.text);
+        }
+        if (mounted) {
+          final perfil = widget.barbeiro ? 'Barbeiro' : (widget.pro ? 'Barbearia' : 'Cliente');
+          aviso(context, 'Este e-mail já tinha cadastro: você entrou com ele no perfil $perfil.');
+        }
+        return;
+      }
       await cred.user!.updateDisplayName(_nome.text.trim());
       await usersRef.doc(cred.user!.uid).set({
         'nome': _nome.text.trim(),
@@ -90,9 +113,12 @@ class _LoginPageState extends State<LoginPage> {
       if (widget.pro && !widget.barbeiro) {
         // Barbeiro convidado por uma barbearia: não cria barbearia nova (o app mostra o convite).
         var convidado = false;
-        try {
-          convidado = (await convitesRef.doc(_email.text.trim().toLowerCase()).get()).exists;
-        } catch (_) {}
+        // App único: o convite de barbeiro fica no perfil "Barbeiro"; aqui sempre cria a barbearia.
+        if (!widget.podeTrocarPerfil) {
+          try {
+            convidado = (await convitesRef.doc(_email.text.trim().toLowerCase()).get()).exists;
+          } catch (_) {}
+        }
         if (!convidado) {
           await criarBarbearia(nomeBarbearia: _barbearia.text, telefone: _tel.text);
         }
@@ -182,7 +208,7 @@ class _LoginPageState extends State<LoginPage> {
                         TextFormField(
                           controller: _barbearia,
                           textCapitalization: TextCapitalization.words,
-                          decoration: rotulo('Nome da barbearia', ajuda: 'É barbeiro convidado? Pode deixar em branco.'),
+                          decoration: rotulo('Nome da barbearia', ajuda: widget.podeTrocarPerfil ? null : 'É barbeiro convidado? Pode deixar em branco.'),
                         ),
                         espaco,
                       ],

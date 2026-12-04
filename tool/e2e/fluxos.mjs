@@ -62,6 +62,7 @@ await ag('BT', 'A1', 'P1', 'Rafael', dia(0, 19), 'Maria Hoje');
 await ag('BT', 'A2', 'P1', 'Rafael', dia(1, 10), 'João Cliente', uCli);
 await ag('BT', 'A3', 'P2', 'Diego', dia(3, 11), 'Pedro Futuro');
 await ag('BC', 'C1', 'Q1', 'Rafael', dia(1, 15), 'Lucas Centro');
+await ag('BT', 'A4', 'P2', 'Diego', dia(1, 8), 'Carla Nova', uDono2);
 await B.doc('BT/comandas/OS1').set({ numero: 1001, status: 'aberta', clienteNome: 'Bruno Balcão', profissionalId: 'P1', profissionalNome: 'Rafael', formaPagamento: 'Pix', criadaEm: T(agora - H),
   itens: [{ k: 1, tipo: 'servico', nome: 'Corte', valor: 50, qtd: 1, desconto: 0, servicoId: 'S1', profissionalId: 'P1', profissionalNome: 'Rafael' }] });
 await db.doc('vinculos/multi@teste.com/barbearias/BT').set({ barbeariaId: 'BT', barbeariaNome: 'Barbearia Teste', endereco: 'Rua A, 10 - Centro', profissionalId: 'P1', nome: 'Rafael', ativo: true });
@@ -171,8 +172,14 @@ try {
   confere('Barbearia: entra e vê o Início', await tem(p, /Próximo cliente/));
   await foto(p, 'barbearia-inicio');
   const l = await rotulos(p);
-  confere('Início: próximo cliente do barbeiro em foco é o atendimento futuro (mesmo em outro dia)', l.some((x) => /Pedro Futuro|Maria Hoje|João Cliente/.test(x)), JSON.stringify(l.filter((x) => /Próximo|Pedro|Maria|João/.test(x))));
+  confere('Início: próximo cliente do barbeiro em foco é o atendimento futuro (mesmo em outro dia)', l.some((x) => /Pedro Futuro|Maria Hoje|João Cliente|Carla Nova/.test(x)), JSON.stringify(l.filter((x) => /Próximo|Pedro|Maria|João|Carla/.test(x))));
   confere('Início: agenda do barbeiro selecionado abre em Hoje', l.some((x) => /^Hoje, /.test(x)));
+  confere('Início: pedidos de clientes aguardando resposta em destaque (2)', await tem(p, /2 agendamentos aguardando sua resposta/));
+  await foto(p, 'barbearia-pendentes');
+  await toque(p, 'Aceitar', { exato: true, espera: 3500 });
+  const a4 = await db.doc('barbearias/BT/agendamentos/A4').get();
+  confere('Início: Aceitar direto no cartão (Carla Nova aceita, cliente avisado)', a4.data().confirmado === true && a4.data().resposta === 'aceito' && a4.data().avisoCliente === true, JSON.stringify(a4.data().resposta));
+  confere('Início: cartão atualiza para 1 pendente', await tem(p, /1 agendamento aguardando sua resposta/));
   confere('Início: barbeiros lado a lado (sem carrossel)', l.some((x) => /Toque no barbeiro para ver a agenda/.test(x)));
   confere('Início: alerta de estoque crítico (Gel)', l.some((x) => /para repor/.test(x)));
   await p.mouse.wheel({ deltaY: 500 }); await foto(p, 'barbearia-inicio-agenda');
@@ -297,12 +304,12 @@ try {
   await foto(p, 'barbeiro-agenda-unificada');
   const conta = await db.doc(`barbeiros/${uBarb}`).get();
   confere('Barbeiro: conta própria criada com 30 dias de teste', conta.exists && conta.data().trialAte.toMillis() > agora + 29 * D);
-  await toque(p, 'João Cliente', { espera: 2500 });
-  await foto(p, 'barbeiro-acoes');
-  if (await toque(p, 'Aceitar atendimento', { espera: 3000 })) {
+  confere('Barbeiro: pedido do cliente em destaque no topo da agenda', await tem(p, /1 agendamento aguardando sua resposta/));
+  await foto(p, 'barbeiro-pendentes');
+  if (await toque(p, 'Aceitar', { exato: true, espera: 3500 })) {
     const a2 = await db.doc('barbearias/BT/agendamentos/A2').get();
-    confere('Barbeiro: aceita o atendimento (agenda da barbearia atualizada e aviso ao cliente)', a2.data().confirmado === true && a2.data().avisoCliente === true);
-  } else confere('Barbeiro: opção Aceitar atendimento', false);
+    confere('Barbeiro: aceita direto no cartão (agenda da barbearia atualizada e aviso ao cliente)', a2.data().confirmado === true && a2.data().avisoCliente === true);
+  } else confere('Barbeiro: botão Aceitar no cartão de pendentes', false);
   await toque(p, 'Lucas Centro', { espera: 2500 });
   if (await toque(p, 'Recusar atendimento', { espera: 2000 })) {
     await toque(p, 'Imprevisto pessoal', { espera: 800 });
@@ -324,6 +331,52 @@ try {
   await foto(p, 'barbeiro-perfil-plano');
   await p.close();
 } catch (e) { confere('Fluxo do barbeiro sem erros', false, e.stack); }
+
+// ================= MESMO E-MAIL, PERFIS DIFERENTES =================
+try {
+  const p = await abrir('cliente');
+  await entrar(p, 'dono@teste.com');
+  await espera(3000);
+  const l = await rotulos(p);
+  confere('Perfis: e-mail do dono entrando como Cliente vê só a área do cliente', !l.some((x) => /^Caixa$|Próximo cliente|Nova O\.S\./.test(x)) && l.some((x) => /barbearia/i.test(x)), JSON.stringify(l.slice(0, 12)));
+  await foto(p, 'perfil-dono-como-cliente');
+  await p.close();
+} catch (e) { confere('Perfis: dono como cliente sem erros', false, e.stack); }
+try {
+  const p = await abrir('barbearia');
+  await entrar(p, 'multi@teste.com');
+  confere('Perfis: e-mail do barbeiro entrando como Barbearia vê o cadastro da barbearia (não a agenda de barbeiro)', await tem(p, /Cadastre sua barbearia/) && !(await rotulos(p)).some((x) => /^Minha agenda$/.test(x)));
+  await foto(p, 'perfil-barbeiro-como-barbearia');
+  await p.close();
+} catch (e) { confere('Perfis: barbeiro como barbearia sem erros', false, e.stack); }
+try {
+  const p = await abrir('barbearia');
+  await tem(p, /E-mail|Entrar|cadastro/i, 10);
+  await toque(p, 'Criar uma conta', { exato: true, espera: 1500 });
+  await digitar(p, 'Seu nome', 'João Cliente');
+  await digitar(p, 'Nome da barbearia', 'Barbearia do João');
+  await digitar(p, 'E-mail', 'cliente@teste.com');
+  await digitar(p, 'Senha', 'teste123');
+  await toque(p, 'Começar teste grátis', { exato: true, espera: 7000 });
+  const dele = await db.collection('barbearias').where('donoUid', '==', uCli).get();
+  confere('Perfis: cliente cria barbearia com o mesmo e-mail e senha (sem "e-mail já cadastrado")', dele.size === 1 && dele.docs[0].data().nome === 'Barbearia do João', String(dele.size));
+  confere('Perfis: entra direto na barbearia nova', await tem(p, /Próximo cliente|Barbeiros|Barbearia do João/, 15));
+  await foto(p, 'perfil-cliente-cria-barbearia');
+  // Trocar senha (vale para todos os perfis)
+  await toque(p, 'Menu', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
+  if (await toque(p, 'Trocar senha', { exato: true, espera: 1500 })) {
+    await digitar(p, 'Senha atual', 'teste123');
+    await digitar(p, 'Nova senha', 'nova4567');
+    await digitar(p, 'Repita a nova senha', 'nova4567');
+    await foto(p, 'trocar-senha');
+    await toque(p, 'Salvar nova senha', { exato: true, espera: 4000 });
+    const r = await fetch(`http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fake`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'cliente@teste.com', password: 'nova4567', returnSecureToken: true }) });
+    confere('Trocar senha: a nova senha passa a valer', r.ok, String(r.status));
+    await admin.auth().updateUser(uCli, { password: 'teste123' }); // volta para o fluxo do cliente
+  } else confere('Trocar senha: opção no menu da barbearia', false);
+  await p.close();
+} catch (e) { confere('Perfis: cliente cria barbearia sem erros', false, e.stack); }
 
 // ================= CLIENTE =================
 try {
