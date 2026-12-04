@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import 'config.dart';
 import 'perfil.dart';
 import 'util.dart';
 import 'widgets.dart';
