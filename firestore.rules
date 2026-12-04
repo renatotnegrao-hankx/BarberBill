@@ -203,6 +203,11 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // Avisos do cliente em todas as barbearias (consulta do próprio cliente)
+    match /{caminho=**}/agendamentos/{id} {
+      allow read: if logado() && resource.data.clienteUid == request.auth.uid;
+    }
+
     match /barbearias/{bid} {
       // Nome, logo e endereço aparecem para os clientes escolherem a barbearia
       allow read: if logado();
@@ -275,7 +280,8 @@ service cloud.firestore {
         allow read: if logado();
         allow create: if donoAtivo(bid) || (logado() && ativa(bid) && request.resource.data.clienteUid == request.auth.uid)
                       || profAtivo(bid, request.resource.data.profissionalId);
-        allow delete: if donoAtivo(bid) || (logado() && resource.data.clienteUid == request.auth.uid)
+        allow delete: if donoAtivo(bid) || (logado() && resource == null)
+                      || (logado() && resource.data.clienteUid == request.auth.uid)
                       || profAtivo(bid, resource.data.profissionalId);
         allow update: if donoAtivo(bid) || (profAtivo(bid, resource.data.profissionalId)
                                             && request.resource.data.profissionalId == resource.data.profissionalId)
@@ -300,7 +306,7 @@ service cloud.firestore {
               || profAtivo(bid, request.resource.data.profissionalId)
               || (ativa(bid) && agDepois().clienteUid == request.auth.uid && request.resource.data.clienteUid == request.auth.uid));
         allow update: if false;
-        allow delete: if donoAtivo(bid)
+        allow delete: if donoAtivo(bid) || (logado() && resource == null)
           || profAtivo(bid, resource.data.profissionalId)
           || (logado() && resource.data.clienteUid == request.auth.uid
               && (agAntesDepois().status == 'cancelado' || agAntesDepois().get('reagendadoEm', null) == request.time));

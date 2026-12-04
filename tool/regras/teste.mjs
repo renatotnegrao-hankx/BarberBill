@@ -281,6 +281,7 @@ await caso('Cliente guarda o token de notificação na própria conta', async ()
   await assertSucceeds(updateDoc(doc(cli1, 'users/u_c1'), { fcmTokens: ['tok123'] }));
 });
 
+await caso('Apagar trava que não existe não dá erro', () => assertSucceeds(deleteDoc(doc(barb, 'barbearias/B1/travas/P1_1'))));
 console.log(`\nRESULTADO: ${ok} aprovados, ${falhou} reprovados`);
 await env.cleanup();
 process.exit(falhou ? 1 : 0);

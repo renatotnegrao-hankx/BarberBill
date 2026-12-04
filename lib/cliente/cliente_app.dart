@@ -351,6 +351,7 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
               .map((e) => Map<String, dynamic>.from(e))
               .toList();
           return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
+            AvisosRespostas(uid: auth.currentUser!.uid, todasBarbearias: true),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
               child: Text('Olá${nome.isEmpty ? '' : ', $nome'}!', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
@@ -1064,12 +1065,16 @@ class _ReagendarClientePageState extends State<ReagendarClientePage> {
 /// Avisos ao cliente: o barbeiro aceitou ou recusou o agendamento. Some quando o cliente toca em "Ok".
 class AvisosRespostas extends StatelessWidget {
   final String uid;
-  const AvisosRespostas({super.key, required this.uid});
+  final bool todasBarbearias; // na lista "Minhas barbearias": avisos de qualquer barbearia
+  const AvisosRespostas({super.key, required this.uid, this.todasBarbearias = false});
 
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-      stream: col('agendamentos').where('clienteUid', isEqualTo: uid).where('avisoCliente', isEqualTo: true).snapshots(),
+      stream: (todasBarbearias ? db.collectionGroup('agendamentos') : col('agendamentos'))
+          .where('clienteUid', isEqualTo: uid)
+          .where('avisoCliente', isEqualTo: true)
+          .snapshots(),
       builder: (c, s) {
         final docs = (s.data?.docs ?? <Doc>[]).toList();
         if (docs.isEmpty) return const SizedBox();
