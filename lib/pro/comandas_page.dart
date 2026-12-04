@@ -518,8 +518,11 @@ class _ComandaPageState extends State<ComandaPage> {
           ),
         ),
       ),
+      // Rodapé sempre acima da barra do sistema (tablets com barra de tarefas/navegação).
       SafeArea(
         top: false,
+        maintainBottomViewPadding: true,
+        minimum: const EdgeInsets.only(bottom: 12),
         child: Container(
           decoration: BoxDecoration(color: superficie, border: Border(top: BorderSide(color: linhaCor))),
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
@@ -540,6 +543,7 @@ class _ComandaPageState extends State<ComandaPage> {
                     Expanded(
                       child: OutlinedButton.icon(
                         key: const ValueKey('btnLancarConsumo'),
+                        style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
                         onPressed: _salvando ? null : () => _lancarConsumo(c),
                         icon: const Icon(Icons.add_shopping_cart),
                         label: const Text('Lançar consumo'),
@@ -549,6 +553,7 @@ class _ComandaPageState extends State<ComandaPage> {
                     Expanded(
                       child: FilledButton.icon(
                         key: const ValueKey('btnFecharOs'),
+                        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
                         onPressed: _salvando ? null : () => _fechar(c),
                         icon: const Icon(Icons.lock_outline),
                         label: const Text('Fechar O.S.'),

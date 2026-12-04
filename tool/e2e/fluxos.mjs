@@ -169,19 +169,16 @@ async function entrar(p, email) {
 try {
   const p = await abrir('barbearia');
   await entrar(p, 'dono@teste.com');
-  confere('Barbearia: entra e vê o Início', await tem(p, /Próximo cliente/));
-  await foto(p, 'barbearia-inicio');
+  confere('Barbearia: abre direto na Agenda (sem tela de Início)', await tem(p, /Toque em um dia|Semana|Mês/) && !(await rotulos(p)).some((x) => /^Início$/.test(x)));
+  await foto(p, 'barbearia-agenda-inicial');
   const l = await rotulos(p);
-  confere('Início: próximo cliente do barbeiro em foco é o atendimento futuro (mesmo em outro dia)', l.some((x) => /Pedro Futuro|Maria Hoje|João Cliente|Carla Nova/.test(x)), JSON.stringify(l.filter((x) => /Próximo|Pedro|Maria|João|Carla/.test(x))));
-  confere('Início: agenda do barbeiro selecionado abre em Hoje', l.some((x) => /^Hoje, /.test(x)));
-  confere('Início: pedidos de clientes aguardando resposta em destaque (2)', await tem(p, /2 agendamentos aguardando sua resposta/));
-  await foto(p, 'barbearia-pendentes');
+  confere('Agenda: pedidos de clientes aguardando resposta em destaque (2)', await tem(p, /2 agendamentos aguardando sua resposta/));
   await toque(p, 'Aceitar', { exato: true, espera: 3500 });
   const a4 = await db.doc('barbearias/BT/agendamentos/A4').get();
-  confere('Início: Aceitar direto no cartão (Carla Nova aceita, cliente avisado)', a4.data().confirmado === true && a4.data().resposta === 'aceito' && a4.data().avisoCliente === true, JSON.stringify(a4.data().resposta));
-  confere('Início: cartão atualiza para 1 pendente', await tem(p, /1 agendamento aguardando sua resposta/));
-  confere('Início: barbeiros lado a lado (sem carrossel)', l.some((x) => /Toque no barbeiro para ver a agenda/.test(x)));
-  confere('Início: alerta de estoque crítico (Gel)', l.some((x) => /para repor/.test(x)));
+  confere('Agenda: Aceitar direto no cartão (Carla Nova aceita, cliente avisado)', a4.data().confirmado === true && a4.data().resposta === 'aceito' && a4.data().avisoCliente === true, JSON.stringify(a4.data().resposta));
+  confere('Agenda: cartão atualiza para 1 pendente', await tem(p, /1 agendamento aguardando sua resposta/));
+  confere('Agenda: alerta de estoque crítico (Gel)', l.some((x) => /para repor/.test(x)));
+  confere('Menu de baixo: Agenda, O.S., Caixa e Menu', ['Agenda', 'O.S.', 'Caixa', 'Menu'].every((t) => l.some((x) => x === t)), JSON.stringify(l.slice(-8)));
   await p.mouse.wheel({ deltaY: 500 }); await foto(p, 'barbearia-inicio-agenda');
   // O.S.: lançar consumo e fechar
   await p.mouse.wheel({ deltaY: -3000 }); await espera(800);
@@ -249,7 +246,7 @@ try {
   await p.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 });
   await espera(5000);
   await foto(p, 'desktop-inicio');
-  confere('Computador: Início em duas colunas (Resumo do dia e Acesso rápido)', await tem(p, /Resumo do dia/) && await tem(p, /Acesso rápido/));
+  confere('Computador: abre direto em Agendas', await tem(p, /Toque em um dia|Semana|Mês/) && !(await rotulos(p)).some((x) => /^Início$/.test(x)));
   if (await toque(p, 'Financeiro', { exato: true, espera: 5000 })) {
     confere('Financeiro: painel no padrão Hankx (saldo acumulado, a receber, a pagar)', await tem(p, /Saldo acumulado/) && await tem(p, /A receber/));
     confere('Financeiro: saldo = O.S. R$ 90 + venda R$ 30 = R$ 120,00', await tem(p, /R\$\s?120,00/));
@@ -274,14 +271,23 @@ try {
   // Tablet: menu lateral compacto
   await p.setViewport({ width: 1180, height: 820, deviceScaleFactor: 1 });
   await espera(3000);
-  await toque(p, 'Início', { exato: true, espera: 3000 });
-  confere('Tablet deitado: menu lateral compacto e Início organizado', await tem(p, /^Caixa$/) && await tem(p, /Resumo do dia/));
+  await toque(p, 'Agendas', { exato: true, espera: 3000 });
+  confere('Tablet deitado: menu lateral compacto e Agenda', await tem(p, /^Caixa$/) && await tem(p, /Semana|Mês|Toque em um dia/));
   await foto(p, 'tablet-deitado-inicio');
   await p.setViewport({ width: 820, height: 1180, deviceScaleFactor: 1 });
   await espera(3000);
-  confere('Tablet em pé: menu lateral compacto', await tem(p, /^Estoque$/) && await tem(p, /Toque no barbeiro/));
+  confere('Tablet em pé: menu lateral compacto', await tem(p, /^Estoque$/) && await tem(p, /Semana|Mês|Toque em um dia/));
   await foto(p, 'tablet-empe-inicio');
-  if (await toque(p, 'O.S.', { exato: true, espera: 3000 })) await foto(p, 'tablet-empe-os');
+  if (await toque(p, 'O.S.', { exato: true, espera: 3000 })) {
+    await foto(p, 'tablet-empe-os');
+    await toque(p, 'O.S. nº 1001', { espera: 2500 });
+    const caixa = await p.evaluate(() => {
+      const r = [...document.querySelectorAll('flt-semantics')].filter((e) => /Estornar O\.S\.|Fechar O\.S\./.test(e.textContent || e.getAttribute('aria-label') || '')).map((e) => e.getBoundingClientRect());
+      return r.length ? { topo: r[0].top, base: r[0].bottom, alt: innerHeight } : null;
+    });
+    confere('Tablet: botão da O.S. inteiro dentro da tela', !!caixa && caixa.base <= caixa.alt && caixa.topo >= 0, JSON.stringify(caixa));
+    await foto(p, 'tablet-empe-os-aberta');
+  }
   await p.setViewport({ width: 412, height: 915, deviceScaleFactor: 1.5 });
   await espera(3000);
   if (await toque(p, 'Menu', { exato: true, ultimo: true, semRolar: true, espera: 2500 })) {
@@ -360,7 +366,7 @@ try {
   await toque(p, 'Começar teste grátis', { exato: true, espera: 7000 });
   const dele = await db.collection('barbearias').where('donoUid', '==', uCli).get();
   confere('Perfis: cliente cria barbearia com o mesmo e-mail e senha (sem "e-mail já cadastrado")', dele.size === 1 && dele.docs[0].data().nome === 'Barbearia do João', String(dele.size));
-  confere('Perfis: entra direto na barbearia nova', await tem(p, /Próximo cliente|Barbeiros|Barbearia do João/, 15));
+  confere('Perfis: entra direto na barbearia nova', await tem(p, /Semana|Mês|Toque em um dia|Barbearia do João/, 15));
   await foto(p, 'perfil-cliente-cria-barbearia');
   // Trocar senha (vale para todos os perfis)
   await toque(p, 'Menu', { exato: true, ultimo: true, semRolar: true, espera: 2500 });

@@ -291,7 +291,7 @@ class _ProShellState extends State<ProShell> {
     super.dispose();
   }
 
-  late final _pilhas = PilhasAbas(5, () {
+  late final _pilhas = PilhasAbas(4, () {
     if (mounted) setState(() {});
   });
 
@@ -308,11 +308,8 @@ class _ProShellState extends State<ProShell> {
   /// Versão para computador (navegador) e tablet deitado: menu lateral com todos os módulos.
   Widget _desktop(AppConfig cfg) {
     late final List<(String?, String, IconData, Widget Function())> secoes;
-    int idx(String nome) => secoes.indexWhere((x) => x.$2 == nome);
     secoes = <(String?, String, IconData, Widget Function())>[
-      ('OPERAÇÃO', 'Início', Icons.home_outlined,
-          () => InicioProPage(irPara: (i) => setState(() => _secao = idx(const ['Início', 'O.S.', 'Agendas', 'Caixa', 'Empresa'][i])), assinatura: _assinatura, semBarra: true)),
-      (null, 'Agendas', Icons.calendar_month, () => const AgendaProPage()),
+      ('OPERAÇÃO', 'Agendas', Icons.calendar_month, () => AgendaInicialPage(assinatura: _assinatura)),
       (null, 'O.S.', Icons.receipt_long_outlined, () => const ComandasPage()),
       (null, 'Caixa', Icons.attach_money, () => const CaixaPage()),
       (null, 'Venda de consumíveis', Icons.local_bar_outlined, () => const VendaConsumiveisPage()),
@@ -494,7 +491,7 @@ class _ProShellState extends State<ProShell> {
                 color: superficie2,
                 alignment: Alignment.topCenter,
                 child: ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: atual.$2 == 'Agendas' || atual.$2 == 'Início' ? double.infinity : 1180),
+                  constraints: BoxConstraints(maxWidth: atual.$2 == 'Agendas' ? double.infinity : 1180),
                   child: Material(
                     color: fundoApp,
                     // Telas abertas dentro da seção ficam na área de conteúdo: o menu lateral continua visível.
@@ -519,10 +516,10 @@ class _ProShellState extends State<ProShell> {
     final tela = MediaQuery.sizeOf(context);
     // Computador (>= 1000) ou tablet (lado menor >= 600): menu lateral; celular: menu de baixo.
     if (tela.width >= 1000 || (tela.shortestSide >= 600 && tela.width >= 700)) return _desktop(cfg);
+    // O app abre direto na Agenda (sem tela de Início).
     final paginas = [
-      InicioProPage(irPara: _ir, assinatura: _assinatura),
+      Scaffold(appBar: barraAzul(context, 'Agenda'), body: AgendaInicialPage(assinatura: _assinatura)),
       const ComandasPage(),
-      Scaffold(appBar: barraAzul(context, 'Agenda'), body: const AgendaProPage()),
       const CaixaPage(),
       MenuProPage(assinatura: _assinatura),
     ];
@@ -594,28 +591,10 @@ class _BarraInferior extends StatelessWidget {
         child: SizedBox(
           height: 64,
           child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-            _item(0, Icons.home_outlined, 'Início'),
+            _item(0, Icons.calendar_month, 'Agenda'),
             _item(1, Icons.receipt_long_outlined, 'O.S.'),
-            Expanded(
-              child: InkWell(
-                onTap: () => onTap(2),
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Container(
-                    width: 50,
-                    height: 50,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: aba == 2 ? azulMarinho : const Color(0xFF7D848C),
-                      boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 8, offset: Offset(0, 3))],
-                    ),
-                    child: Icon(Icons.calendar_month, color: aba == 2 ? corSobreAcao : Colors.white),
-                  ),
-                  Text('Agenda', style: TextStyle(fontSize: 11, color: aba == 2 ? azulAcao : const Color(0xFF8A94A0))),
-                ]),
-              ),
-            ),
-            _item(3, Icons.attach_money, 'Caixa'),
-            _item(4, Icons.menu, 'Menu'),
+            _item(2, Icons.attach_money, 'Caixa'),
+            _item(3, Icons.menu, 'Menu'),
           ]),
         ),
       ),
@@ -654,6 +633,46 @@ void abrirTelaAzul(BuildContext context, String titulo, Widget corpo) {
       ),
     ),
   );
+}
+
+/// Tela inicial da barbearia: a Agenda, com os pedidos de clientes para aceitar/recusar
+/// e os avisos importantes (teste acabando, estoque baixo) no topo.
+class AgendaInicialPage extends StatelessWidget {
+  final AssinaturaProService assinatura;
+  const AgendaInicialPage({super.key, required this.assinatura});
+
+  @override
+  Widget build(BuildContext context) {
+    final cfg = ConfigScope.of(context);
+    final alto = MediaQuery.sizeOf(context).height;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: alto * .42),
+        child: SingleChildScrollView(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (cfg.emTeste && !emDemonstracao && cfg.diasRestantesTeste <= 5)
+              Material(
+                color: tintVermelho,
+                child: ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.hourglass_bottom, color: vermelho),
+                  title: Text('Seu teste grátis termina em ${cfg.diasRestantesTeste} dia(s).',
+                      style: const TextStyle(color: vermelho, fontWeight: FontWeight.w700)),
+                  trailing: const Text('Assinar', style: TextStyle(color: azulAcao, fontWeight: FontWeight.w700)),
+                  onTap: () => abrirTelaAzul(context, 'Assinatura', AssinaturaProPage(servico: assinatura)),
+                ),
+              ),
+            PendentesAceite(
+              fontes: [FontePendentes(barbeariaId: barbeariaId, profissionalId: meuProfissionalId)],
+              por: meuProfissionalId == null ? 'barbearia' : 'barbeiro',
+            ),
+            AlertaEstoque(onTap: () => abrirTelaAzul(context, 'Estoque', const EstoquePage())),
+          ]),
+        ),
+      ),
+      const Expanded(child: AgendaProPage()),
+    ]);
+  }
 }
 
 /// Início (como no Appsico): saudação, cartões do dia, lembretes e atalhos.
