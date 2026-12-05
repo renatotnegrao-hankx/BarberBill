@@ -29,6 +29,56 @@ class EquipePage extends StatelessWidget {
 class _Profissionais extends StatelessWidget {
   const _Profissionais();
 
+  /// Exclui o barbeiro: tira o acesso dele ao app desta barbearia. Não deixa excluir se ainda
+  /// houver atendimentos marcados (remarque ou cancele antes, ou só desative o barbeiro).
+  Future<void> _excluir(BuildContext context, Doc d) async {
+    final m = d.data();
+    final nome = str(m['nome']);
+    final futuros = (await col('agendamentos')
+            .where('profissionalId', isEqualTo: d.id)
+            .where('data', isGreaterThanOrEqualTo: Timestamp.fromDate(DateTime.now()))
+            .get())
+        .docs
+        .where((a) => a.data()['status'] == 'agendado' && a.data()['tipo'] != 'bloqueio')
+        .length;
+    if (!context.mounted) return;
+    if (futuros > 0) {
+      await showDialog<void>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: Text('Não dá para excluir $nome agora'),
+          content: Text('$nome ainda tem $futuros atendimento(s) marcado(s). Remarque ou cancele na Agenda antes de excluir. '
+              'Se só quer que ele pare de atender, edite e desligue "Ativo".'),
+          actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('Entendi'))],
+        ),
+      );
+      return;
+    }
+    if (!await confirmar(
+        context,
+        'Excluir o barbeiro "$nome"?\n\nEle perde o acesso ao app desta barbearia. '
+        'Atendimentos, O.S. e comissões já feitos continuam no histórico.',
+        ok: 'Excluir')) {
+      return;
+    }
+    try {
+      final cfg = ConfigScope.of(context);
+      await gravarVinculo(
+        profissionalId: d.id,
+        nome: nome,
+        emailNovo: '',
+        emailAntigo: str(m['email']),
+        ativo: false,
+        barbeariaNome: cfg.nome,
+        endereco: cfg.endereco,
+      );
+      await d.reference.delete();
+      if (context.mounted) aviso(context, 'Barbeiro excluído.');
+    } catch (e) {
+      if (context.mounted) aviso(context, 'Não foi possível excluir: $e');
+    }
+  }
+
   Future<void> _form(BuildContext context, [Doc? d]) async {
     final m = d?.data() ?? {};
     final nome = TextEditingController(text: str(m['nome']));
@@ -199,17 +249,17 @@ class _Profissionais extends StatelessWidget {
                       '${str(d.data()['pix']).isEmpty ? '' : ' • Pix: ${d.data()['pix']}'}'
                       '${d.data()['ativo'] == false ? ' • INATIVO' : ''}'
                       '${str(d.data()['email']).isEmpty ? '' : '\nAcesso ao app: ${d.data()['email']}'}'),
-                  trailing: IconButton(
-                    tooltip: 'Editar dados e comissão',
-                    icon: const Icon(Icons.edit_outlined),
-                    onPressed: () => _form(context, d),
+                  trailing: MenuCadastro(
+                    nome: str(d.data()['nome']),
+                    onEditar: () => _form(context, d),
+                    onExcluir: () => _excluir(context, d),
                   ),
                   onTap: () => _form(context, d),
                 ),
               ),
             Padding(
               padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
-              child: Text('Toque no barbeiro para editar nome, foto, telefone, Pix, comissão e acesso ao app. '
+              child: Text('Toque no barbeiro para editar nome, foto, telefone, Pix, comissão e acesso ao app (ou use ⋮ para excluir). '
                   'A nova comissão vale para os próximos atendimentos; os já lançados não mudam.',
                   style: TextStyle(color: textoSuave, fontSize: 12)),
             ),

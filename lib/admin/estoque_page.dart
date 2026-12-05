@@ -418,6 +418,12 @@ class _ItensState extends State<_Itens> {
                         icon: const Icon(Icons.add_circle_outline, color: Color(0xFF2FAE5D)),
                         onPressed: () => movimentoManual(context, entrada: true, item: d),
                       ),
+                      MenuCadastro(
+                        nome: str(m['nome']),
+                        onEditar: () => editarItem(context, d),
+                        onExcluir: () => excluirCadastro(context, d.reference,
+                            tipo: 'material', nome: str(m['nome']), detalhe: 'O histórico de entradas e saídas continua guardado.'),
+                      ),
                     ]),
                   ),
                 );

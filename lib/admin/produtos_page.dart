@@ -86,8 +86,16 @@ class _ProdutosPageState extends State<ProdutosPage> {
           if (!ativo) 'Indisponível',
         ].join('\n')),
         isThreeLine: str(m['descricao']).isNotEmpty,
-        trailing: Text(preco > 0 ? brl(preco) : 'uso interno',
-            style: TextStyle(fontWeight: FontWeight.w800, color: preco > 0 ? textoApp : textoSuave)),
+        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+          Text(preco > 0 ? brl(preco) : 'uso interno',
+              style: TextStyle(fontWeight: FontWeight.w800, color: preco > 0 ? textoApp : textoSuave)),
+          MenuCadastro(
+            nome: str(m['nome']),
+            onEditar: () => editarProduto(context, d),
+            onExcluir: () => excluirCadastro(context, d.reference,
+                tipo: 'produto', nome: str(m['nome']), detalhe: 'As vendas e movimentações já feitas continuam no histórico.'),
+          ),
+        ]),
       ),
     );
   }

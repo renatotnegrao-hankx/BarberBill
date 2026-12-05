@@ -268,6 +268,36 @@ try {
     confere('Computador: venda de consumíveis registra e a tela continua aberta', vendas2.size === 2 && await tem(p, /Registrar venda no caixa/), String(vendas2.size));
     await foto(p, 'desktop-venda-consumiveis');
   }
+  // Cadastros: cadastrar, editar e excluir
+  if (await toque(p, 'Clientes', { exato: true, espera: 3000 })) {
+    await toque(p, 'Novo cliente', { exato: true, espera: 1500 });
+    await digitar(p, 'Nome', 'Ana Manual');
+    await digitar(p, 'Telefone / WhatsApp', '11999990000');
+    await toque(p, 'Salvar', { exato: true, ultimo: true, espera: 2500 });
+    let ana = await db.collection('barbearias/BT/clientes').where('nome', '==', 'Ana Manual').get();
+    confere('Clientes: cadastrar cliente à mão', ana.size === 1 && ana.docs[0].data().manual === true, String(ana.size));
+    await foto(p, 'clientes-lista');
+    await toque(p, 'Opções de Ana Manual', { exato: true, espera: 1200 });
+    await toque(p, 'Editar', { exato: true, espera: 1500 });
+    await digitar(p, 'Observações (opcional)', 'Prefere máquina 2');
+    await toque(p, 'Salvar', { exato: true, ultimo: true, espera: 2500 });
+    ana = await db.collection('barbearias/BT/clientes').where('nome', '==', 'Ana Manual').get();
+    confere('Clientes: editar cliente', ana.size === 1 && ana.docs[0].data().obs === 'Prefere máquina 2', JSON.stringify(ana.docs[0]?.data().obs));
+    await toque(p, 'Opções de Ana Manual', { exato: true, espera: 1200 });
+    await toque(p, 'Excluir', { exato: true, espera: 1500 });
+    await toque(p, 'Excluir', { exato: true, ultimo: true, espera: 2500 });
+    ana = await db.collection('barbearias/BT/clientes').where('nome', '==', 'Ana Manual').get();
+    confere('Clientes: excluir cliente (com confirmação)', ana.size === 0, String(ana.size));
+  } else confere('Clientes: tela de clientes', false);
+  if (await toque(p, 'Barbeiros', { exato: true, espera: 3000 })) {
+    await toque(p, 'Opções de Diego', { exato: true, espera: 1200 });
+    await toque(p, 'Excluir', { exato: true, espera: 3000 });
+    confere('Barbeiros: não exclui quem tem atendimentos marcados (avisa para remarcar)', await tem(p, /Não dá para excluir Diego/));
+    await foto(p, 'barbeiro-excluir-bloqueado');
+    await toque(p, 'Entendi', { exato: true, espera: 1000 });
+    const diego = await db.doc('barbearias/BT/profissionais/P2').get();
+    confere('Barbeiros: Diego continua cadastrado', diego.exists);
+  } else confere('Barbeiros: tela de barbeiros', false);
   // Tablet: menu lateral compacto
   await p.setViewport({ width: 1180, height: 820, deviceScaleFactor: 1 });
   await espera(3000);

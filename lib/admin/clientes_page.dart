@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../chat/chat_pages.dart';
+import '../core/config.dart';
 import '../core/util.dart';
 import '../core/widgets.dart';
 
-/// Clientes que favoritaram ou agendaram nesta barbearia pelo app BarberBills (grátis para eles).
+/// Clientes da barbearia: os que usam o app BarberBills (favoritaram ou agendaram) e os cadastrados à mão.
+/// Dá para cadastrar, editar e excluir.
 class ClientesPage extends StatefulWidget {
   const ClientesPage({super.key});
   @override
@@ -16,6 +18,87 @@ class ClientesPage extends StatefulWidget {
 class _ClientesPageState extends State<ClientesPage> {
   String _busca = '';
 
+  /// Cadastra (d == null) ou edita um cliente. Cliente do app: os dados alterados valem só nesta barbearia.
+  Future<void> _form([Doc? d]) async {
+    final m = d?.data() ?? {};
+    final doApp = d != null && m['manual'] != true;
+    final nome = TextEditingController(text: str(m['nome']));
+    final tel = TextEditingController(text: str(m['telefone']));
+    final email = TextEditingController(text: str(m['email']));
+    final obs = TextEditingController(text: str(m['obs']));
+    final form = GlobalKey<FormState>();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        scrollable: true,
+        title: Text(d == null ? 'Novo cliente' : 'Editar cliente'),
+        content: Form(
+          key: form,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            if (doApp)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Text('Este cliente usa o app. As alterações valem só para a sua barbearia.',
+                    style: TextStyle(color: textoSuave, fontSize: 12.5)),
+              ),
+            TextFormField(
+              controller: nome,
+              textCapitalization: TextCapitalization.words,
+              decoration: rotulo('Nome'),
+              validator: (v) => (v ?? '').trim().isEmpty ? 'Informe o nome' : null,
+            ),
+            espaco,
+            TextFormField(controller: tel, keyboardType: TextInputType.phone, decoration: rotulo('Telefone / WhatsApp')),
+            espaco,
+            TextFormField(
+              controller: email,
+              enabled: !doApp,
+              keyboardType: TextInputType.emailAddress,
+              decoration: rotulo('E-mail (opcional)'),
+              validator: (v) => (v ?? '').trim().isNotEmpty && !(v ?? '').contains('@') ? 'E-mail inválido' : null,
+            ),
+            espaco,
+            TextFormField(controller: obs, maxLines: 3, textCapitalization: TextCapitalization.sentences, decoration: rotulo('Observações (opcional)')),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Voltar')),
+          FilledButton(
+            onPressed: () {
+              if (form.currentState!.validate()) Navigator.pop(c, true);
+            },
+            child: const Text('Salvar'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final dados = <String, dynamic>{
+      'nome': nome.text.trim(),
+      'telefone': tel.text.trim(),
+      'obs': obs.text.trim(),
+      if (!doApp) 'email': email.text.trim().toLowerCase(),
+    };
+    try {
+      if (d == null) {
+        await col('clientes').doc().set({...dados, 'manual': true, 'criadoEm': FieldValue.serverTimestamp()});
+        if (mounted) aviso(context, 'Cliente cadastrado.');
+      } else {
+        await d.reference.update(dados);
+        if (mounted) aviso(context, 'Cliente atualizado.');
+      }
+    } catch (e) {
+      if (mounted) aviso(context, 'Não foi possível salvar: $e');
+    }
+  }
+
+  Future<void> _excluir(Doc d) => excluirCadastro(context, d.reference,
+      tipo: 'cliente',
+      nome: str(d.data()['nome']),
+      detalhe: d.data()['manual'] == true
+          ? 'Os atendimentos já feitos continuam no histórico.'
+          : 'Ele sai da sua lista de clientes, mas continua com o app. Se agendar de novo, volta para a lista.');
+
   Future<void> _acoes(Doc d) async {
     final m = d.data();
     final tel = str(m['telefone']).replaceAll(RegExp(r'\D'), '');
@@ -24,7 +107,7 @@ class _ClientesPageState extends State<ClientesPage> {
       showDragHandle: true,
       builder: (c) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(title: Text(str(m['nome']), style: const TextStyle(fontWeight: FontWeight.w700)), subtitle: Text('${m['email']}\n${str(m['telefone'])}'), isThreeLine: true),
+          ListTile(title: Text(str(m['nome']), style: const TextStyle(fontWeight: FontWeight.w700)), subtitle: Text([str(m['email']), str(m['telefone']), str(m['obs'])].where((x) => x.isNotEmpty).join('\n')), isThreeLine: true),
           if (tel.isNotEmpty)
             ListTile(
               leading: const Icon(Icons.chat, color: Color(0xFF25D366)),
@@ -34,7 +117,7 @@ class _ClientesPageState extends State<ClientesPage> {
                 launchUrl(Uri.parse('https://wa.me/${tel.length <= 11 ? '55$tel' : tel}'), mode: LaunchMode.externalApplication);
               },
             ),
-          ListTile(
+          if (m['manual'] != true) ListTile(
             leading: const Icon(Icons.chat_bubble_outline),
             title: const Text('Conversar pelo chat do app'),
             onTap: () {
@@ -50,6 +133,22 @@ class _ClientesPageState extends State<ClientesPage> {
               abrirTela(context, str(m['nome']), _Historico(uid: d.id));
             },
           ),
+          ListTile(
+            leading: const Icon(Icons.edit_outlined),
+            title: const Text('Editar'),
+            onTap: () {
+              Navigator.pop(c);
+              _form(d);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.delete_outline, color: vermelho),
+            title: const Text('Excluir', style: TextStyle(color: vermelho)),
+            onTap: () {
+              Navigator.pop(c);
+              _excluir(d);
+            },
+          ),
         ]),
       ),
     );
@@ -57,6 +156,19 @@ class _ClientesPageState extends State<ClientesPage> {
 
   @override
   Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'novoCliente',
+        icon: const Icon(Icons.person_add),
+        label: const Text('Novo cliente'),
+        onPressed: () => _form(),
+      ),
+      body: _lista(),
+    );
+  }
+
+  Widget _lista() {
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: col('clientes').snapshots(),
       builder: (c, s) {
@@ -67,7 +179,7 @@ class _ClientesPageState extends State<ClientesPage> {
         final lista = todos
             .where((d) => _busca.isEmpty || '${d.data()['nome']} ${d.data()['email']} ${d.data()['telefone']}'.toLowerCase().contains(_busca))
             .toList();
-        return ListView(children: [
+        return ListView(padding: const EdgeInsets.only(bottom: 90), children: [
           Padding(
             padding: const EdgeInsets.all(12),
             child: TextField(
@@ -75,8 +187,8 @@ class _ClientesPageState extends State<ClientesPage> {
               onChanged: (v) => setState(() => _busca = v.trim().toLowerCase()),
             ),
           ),
-          Secao('${todos.length} cliente(s) no app'),
-          if (lista.isEmpty) const Vazio('Quando seus clientes baixarem o app BarberBills e favoritarem (ou agendarem na) sua barbearia, eles aparecem aqui.', icone: Icons.people),
+          Secao('${todos.length} cliente(s)'),
+          if (lista.isEmpty) const Vazio('Cadastre seus clientes em "Novo cliente". Quem usa o app BarberBills e favorita (ou agenda na) sua barbearia aparece aqui sozinho.', icone: Icons.people),
           for (final d in lista)
             ListTile(
               onTap: () => _acoes(d),
@@ -88,8 +200,9 @@ class _ClientesPageState extends State<ClientesPage> {
                 ),
               ),
               title: Text(str(d.data()['nome'])),
-              subtitle: Text(str(d.data()['telefone']).isEmpty ? str(d.data()['email']) : str(d.data()['telefone'])),
-              trailing: const Icon(Icons.chevron_right),
+              subtitle: Text('${str(d.data()['telefone']).isEmpty ? str(d.data()['email']) : str(d.data()['telefone'])}'
+                  '${d.data()['manual'] == true ? '' : ' • usa o app'}'),
+              trailing: MenuCadastro(nome: str(d.data()['nome']), onEditar: () => _form(d), onExcluir: () => _excluir(d)),
             ),
         ]);
       },

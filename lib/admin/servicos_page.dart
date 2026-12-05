@@ -61,8 +61,15 @@ class _ListaServicos extends StatelessWidget {
                   subtitle: Text('${toInt(d.data()['duracaoMin'])} min'
                       '${(d.data()['consumos'] as List?)?.isNotEmpty == true ? ' • baixa automática de materiais' : ''}'
                       '${d.data()['ativo'] == false ? ' • INATIVO' : ''}'),
-                  trailing: Text(brl(toDouble(d.data()['preco'])),
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Text(brl(toDouble(d.data()['preco'])), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                    MenuCadastro(
+                      nome: str(d.data()['nome']),
+                      onEditar: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ServicoForm(doc: d))),
+                      onExcluir: () => excluirCadastro(context, d.reference,
+                          tipo: 'serviço', nome: str(d.data()['nome']), detalhe: 'Os atendimentos já feitos continuam no histórico.'),
+                    ),
+                  ]),
                   onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ServicoForm(doc: d))),
                 ),
               ),
@@ -214,8 +221,15 @@ class _ListaPacotes extends StatelessWidget {
                   title: Text(str(d.data()['nome'])),
                   subtitle: Text(resumoPacote(d.data())),
                   isThreeLine: true,
-                  trailing: Text(brl(toDouble(d.data()['preco'])),
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Text(brl(toDouble(d.data()['preco'])), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                    MenuCadastro(
+                      nome: str(d.data()['nome']),
+                      onEditar: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PacoteForm(doc: d))),
+                      onExcluir: () => excluirCadastro(context, d.reference,
+                          tipo: 'pacote', nome: str(d.data()['nome']), detalhe: 'Pacotes já vendidos aos clientes continuam valendo.'),
+                    ),
+                  ]),
                   onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PacoteForm(doc: d))),
                 ),
               ),
