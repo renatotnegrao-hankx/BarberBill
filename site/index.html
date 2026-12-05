@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BarberBills — sua barbearia mais organizada</title>
-<meta name="description" content="Agenda da equipe, barbeiros, clientes, financeiro, pagamento antecipado pelo app, lembretes, produtos, serviços, pacotes e aluguel de cadeiras. Um app para a barbearia, o barbeiro e o cliente.">
+<meta name="description" content="Agenda da equipe, barbeiros, clientes, financeiro, fluxo de caixa, lembretes, produtos, serviços, pacotes e aluguel de cadeiras. Um app para a barbearia, o barbeiro e o cliente.">
 <meta property="og:title" content="BarberBills — sua barbearia mais organizada">
 <meta property="og:description" content="Seu negócio preparado para crescer. Um app para barbearia, barbeiro e cliente.">
 <meta property="og:image" content="https://barberbills.com.br/img/app/escuro/desktop-agenda.webp">
@@ -143,6 +143,20 @@ header{position:fixed;inset:0 0 auto 0;z-index:50;background:var(--vidro);backdr
 .zoom{position:fixed;inset:0;background:rgba(0,0,0,.9);display:none;align-items:center;justify-content:center;z-index:99;padding:20px;cursor:zoom-out}
 .zoom.on{display:flex}.zoom img{max-height:92vh;max-width:96vw;width:auto;border-radius:16px}
 
+/* planos */
+.quatro{margin-top:44px;display:grid;grid-template-columns:repeat(4,1fr);gap:18px;align-items:stretch}
+.plano{display:flex;flex-direction:column;position:relative;padding:28px 24px}
+.plano .quem{font-weight:800;font-size:16px;margin-top:6px}
+.plano h3{font-size:32px;margin:10px 0 4px}
+.plano .lead{min-height:44px}
+.plano .lista{flex:1}
+.plano-btn{margin-top:24px;width:100%}
+.selo-plano{position:absolute;top:-12px;left:24px;background:var(--ouro);color:#111;font-size:11px;font-weight:800;letter-spacing:.08em;border-radius:99px;padding:5px 12px}
+.eco{font-size:11.5px;font-weight:800;background:rgba(46,158,80,.16);color:#2E9E50;border-radius:99px;padding:3px 8px;margin-left:6px}
+.abas button.on .eco{background:rgba(0,0,0,.14);color:#111}
+.nota-planos{color:var(--suave);font-size:14px;margin-top:22px;text-align:center}
+@media(max-width:1060px){.quatro{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:600px){.quatro{grid-template-columns:1fr}}
 /* perguntas */
 .faq{margin-top:40px;display:grid;gap:12px;max-width:860px}
 .faq details{background:var(--cartao);border:1px solid var(--linha);border-radius:16px;padding:18px 22px}
@@ -193,9 +207,9 @@ footer{border-top:1px solid var(--linha);padding:44px 0 36px;color:var(--suave);
 <section class="hero">
   <div class="wrap hero-grid">
     <div>
-      <span class="selo">Novo: pagamento antecipado pelo app</span>
+      <span class="selo">30 dias grátis para testar tudo</span>
       <h1>Sua barbearia mais organizada. <span>Seu negócio preparado para crescer.</span></h1>
-      <p class="lead">Agenda da equipe, clientes, caixa, financeiro, lembretes e pagamento pelo app numa única plataforma. Um acesso para a barbearia, outro para o barbeiro e outro para o cliente.</p>
+      <p class="lead">Agenda da equipe, clientes, caixa, financeiro, estoque e lembretes numa única plataforma. Um acesso para a barbearia, outro para o barbeiro e outro para o cliente.</p>
       <div class="acoes">
         <a class="btn btn-ouro" href="app/">Acessar a plataforma
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
@@ -215,7 +229,7 @@ footer{border-top:1px solid var(--linha);padding:44px 0 36px;color:var(--suave);
   <div class="wrap numeros">
     <div class="revela"><b>3 perfis</b><span>barbearia, barbeiro e cliente no mesmo app</span></div>
     <div class="revela"><b>30 dias</b><span>grátis para testar tudo, sem compromisso</span></div>
-    <div class="revela"><b>Pix e cartão</b><span>o cliente paga antes, direto na conta da barbearia</span></div>
+    <div class="revela"><b>A partir de R$ 9,90</b><span>planos mensais e anuais para cada tamanho de equipe</span></div>
     <div class="revela"><b>Até 3 lembretes</b><span>avisos no celular antes de cada horário</span></div>
   </div>
 </div>
@@ -226,8 +240,8 @@ footer{border-top:1px solid var(--linha);padding:44px 0 36px;color:var(--suave);
     <h2>Menos falta, mais dinheiro no caixa.</h2>
     <p class="sub">As últimas melhorias foram pensadas para reduzir os horários perdidos e deixar o financeiro claro de um jeito que qualquer pessoa entende.</p>
     <div class="novas">
-      <div class="nova revela"><span class="tag">NOVO</span><div class="ico"><svg viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M2.5 10h19M6.5 15h4"/></svg></div>
-        <h3>Pagamento antecipado</h3><p>O cliente paga o serviço no app com Pix ou cartão pelo Mercado Pago, e o dinheiro cai direto na conta da barbearia. Se cancelar, a devolução é automática. A barbearia escolhe se é opcional ou obrigatório.</p></div>
+      <div class="nova revela"><span class="tag">NOVO</span><div class="ico"><svg viewBox="0 0 24 24"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/></svg></div>
+        <h3>Aviso de reposição</h3><p>Os materiais usados em cada serviço saem do estoque sozinhos, e o app avisa na agenda quando algum produto precisa ser reposto.</p></div>
       <div class="nova revela"><span class="tag">NOVO</span><div class="ico"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 1112 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 004 0"/></svg></div>
         <h3>Lembretes no celular</h3><p>O cliente escolhe até três lembretes antes do horário, como 1 dia, 2 horas e 30 minutos antes. Menos esquecimento e menos cadeira vazia.</p></div>
       <div class="nova revela"><span class="tag">NOVO</span><div class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M8 2v4M16 2v4M3 10h18M8 14h2M14 14h2M8 17h2"/></svg></div>
@@ -262,7 +276,7 @@ footer{border-top:1px solid var(--linha);padding:44px 0 36px;color:var(--suave);
       <ul class="lista">
         <li><span><b>Saldo acumulado</b> do período, com entradas e saídas separadas</span></li>
         <li><span><b>Vencimentos próximos</b> para não esquecer nenhuma conta</span></li>
-        <li><span><b>Pagamentos pelo app</b> entram no caixa já marcados como pagos</span></li>
+        <li><span><b>Fluxo de caixa no calendário</b>, com o saldo de cada dia em verde ou vermelho</span></li>
       </ul>
     </div>
   </div>
@@ -274,7 +288,7 @@ footer{border-top:1px solid var(--linha);padding:44px 0 36px;color:var(--suave);
     <h2>Tudo o que a barbearia usa no dia a dia.</h2>
     <div class="cards">
       <div class="card revela"><div class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M8 2v4M16 2v4M3 10h18"/></svg></div><h3>Agendamento inteligente</h3><p>Colunas por barbeiro, dia, semana e mês, horários livres para tocar e agendar e bloqueio de conflitos.</p></div>
-      <div class="card revela"><div class="ico"><svg viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M2.5 10h19M6.5 15h4"/></svg></div><h3>Pagamento pelo app</h3><p>Pix ou cartão pelo Mercado Pago, direto na conta da barbearia, com devolução automática se o cliente cancelar.</p></div>
+      <div class="card revela"><div class="ico"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 1112 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 004 0"/></svg></div><h3>Lembretes automáticos</h3><p>O cliente recebe até três avisos no celular antes do horário, no tempo que ele escolher.</p></div>
       <div class="card revela"><div class="ico"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5"/><circle cx="17.5" cy="9" r="2.5"/><path d="M17 14.5c2.4.3 4 1.9 4.5 4.5"/></svg></div><h3>Gestão de barbeiros</h3><p>Foto, horários de trabalho, disponibilidade, comissões e a agenda de cada um.</p></div>
       <div class="card revela"><div class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.3-6 8-6s7 2 8 6"/></svg></div><h3>Clientes</h3><p>Cadastro, histórico de atendimentos e lembretes automáticos no celular.</p></div>
       <div class="card revela"><div class="ico"><svg viewBox="0 0 24 24"><path d="M3 17l5-5 4 4 8-8"/><path d="M15 8h5v5"/></svg></div><h3>Caixa e financeiro</h3><p>Caixa, O.S., contas a pagar e a receber, fluxo de caixa no calendário e comissões.</p></div>
@@ -292,9 +306,9 @@ footer{border-top:1px solid var(--linha);padding:44px 0 36px;color:var(--suave);
     <p class="sub">Ao abrir o app, cada um escolhe seu perfil e enxerga apenas os próprios dados e funções.</p>
     <div class="tres">
       <div class="perfil revela"><div class="num">01</div><h3>Cliente</h3><p class="lead">Grátis para quem agenda.</p>
-        <ul class="lista"><li>Barbearias perto de você ou por cidade</li><li>Serviços, barbeiros e horários livres</li><li>Agendamento e pagamento em poucos toques</li><li>Até três lembretes antes do horário</li></ul></div>
+        <ul class="lista"><li>Barbearias perto de você ou por cidade</li><li>Serviços, barbeiros e horários livres</li><li>Agendamento em poucos toques</li><li>Até três lembretes antes do horário</li></ul></div>
       <div class="perfil dest revela"><div class="num">02</div><h3>Barbearia</h3><p class="lead">Para o dono gerir o negócio.</p>
-        <ul class="lista"><li>Agenda da equipe em colunas</li><li>Barbeiros, serviços, pacotes e produtos</li><li>Caixa, financeiro e pagamentos pelo app</li><li>Anúncios de cadeiras e salas</li></ul></div>
+        <ul class="lista"><li>Agenda da equipe em colunas</li><li>Barbeiros, serviços, pacotes e produtos</li><li>Caixa, financeiro e fluxo de caixa</li><li>Anúncios de cadeiras e salas</li></ul></div>
       <div class="perfil revela"><div class="num">03</div><h3>Barbeiro</h3><p class="lead">Para quem atende.</p>
         <ul class="lista"><li>Agenda de todas as barbearias onde atende</li><li>Aceitar, reagendar e cancelar atendimentos</li><li>Financeiro próprio e comissões</li><li>Aluguel de cadeiras e salas</li></ul></div>
     </div>
@@ -336,18 +350,38 @@ footer{border-top:1px solid var(--linha);padding:44px 0 36px;color:var(--suave);
 
 <section id="planos">
   <div class="wrap">
-    <span class="rotulo">Planos</span>
-    <h2>30 dias grátis. Depois, escolha o tamanho da sua equipe.</h2>
-    <p class="sub">Todos os planos da barbearia têm todas as funções de gestão. O que muda é o número de barbeiros. Para o cliente, é grátis.</p>
-    <div class="tres">
-      <div class="perfil revela"><div class="num">BASIC</div><h3>R$ 19,90<small>/mês</small></h3><p class="lead">ou R$ 99,90/ano · 1 barbeiro</p>
-        <ul class="lista"><li>Agenda, O.S., caixa e estoque</li><li>Financeiro completo</li><li>App grátis para os clientes</li></ul></div>
-      <div class="perfil dest revela"><div class="num">STANDARD</div><h3>R$ 29,90<small>/mês</small></h3><p class="lead">ou R$ 199,90/ano · até 3 barbeiros</p>
-        <ul class="lista"><li>Todas as funções do Basic</li><li>Até 3 barbeiros ativos</li><li>Comissões separadas por barbeiro</li></ul></div>
-      <div class="perfil revela"><div class="num">PREMIUM</div><h3>R$ 49,90<small>/mês</small></h3><p class="lead">ou R$ 399,90/ano · até 10 barbeiros</p>
-        <ul class="lista"><li>Todas as funções do Basic</li><li>Até 10 barbeiros ativos</li><li>Ideal para barbearias maiores</li></ul></div>
+    <div class="centro">
+      <span class="rotulo">Planos</span>
+      <h2>30 dias grátis. Depois, escolha o plano do seu tamanho.</h2>
+      <p class="sub">Todos os planos têm todas as funções. Na barbearia, o que muda é o número de barbeiros ativos. Para o cliente, o app é sempre grátis.</p>
+      <div class="abas" role="tablist" id="periodo">
+        <button class="on" data-periodo="mensal" role="tab">Mensal</button>
+        <button data-periodo="anual" role="tab">Anual <span class="eco">economize até 58%</span></button>
+      </div>
     </div>
-    <p class="sub" style="margin-top:22px">Barbeiro: plano individual por R$ 9,90/mês ou R$ 89,90/ano, com a agenda de todas as barbearias numa só, financeiro próprio e comissões.</p>
+    <div class="quatro">
+      <div class="perfil plano revela"><div class="num">BARBEIRO</div><p class="quem">Barbeiro individual</p>
+        <h3><span data-mensal>R$ 9,90<small>/mês</small></span><span data-anual class="oculto">R$ 89,90<small>/ano</small></span></h3>
+        <p class="lead"><span data-mensal>para o barbeiro autônomo ou que atende em várias barbearias</span><span data-anual class="oculto">equivale a R$ 7,49/mês · economia de 24%</span></p>
+        <ul class="lista"><li>Agenda de todas as barbearias numa só</li><li>Financeiro próprio: contas a pagar e a receber</li><li>Comissões de todas as barbearias juntas</li><li>Aluguel de cadeiras e salas</li></ul>
+        <a class="btn btn-linha plano-btn" href="https://play.google.com/store/apps/details?id=com.barberbill.pro" target="_blank" rel="noopener">Começar grátis</a></div>
+      <div class="perfil plano revela"><div class="num">BASIC</div><p class="quem">Barbearia com 1 barbeiro</p>
+        <h3><span data-mensal>R$ 19,90<small>/mês</small></span><span data-anual class="oculto">R$ 99,90<small>/ano</small></span></h3>
+        <p class="lead"><span data-mensal>para quem atende sozinho no próprio espaço</span><span data-anual class="oculto">equivale a R$ 8,33/mês · economia de 58%</span></p>
+        <ul class="lista"><li>1 barbeiro ativo</li><li>Agenda, O.S., caixa e estoque</li><li>Financeiro e fluxo de caixa</li><li>App grátis para os clientes</li></ul>
+        <a class="btn btn-linha plano-btn" href="https://play.google.com/store/apps/details?id=com.barberbill.pro" target="_blank" rel="noopener">Começar grátis</a></div>
+      <div class="perfil plano dest revela"><span class="selo-plano">MAIS ESCOLHIDO</span><div class="num">STANDARD</div><p class="quem">Barbearia até 3 barbeiros</p>
+        <h3><span data-mensal>R$ 29,90<small>/mês</small></span><span data-anual class="oculto">R$ 199,90<small>/ano</small></span></h3>
+        <p class="lead"><span data-mensal>para a barbearia com uma equipe pequena</span><span data-anual class="oculto">equivale a R$ 16,66/mês · economia de 44%</span></p>
+        <ul class="lista"><li>Até 3 barbeiros ativos</li><li>Todas as funções do Basic</li><li>Comissões separadas por barbeiro</li><li>Agenda da equipe em colunas</li></ul>
+        <a class="btn btn-ouro plano-btn" href="https://play.google.com/store/apps/details?id=com.barberbill.pro" target="_blank" rel="noopener">Começar grátis</a></div>
+      <div class="perfil plano revela"><div class="num">PREMIUM</div><p class="quem">Barbearia até 10 barbeiros</p>
+        <h3><span data-mensal>R$ 49,90<small>/mês</small></span><span data-anual class="oculto">R$ 399,90<small>/ano</small></span></h3>
+        <p class="lead"><span data-mensal>para barbearias maiores</span><span data-anual class="oculto">equivale a R$ 33,33/mês · economia de 33%</span></p>
+        <ul class="lista"><li>Até 10 barbeiros ativos</li><li>Todas as funções do Standard</li><li>Ideal para barbearias com várias cadeiras</li></ul>
+        <a class="btn btn-linha plano-btn" href="https://play.google.com/store/apps/details?id=com.barberbill.pro" target="_blank" rel="noopener">Começar grátis</a></div>
+    </div>
+    <p class="nota-planos">Preços em reais, cobrados pela Google Play. Barbearia e barbeiro têm 30 dias grátis para testar. Cancele quando quiser.</p>
   </div>
 </section>
 
@@ -357,7 +391,8 @@ footer{border-top:1px solid var(--linha);padding:44px 0 36px;color:var(--suave);
     <h2>Perguntas frequentes</h2>
     <div class="faq">
       <details><summary>O cliente paga para usar o app?</summary><p>Não. O app é grátis para o cliente. Quem assina é a barbearia, depois dos 30 dias grátis.</p></details>
-      <details><summary>Como funciona o pagamento antecipado?</summary><p>A barbearia conecta a própria conta do Mercado Pago. O cliente paga com Pix ou cartão ao agendar, e o dinheiro cai direto na conta da barbearia. O BarberBills não cobra nada a mais sobre esse pagamento, só existe a taxa normal do próprio Mercado Pago. Se o cliente cancelar, o valor é devolvido automaticamente.</p></details>
+      <details><summary>Qual a diferença entre o plano mensal e o anual?</summary><p>As funções são as mesmas. No plano anual você paga uma vez por ano e sai bem mais barato por mês. A assinatura é feita pela Google Play e pode ser cancelada quando quiser.</p></details>
+      <details><summary>O barbeiro precisa de plano próprio?</summary><p>Não. O barbeiro que trabalha numa barbearia assinante usa o app pelo plano da barbearia. O plano individual do barbeiro é para quem quer juntar a agenda de várias barbearias numa só e ter o próprio financeiro e comissões.</p></details>
       <details><summary>Funciona no computador?</summary><p>Sim. É só acessar barberbills.com.br/app no navegador. No celular Android, baixe o app na Google Play.</p></details>
       <details><summary>Preciso instalar algo para o barbeiro?</summary><p>O barbeiro usa o mesmo app e escolhe o perfil Barbeiro. A barbearia convida a equipe e cada um vê só a própria agenda.</p></details>
     </div>
@@ -405,11 +440,15 @@ function aplicarTela(){var t=raiz.getAttribute('data-tema');
 aplicarTela();
 document.getElementById('tema').addEventListener('click',function(){var t=raiz.getAttribute('data-tema')==='claro'?'escuro':'claro';raiz.setAttribute('data-tema',t);try{localStorage.setItem('bb-tema',t)}catch(e){}aplicarTela();});
 document.querySelectorAll('[data-opcional] img').forEach(function(i){i.addEventListener('error',function(){i.closest('figure').classList.add('oculto')})});
-document.querySelectorAll('.abas button').forEach(function(b){b.addEventListener('click',function(){
-  document.querySelectorAll('.abas button').forEach(function(x){x.classList.toggle('on',x===b)});
+document.querySelectorAll('.abas button[data-aba]').forEach(function(b){b.addEventListener('click',function(){
+  document.querySelectorAll('.abas button[data-aba]').forEach(function(x){x.classList.toggle('on',x===b)});
   document.getElementById('aba-cel').classList.toggle('oculto',b.dataset.aba!=='cel');
   document.getElementById('aba-pc').classList.toggle('oculto',b.dataset.aba!=='pc');
   document.getElementById('setas').classList.toggle('oculto',b.dataset.aba!=='cel');})});
+document.querySelectorAll('#periodo button').forEach(function(b){b.addEventListener('click',function(){var an=b.dataset.periodo==='anual';
+  document.querySelectorAll('#periodo button').forEach(function(x){x.classList.toggle('on',x===b)});
+  document.querySelectorAll('[data-mensal]').forEach(function(e){e.classList.toggle('oculto',an)});
+  document.querySelectorAll('[data-anual]').forEach(function(e){e.classList.toggle('oculto',!an)});})});
 document.querySelectorAll('#setas button').forEach(function(b){b.addEventListener('click',function(){var t=document.getElementById('aba-cel');t.scrollBy({left:(+b.dataset.dir)*t.clientWidth*.8,behavior:'smooth'})})});
 if('IntersectionObserver' in window){var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add('on');io.unobserve(e.target)}})},{threshold:.1});
   document.querySelectorAll('.revela').forEach(function(el){io.observe(el)});}else{document.querySelectorAll('.revela').forEach(function(el){el.classList.add('on')})}

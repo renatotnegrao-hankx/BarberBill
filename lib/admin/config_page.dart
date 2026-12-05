@@ -266,7 +266,7 @@ class _ConfigPageState extends State<ConfigPage> {
           ),
       ]),
       const SizedBox(height: 20),
-      ConfigPagamentoApp(cfg: cfg),
+      if (pagamentoAppAtivo) ConfigPagamentoApp(cfg: cfg),
       const SizedBox(height: 24),
       FilledButton.icon(
         onPressed: _salvando ? null : _salvar,

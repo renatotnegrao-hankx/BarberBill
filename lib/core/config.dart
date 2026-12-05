@@ -379,9 +379,13 @@ ThemeData temaBarber() {
   );
 }
 
+/// Pagamento antecipado pelo app (Mercado Pago): desligado por enquanto.
+/// Para religar no futuro, basta trocar para true e gerar uma nova versão.
+const pagamentoAppAtivo = false;
+
 extension PagamentoAppConfig on AppConfig {
   /// A barbearia recebe pagamento antecipado pelo app agora?
-  bool get recebePeloApp => pagamentoApp != 'desligado' && mpConectado;
-  bool get pagamentoObrigatorio => pagamentoApp == 'obrigatorio' && mpConectado;
+  bool get recebePeloApp => pagamentoAppAtivo && pagamentoApp != 'desligado' && mpConectado;
+  bool get pagamentoObrigatorio => pagamentoAppAtivo && pagamentoApp == 'obrigatorio' && mpConectado;
 }
 

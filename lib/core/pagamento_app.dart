@@ -97,6 +97,7 @@ class FaixaPagamentoCliente extends StatelessWidget {
     final st = statusPagamento(ag);
     final rotulo = rotuloPagamento(ag);
     final podePagar = cfg.recebePeloApp && st != 'aprovado' && st != 'estornado' && ag['status'] == 'agendado';
+    if (!pagamentoAppAtivo && st != 'aprovado' && st != 'estornado') return const SizedBox.shrink();
     if (rotulo == null && !podePagar) return const SizedBox.shrink();
     final criado = toDate(ag['criadoEm']);
     final ate = criado?.add(const Duration(minutes: prazoPagamentoMin));
