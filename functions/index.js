@@ -260,3 +260,65 @@ exports.avisarCliente = onDocumentUpdated('barbearias/{bid}/agendamentos/{id}', 
   const invalidos = r.responses.map((x, i) => (!x.success && /registration-token-not-registered|invalid-argument/.test(x.error?.code || '')) ? tokens[i] : null).filter(Boolean);
   if (invalidos.length) await db.collection('users').doc(d.clienteUid).update({ fcmTokens: admin.firestore.FieldValue.arrayRemove(...invalidos) });
 });
+
+// 6) Lembretes do agendamento: o cliente escolhe até 3 avisos (users/{uid}.lembretes, em minutos;
+// sem escolha = 1 hora antes). A cada 5 minutos o servidor procura os horários que estão chegando.
+const LEMBRETE_PADRAO = [60];
+const JANELA_MS = 15 * 60 * 1000; // tolerância: avisa se faltar entre (antecedência − 15 min) e a antecedência
+const TEXTO_ANTES = { 15: '15 minutos', 30: '30 minutos', 60: '1 hora', 120: '2 horas', 180: '3 horas', 360: '6 horas', 720: '12 horas', 1440: '1 dia', 2880: '2 dias' };
+const STATUS_ATIVOS = new Set(['agendado', 'confirmado']);
+
+exports.lembretesAgendamento = onSchedule({ schedule: 'every 5 minutes', timeZone: 'America/Sao_Paulo' }, async () => {
+  const agora = Date.now();
+  const snap = await db.collectionGroup('agendamentos')
+    .where('data', '>', ts(agora))
+    .where('data', '<=', ts(agora + 2880 * 60000 + 60000))
+    .get();
+  const usuarios = new Map();
+  const barbearias = new Map();
+  let enviados = 0;
+  for (const doc of snap.docs) {
+    const d = doc.data();
+    if (!d.clienteUid || !STATUS_ATIVOS.has(d.status || 'agendado') || d.resposta === 'recusado') continue;
+    const quandoMs = d.data.toMillis();
+    const falta = quandoMs - agora;
+    if (!usuarios.has(d.clienteUid)) usuarios.set(d.clienteUid, (await db.collection('users').doc(d.clienteUid).get()).data() || null);
+    const user = usuarios.get(d.clienteUid);
+    if (!user) continue;
+    const tokens = (user.fcmTokens || []).filter(Boolean);
+    if (!tokens.length) continue;
+    const escolhidos = Array.isArray(user.lembretes) ? user.lembretes.map(Number).filter((m) => TEXTO_ANTES[m]) : LEMBRETE_PADRAO;
+    const jaFoi = new Set(d.lembretesEnviados || []);
+    // o lembrete que vale agora: falta no máximo a antecedência escolhida e não passou da tolerância
+    const devidos = escolhidos.filter((m) => falta <= m * 60000 && falta > m * 60000 - JANELA_MS && !jaFoi.has(`${quandoMs}:${m}`));
+    if (!devidos.length) continue;
+    const m = Math.min(...devidos);
+    const bid = doc.ref.parent.parent.id;
+    if (!barbearias.has(bid)) barbearias.set(bid, (await db.collection('barbearias').doc(bid).get()).data() || {});
+    const barb = barbearias.get(bid);
+    const hora = d.data.toDate().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' });
+    const dia = d.data.toDate().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', weekday: 'short', day: '2-digit', month: '2-digit' });
+    const barbeiro = String(d.profissionalNome || '').split(' ')[0];
+    const title = m >= 1440 ? `Lembrete: seu horário é ${dia} às ${hora} 💈` : `Lembrete: seu horário é em ${TEXTO_ANTES[m]} (${hora}) 💈`;
+    const body = [d.servicoNome || 'Atendimento', barbeiro && `com ${barbeiro}`, barb.nome, barb.endereco].filter(Boolean).join(' · ');
+    try {
+      const r = await admin.messaging().sendEachForMulticast({
+        tokens,
+        notification: { title, body },
+        data: { tipo: 'lembrete', barbeariaId: bid, agendamentoId: doc.id },
+        android: { priority: 'high', notification: { sound: 'default' } },
+      });
+      // marca todos os devidos como enviados (não manda dois avisos juntos)
+      await doc.ref.update({ lembretesEnviados: admin.firestore.FieldValue.arrayUnion(...devidos.map((x) => `${quandoMs}:${x}`)) });
+      enviados += r.successCount;
+      const invalidos = r.responses.map((x, i) => (!x.success && /registration-token-not-registered|invalid-argument/.test(x.error?.code || '')) ? tokens[i] : null).filter(Boolean);
+      if (invalidos.length) {
+        await db.collection('users').doc(d.clienteUid).update({ fcmTokens: admin.firestore.FieldValue.arrayRemove(...invalidos) });
+        user.fcmTokens = tokens.filter((t) => !invalidos.includes(t));
+      }
+    } catch (e) {
+      logger.error('lembrete não enviado', doc.ref.path, e.message);
+    }
+  }
+  if (enviados) logger.info(`lembretes enviados: ${enviados}`);
+});

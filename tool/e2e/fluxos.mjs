@@ -252,7 +252,8 @@ try {
     confere('Financeiro: saldo = O.S. R$ 90 + venda R$ 30 = R$ 120,00', await tem(p, /R\$\s?120,00/));
     await foto(p, 'desktop-financeiro-inicio');
     await toque(p, 'Calendário', { exato: true, espera: 2500 });
-    confere('Financeiro: calendário com saldo', await tem(p, /Saldo acumulado \(negrito\)|Saldo final/));
+    confere('Financeiro: calendário com saldo', await tem(p, /Saldo acumulado positivo|Saldo final/));
+    confere('Financeiro: calendário com valores em duas casas decimais', await tem(p, /\d,\d\d/));
     await foto(p, 'desktop-financeiro-calendario');
     await toque(p, 'Gráficos', { exato: true, espera: 2500 }); await foto(p, 'desktop-financeiro-graficos');
     await toque(p, 'Relatórios', { exato: true, espera: 2500 }); await foto(p, 'desktop-financeiro-relatorios');
@@ -443,6 +444,17 @@ try {
   const a2v = await db.doc('barbearias/BT/agendamentos/A2').get();
   confere('Cliente: marca o aviso como lido', a2v.data().avisoCliente === false);
   await foto(p, 'cliente-inicio');
+  // Lembretes do agendamento: até 3 avisos com antecedência
+  await toque(p, 'Perfil', { exato: true, espera: 2000 });
+  if (await toque(p, 'Lembretes do agendamento', { espera: 1500 })) {
+    await toque(p, '1 dia antes', { exato: true, espera: 600 });
+    await toque(p, '15 minutos antes', { exato: true, espera: 600 });
+    await toque(p, '2 horas antes', { exato: true, espera: 600 }); // já tem 3: não deixa marcar o 4º
+    await foto(p, 'cliente-lembretes');
+    await toque(p, 'Salvar lembretes', { exato: true, espera: 2000 });
+    const lem = (await db.doc(`users/${uCli}`).get()).data().lembretes || [];
+    confere('Cliente: escolhe até 3 lembretes do agendamento', lem.length === 3 && [1440, 60, 15].every((m) => lem.includes(m)), JSON.stringify(lem));
+  } else confere('Cliente: opção de lembretes no perfil', false);
   await p.close();
 } catch (e) { confere('Fluxo do cliente sem erros', false, e.stack); }
 
