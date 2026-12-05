@@ -669,10 +669,12 @@ class _NovoAgendamentoProPageState extends State<NovoAgendamentoProPage> {
     }
     var nome = _nome.text.trim();
     var tel = _tel.text.trim();
+    var clienteManual = false;
     if (_clienteId != null) {
       final c = clientes.firstWhere((e) => e.id == _clienteId);
       nome = str(c.data()['nome']);
       tel = str(c.data()['telefone']);
+      clienteManual = c.data()['manual'] == true; // cadastrado à mão: não usa o app
     }
     if (!_bloqueio && nome.isEmpty) nome = 'Sem cadastro';
     setState(() => _salvando = true);
@@ -693,7 +695,7 @@ class _NovoAgendamentoProPageState extends State<NovoAgendamentoProPage> {
         return;
       }
       await AgendaService.criar(
-        clienteUid: _bloqueio ? null : _clienteId,
+        clienteUid: _bloqueio || clienteManual ? null : _clienteId,
         clienteNome: nome,
         clienteTelefone: tel,
         servico: _servico?.data(),

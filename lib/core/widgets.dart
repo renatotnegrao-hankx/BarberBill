@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import 'config.dart';
@@ -130,6 +131,45 @@ Future<bool> confirmar(BuildContext context, String mensagem, {String ok = 'Conf
     ),
   );
   return r ?? false;
+}
+
+/// Menu "⋮" padrão dos cadastros: Editar e Excluir (a exclusão sempre pede confirmação).
+class MenuCadastro extends StatelessWidget {
+  final String nome;
+  final VoidCallback onEditar;
+  final Future<void> Function() onExcluir;
+  const MenuCadastro({super.key, required this.nome, required this.onEditar, required this.onExcluir});
+
+  @override
+  Widget build(BuildContext context) => PopupMenuButton<String>(
+        tooltip: 'Opções de $nome',
+        icon: const Icon(Icons.more_vert),
+        onSelected: (v) => v == 'editar' ? onEditar() : onExcluir(),
+        itemBuilder: (_) => const [
+          PopupMenuItem(value: 'editar', child: ListTile(leading: Icon(Icons.edit_outlined), title: Text('Editar'), contentPadding: EdgeInsets.zero)),
+          PopupMenuItem(
+            value: 'excluir',
+            child: ListTile(
+              leading: Icon(Icons.delete_outline, color: Color(0xFFE5484D)),
+              title: Text('Excluir', style: TextStyle(color: Color(0xFFE5484D))),
+              contentPadding: EdgeInsets.zero,
+            ),
+          ),
+        ],
+      );
+}
+
+/// Confirma e exclui um cadastro. [detalhe] explica o que acontece (ex.: histórico continua).
+Future<bool> excluirCadastro(BuildContext context, DocumentReference ref, {required String tipo, required String nome, String detalhe = ''}) async {
+  if (!await confirmar(context, 'Excluir $tipo "$nome"?${detalhe.isEmpty ? '' : '\n\n$detalhe'}', ok: 'Excluir')) return false;
+  try {
+    await ref.delete();
+    if (context.mounted) aviso(context, '${tipo[0].toUpperCase()}${tipo.substring(1)} excluído.');
+    return true;
+  } catch (e) {
+    if (context.mounted) aviso(context, 'Não foi possível excluir: $e');
+    return false;
+  }
 }
 
 void aviso(BuildContext context, String msg) {

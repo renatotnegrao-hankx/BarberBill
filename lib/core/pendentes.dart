@@ -21,6 +21,8 @@ bool aguardandoResposta(Map<String, dynamic> m, DateTime agora) =>
     m['status'] == 'agendado' &&
     m['confirmado'] != true &&
     str(m['clienteUid']).isNotEmpty &&
+    m['origem'] != 'balcao' && // marcado pela própria barbearia: não precisa de aceite
+
     (toDate(m['data'])?.isAfter(agora) ?? false);
 
 /// Cartão em destaque com os agendamentos aguardando resposta e botões Aceitar / Recusar.
