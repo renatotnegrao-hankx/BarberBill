@@ -481,3 +481,10 @@ class CapaPerfil extends StatelessWidget {
     );
   }
 }
+
+/// Espaço no fim das telas roláveis para o último botão (ex.: Salvar) nunca ficar
+/// atrás da barra do sistema do Android (botões/gestos) ou da barra de abas do app.
+double fundoSeguro(BuildContext context) => MediaQuery.viewPaddingOf(context).bottom + 96;
+
+/// Padding padrão das telas de formulário com o fundo seguro.
+EdgeInsets paddingFormulario(BuildContext context) => EdgeInsets.fromLTRB(16, 16, 16, 16 + fundoSeguro(context));

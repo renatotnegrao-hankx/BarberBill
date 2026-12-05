@@ -881,7 +881,7 @@ class DetalheEspacoPage extends StatelessWidget {
           ),
         ),
       ),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
+      body: ListView(padding: paddingFormulario(context), children: [
         if (fotos.isEmpty)
           FotoEspaco(a, tamanho: 160)
         else
@@ -1045,7 +1045,7 @@ class _AlugarCadeiraPageState extends State<AlugarCadeiraPage> {
         builder: (ctx, s) {
           final ocup = (s.data?.docs ?? <Doc>[]).map((d) => d.id).toSet();
           final valor = valorAluguel(c, _tipo, _itens.length);
-          return ListView(padding: const EdgeInsets.all(16), children: [
+          return ListView(padding: paddingFormulario(context), children: [
             Text(str(widget.barbearia['nome']), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
             if (str(c['descricao']).isNotEmpty) Text(str(c['descricao']), style: TextStyle(color: textoSuave)),
             const SizedBox(height: 12),

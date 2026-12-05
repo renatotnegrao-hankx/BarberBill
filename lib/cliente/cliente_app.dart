@@ -661,7 +661,7 @@ class _AgendarState extends State<_Agendar> {
         if (!s.hasData) return const Center(child: CircularProgressIndicator());
         final servicos = s.data![0], profs = s.data![1];
         if (servicos.isEmpty || profs.isEmpty) return const Vazio('Agendamento ainda não disponível nesta barbearia.');
-        return ListView(padding: const EdgeInsets.all(16), children: [
+        return ListView(padding: paddingFormulario(context), children: [
           const Text('1. Serviço', style: TextStyle(fontWeight: FontWeight.w700)),
           Wrap(spacing: 8, runSpacing: 4, children: [
             for (final sv in servicos)
@@ -787,7 +787,7 @@ class _Perfil extends StatelessWidget {
   Widget build(BuildContext context) {
     final nome = TextEditingController(text: str(dados['nome']));
     final tel = TextEditingController(text: str(dados['telefone']));
-    return ListView(padding: const EdgeInsets.all(16), children: [
+    return ListView(padding: paddingFormulario(context), children: [
       const ItemTema(),
       Text(str(dados['email']), style: TextStyle(color: textoSuave)),
       espaco,
@@ -1006,7 +1006,7 @@ class _ReagendarClientePageState extends State<ReagendarClientePage> {
     final dias = [for (var i = 0; i < 30; i++) hoje.add(Duration(days: i))].where((d) => cfg.dias.contains(d.weekday)).toList();
     return Scaffold(
       appBar: AppBar(title: const Text('Reagendar')),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
+      body: ListView(padding: paddingFormulario(context), children: [
         Text('${m['servicoNome']} com ${m['profissionalNome']} · $dur min', style: const TextStyle(fontWeight: FontWeight.w700)),
         Text('Horário atual: ${fmtData(toDate(m['data'])!)} às ${fmtHora(toDate(m['data'])!)}', style: TextStyle(color: textoSuave)),
         const SizedBox(height: 16),

@@ -115,7 +115,7 @@ class _ConfigPageState extends State<ConfigPage> {
   Widget build(BuildContext context) {
     final cfg = ConfigScope.of(context);
     _iniciar(cfg);
-    return ListView(padding: const EdgeInsets.all(16), children: [
+    return ListView(padding: paddingFormulario(context), children: [
       Center(
         child: Column(children: [
           const LogoBarbearia(tamanho: 150),
