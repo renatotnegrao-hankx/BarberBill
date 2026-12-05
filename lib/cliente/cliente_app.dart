@@ -155,9 +155,7 @@ class _AberturaLogoState extends State<AberturaLogo> with SingleTickerProviderSt
           child: ScaleTransition(
             scale: _escala,
             child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Image.asset('assets/logo.png', width: 190, height: 190, fit: BoxFit.contain),
-              const SizedBox(height: 16),
-              Text('BarberBills', style: TextStyle(color: textoApp, fontSize: 28, fontWeight: FontWeight.w800)),
+              Image.asset('assets/logo.png', width: 170, height: 170, fit: BoxFit.contain),
             ]),
           ),
         ),

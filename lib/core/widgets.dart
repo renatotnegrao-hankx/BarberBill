@@ -133,6 +133,19 @@ Future<bool> confirmar(BuildContext context, String mensagem, {String ok = 'Conf
   return r ?? false;
 }
 
+/// Logo do BarberBills (deitado): versão escura no tema claro e versão clara no tema escuro.
+class LogoMarca extends StatelessWidget {
+  final double largura;
+  const LogoMarca({super.key, this.largura = 280});
+  @override
+  Widget build(BuildContext context) => Image.asset(
+        temaEscuro.value ? 'assets/logo_horizontal_claro.png' : 'assets/logo_horizontal.png',
+        width: largura,
+        fit: BoxFit.contain,
+        semanticLabel: 'BarberBills',
+      );
+}
+
 /// Menu "⋮" padrão dos cadastros: Editar e Excluir (a exclusão sempre pede confirmação).
 class MenuCadastro extends StatelessWidget {
   final String nome;

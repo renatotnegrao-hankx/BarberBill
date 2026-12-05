@@ -189,7 +189,7 @@ class _LoginPageState extends State<LoginPage> {
                   key: _form,
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     Center(
-                      child: Image.asset('assets/logo.png', width: 150, height: 150, fit: BoxFit.contain),
+                      child: LogoMarca(largura: 300),
                     ),
                     const SizedBox(height: 14),
                     Text(titulo, textAlign: TextAlign.center, style: TextStyle(color: textoApp, fontSize: 24, fontWeight: FontWeight.w800)),
