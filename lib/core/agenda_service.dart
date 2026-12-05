@@ -87,7 +87,7 @@ class AgendaService {
   }
 
   /// Cria o agendamento (ou um bloqueio de agenda) e reserva o horário.
-  static Future<void> criar({
+  static Future<String> criar({
     required String? clienteUid,
     required String clienteNome,
     required String clienteTelefone,
@@ -102,6 +102,7 @@ class AgendaService {
     String origem = 'app',
     bool bloqueio = false,
     String? ignorarId, // ao remarcar, o horário antigo não conta como conflito
+    bool pagamentoExigido = false, // barbearia exige pagamento antecipado pelo app
   }) async {
     final duracao = duracaoMin ?? (toInt(servico?['duracaoMin']) <= 0 ? 30 : toInt(servico?['duracaoMin']));
     final fim = inicio.add(Duration(minutes: duracao));
@@ -138,6 +139,7 @@ class AgendaService {
       'obs': obs,
       'origem': origem,
       'criadoEm': FieldValue.serverTimestamp(),
+      if (pagamentoExigido) 'pagamentoExigido': true,
     });
     batch.set(col('ocupados').doc(ref.id), {
       'inicio': Timestamp.fromDate(inicio),
@@ -153,6 +155,7 @@ class AgendaService {
     } catch (e) {
       throw erroAmigavel(e);
     }
+    return ref.id;
   }
 
   /// O barbeiro (ou a barbearia) responde a um agendamento feito pelo cliente: aceita ou recusa.

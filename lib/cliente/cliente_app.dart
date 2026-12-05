@@ -11,6 +11,7 @@ import '../core/conta.dart';
 import '../core/agenda_service.dart';
 import '../core/notificacoes.dart';
 import 'lembretes.dart';
+import '../core/pagamento_app.dart';
 import '../core/config.dart';
 import '../core/localizacao.dart';
 import '../core/perfil.dart' show BotaoTema, ItemTema;
@@ -613,10 +614,12 @@ class _AgendarState extends State<_Agendar> {
       '${_servico!.data()['nome']} com ${_prof!.data()['nome']}\n${fmtData(_hora!)} às ${fmtHora(_hora!)}\nValor: ${brl(toDouble(_servico!.data()['preco']))}',
     );
     if (!ok || !mounted) return;
-    final nomeBarbearia = ConfigScope.of(context).nome;
+    final cfgB = ConfigScope.of(context);
+    final nomeBarbearia = cfgB.nome;
     setState(() => _salvando = true);
     try {
-      await AgendaService.criar(
+      final agId = await AgendaService.criar(
+        pagamentoExigido: cfgB.pagamentoApp == 'obrigatorio',
         clienteUid: widget.uid,
         clienteNome: str(widget.dados['nome']),
         clienteTelefone: str(widget.dados['telefone']),
@@ -642,8 +645,27 @@ class _AgendarState extends State<_Agendar> {
         });
       } catch (_) {}
       if (!mounted) return;
-      aviso(context, 'Horário agendado!');
       setState(() => _hora = null);
+      if (cfgB.recebePeloApp) {
+        final obrig = cfgB.pagamentoObrigatorio;
+        final pagar = await showDialog<bool>(
+          context: context,
+          barrierDismissible: !obrig,
+          builder: (c) => AlertDialog(
+            title: Text(obrig ? 'Falta pagar para garantir o horário' : 'Horário agendado!'),
+            content: Text(obrig
+                ? 'Esta barbearia pede o pagamento antecipado. Pague agora pelo Pix ou cartão — o horário fica reservado por $prazoPagamentoMin minutos.'
+                : 'Quer já deixar pago pelo app (Pix ou cartão)? Você também pode pagar na barbearia.'),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(c, false), child: Text(obrig ? 'Pagar depois' : 'Pagar na barbearia')),
+              FilledButton.icon(onPressed: () => Navigator.pop(c, true), icon: const Icon(Icons.pix), label: const Text('Pagar agora')),
+            ],
+          ),
+        );
+        if (pagar == true && mounted) await pagarAgendamento(context, agId);
+      } else {
+        aviso(context, 'Horário agendado!');
+      }
       widget.aoConcluir();
     } catch (e) {
       if (mounted) aviso(context, 'Não foi possível agendar: $e');
@@ -948,6 +970,7 @@ class _CartaoHorario extends StatelessWidget {
           Text('${m['servicoNome']} com ${m['profissionalNome']} · ${toInt(m['duracaoMin'])} min'),
           Text(m['confirmado'] == true ? 'Aceito por ${str(m['profissionalNome']).split(' ').first}' : 'Aguardando ${str(m['profissionalNome']).split(' ').first} aceitar',
               style: TextStyle(color: m['confirmado'] == true ? verdeOk : douradoTexto, fontWeight: FontWeight.w600, fontSize: 13)),
+          FaixaPagamentoCliente(agendamentoId: d.id, ag: m),
           if (!pode)
             Padding(
               padding: const EdgeInsets.only(top: 4),
@@ -966,7 +989,7 @@ class _CartaoHorario extends StatelessWidget {
               onPressed: !pode
                   ? null
                   : () async {
-                      if (!await confirmar(context, 'Cancelar o horário de ${fmtData(ini)} às ${fmtHora(ini)}?', ok: 'Cancelar horário')) return;
+                      if (!await confirmar(context, 'Cancelar o horário de ${fmtData(ini)} às ${fmtHora(ini)}?${agendamentoPago(m) ? '\nO valor pago pelo app volta para você automaticamente.' : ''}', ok: 'Cancelar horário')) return;
                       try {
                         await AgendaService.cancelar(d.id, por: 'cliente');
                         if (context.mounted) aviso(context, 'Horário cancelado. Ele fica no seu histórico.');

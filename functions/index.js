@@ -322,3 +322,6 @@ exports.lembretesAgendamento = onSchedule({ schedule: 'every 5 minutes', timeZon
   }
   if (enviados) logger.info(`lembretes enviados: ${enviados}`);
 });
+
+// Pagamento antecipado pelo app (Mercado Pago)
+Object.assign(exports, require('./mercadopago'));

@@ -87,6 +87,10 @@ class AppConfig {
   final String chavePix; // chave Pix da barbearia (QR code ao fechar O.S.)
   final String pixNome; // nome do recebedor no Pix
   final String pixCidade; // cidade do recebedor no Pix
+  final String pagamentoApp; // pagamento antecipado pelo app: desligado | opcional | obrigatorio
+  final bool mpConectado; // conta Mercado Pago da barbearia conectada (só o servidor grava)
+  final String mpConta;
+  final bool mpReconectar;
   final String abre;
   final String fecha;
   final int intervalo;
@@ -120,6 +124,10 @@ class AppConfig {
     this.chavePix = '',
     this.pixNome = '',
     this.pixCidade = '',
+    this.pagamentoApp = 'desligado',
+    this.mpConectado = false,
+    this.mpConta = '',
+    this.mpReconectar = false,
     this.abre = '09:00',
     this.fecha = '19:00',
     this.intervalo = 30,
@@ -191,6 +199,10 @@ class AppConfig {
       chavePix: str(m['chavePix']),
       pixNome: str(m['pixNome']),
       pixCidade: str(m['pixCidade']),
+      pagamentoApp: const ['opcional', 'obrigatorio'].contains(str(m['pagamentoApp'])) ? str(m['pagamentoApp']) : 'desligado',
+      mpConectado: m['mpConectado'] == true,
+      mpConta: str(m['mpConta']),
+      mpReconectar: m['mpReconectar'] == true,
       abre: str(m['abre']).isEmpty ? '09:00' : str(m['abre']),
       fecha: str(m['fecha']).isEmpty ? '19:00' : str(m['fecha']),
       intervalo: toInt(m['intervalo']) <= 0 ? 30 : toInt(m['intervalo']),
@@ -366,3 +378,10 @@ ThemeData temaBarber() {
     tabBarTheme: TabBarThemeData(labelColor: _esc ? azulMarinho : douradoTexto, unselectedLabelColor: textoSuave, indicatorColor: azulMarinho, dividerColor: linhaCor),
   );
 }
+
+extension PagamentoAppConfig on AppConfig {
+  /// A barbearia recebe pagamento antecipado pelo app agora?
+  bool get recebePeloApp => pagamentoApp != 'desligado' && mpConectado;
+  bool get pagamentoObrigatorio => pagamentoApp == 'obrigatorio' && mpConectado;
+}
+

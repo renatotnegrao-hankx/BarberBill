@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pagamento — BarberBills</title>
+<link rel="icon" href="favicon.png">
+<style>
+body{font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;color:#0A1A31;margin:0;background:#F5F7FB;text-align:center}
+header{background:#0D2240;padding:18px}header img{height:44px}
+main{max-width:520px;margin:30px auto;padding:30px 22px;background:#fff;border-radius:16px}
+h1{font-size:26px;margin:10px 0}p{color:#2B3A4F;line-height:1.6}.i{font-size:56px}
+</style>
+</head>
+<body>
+<header><img src="logo.png" alt="BarberBills"></header>
+<main>
+<div class="i" id="i">💈</div>
+<h1 id="t">Pagamento recebido</h1>
+<p id="m">Pronto! Volte para o app BarberBills — o seu horário vai aparecer como <b>pago</b> em alguns segundos.</p>
+<p>Você já pode fechar esta página.</p>
+</main>
+<script>
+const r=new URLSearchParams(location.search).get('r');
+const t={ok:['✅','Pagamento aprovado','Pronto! Volte para o app BarberBills — o seu horário aparece como <b>pago</b> em alguns segundos.'],
+pendente:['⏳','Pagamento em análise','Assim que o Mercado Pago confirmar (no Pix, costuma ser na hora), o horário aparece como <b>pago</b> no app.'],
+falhou:['⚠️','Pagamento não concluído','Nada foi cobrado. Volte para o app e toque em <b>Pagar agora</b> para tentar de novo.']}[r];
+if(t){document.getElementById('i').textContent=t[0];document.getElementById('t').textContent=t[1];document.getElementById('m').innerHTML=t[2];}
+</script>
+</body>
+</html>

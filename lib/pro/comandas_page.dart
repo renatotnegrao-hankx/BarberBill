@@ -5,6 +5,7 @@ import '../core/agenda_service.dart';
 import '../core/config.dart';
 import '../core/os_service.dart';
 import '../core/pix_qr.dart';
+import '../core/pagamento_app.dart';
 import '../core/util.dart';
 import '../core/widgets.dart';
 
@@ -317,6 +318,17 @@ class _ComandaPageState extends State<ComandaPage> {
     final cfg = ConfigScope.of(context);
     final total = OsService.total(c);
     final codigoPix = codigoPixBarbearia(cfg, total, txid: 'OS${c['numero'] ?? ''}');
+    // Atendimento já pago pelo app (Mercado Pago)?
+    Map<String, dynamic>? agPago;
+    final agIdOs = str(c['agendamentoId']);
+    if (agIdOs.isNotEmpty) {
+      try {
+        final a = await col('agendamentos').doc(agIdOs).get();
+        if (a.exists && agendamentoPago(a.data()!)) agPago = a.data();
+      } catch (_) {}
+    }
+    if (agPago != null) forma = 'Pago pelo app';
+    if (!mounted) return;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -325,6 +337,16 @@ class _ComandaPageState extends State<ComandaPage> {
           content: SingleChildScrollView(
            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('Total: ${brl(total)}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+            if (agPago != null) ...[
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(color: verdeOk.withValues(alpha: .12), borderRadius: BorderRadius.circular(10)),
+                child: Text('✅ ${rotuloPagamento(agPago)} (Mercado Pago). '
+                    '${toDouble((agPago['pagamento'] as Map)['valor']) < total - 0.009 ? 'Falta receber ${brl(total - toDouble((agPago['pagamento'] as Map)['valor']))} na barbearia.' : 'Nada a receber do cliente.'}',
+                    style: const TextStyle(fontWeight: FontWeight.w700)),
+              ),
+            ],
             espaco,
             DropdownButtonFormField<String>(
               initialValue: forma,

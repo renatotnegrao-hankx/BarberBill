@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../core/config.dart';
 import '../core/localizacao.dart';
+import '../core/pagamento_app.dart';
 import '../core/util.dart';
 import '../core/widgets.dart';
 
@@ -264,6 +265,8 @@ class _ConfigPageState extends State<ConfigPage> {
             }),
           ),
       ]),
+      const SizedBox(height: 20),
+      ConfigPagamentoApp(cfg: cfg),
       const SizedBox(height: 24),
       FilledButton.icon(
         onPressed: _salvando ? null : _salvar,

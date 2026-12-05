@@ -258,6 +258,22 @@ try {
     await toque(p, 'Gráficos', { exato: true, espera: 2500 }); await foto(p, 'desktop-financeiro-graficos');
     await toque(p, 'Relatórios', { exato: true, espera: 2500 }); await foto(p, 'desktop-financeiro-relatorios');
   } else confere('Financeiro: menu encontrado', false);
+  // Pagamento antecipado pelo app: bloco na tela Empresa
+  if (await toque(p, 'Empresa', { exato: true, espera: 4000 })) {
+    let achou = false;
+    for (let i = 0; i < 8 && !achou; i++) {
+      await p.mouse.move(840, 500);
+      await p.mouse.wheel({ deltaY: 700 });
+      await espera(700);
+      achou = await tem(p, /Conectar conta Mercado Pago/, 2);
+    }
+    confere('Empresa: opção de pagamento antecipado pelo app (Mercado Pago)', achou && await tem(p, /Pagamento antecipado pelo app/, 3));
+    await foto(p, 'desktop-empresa-pagamento');
+    await p.mouse.move(120, 450);
+    await p.mouse.wheel({ deltaY: -3000 }); // menu lateral volta para o topo
+    await espera(800);
+    await toque(p, 'Agendas', { exato: true, espera: 2500 });
+  } else confere('Empresa: menu encontrado', false);
   if (await toque(p, 'Estoque', { exato: true, espera: 4000 })) {
     confere('Estoque: indicadores (crítico) e sugestão de compra', await tem(p, /Crítico/) && await tem(p, /Comprar:/));
     await foto(p, 'desktop-estoque');
@@ -457,6 +473,25 @@ try {
   } else confere('Cliente: opção de lembretes no perfil', false);
   await p.close();
 } catch (e) { confere('Fluxo do cliente sem erros', false, e.stack); }
+
+// ================= PAGAMENTO PELO APP (cliente) =================
+try {
+  await db.doc('barbearias/BT').update({ mpConectado: true, mpConta: 'barbearia@teste.com', pagamentoApp: 'opcional' });
+  const p = await abrir('cliente');
+  await entrar(p, 'cliente@teste.com');
+  await espera(4000);
+  await toque(p, 'Ok', { exato: true, espera: 1500 });
+  await toque(p, 'Barbearia Teste', { espera: 4000 });
+  await toque(p, 'Ok', { exato: true, espera: 1500 });
+  await toque(p, 'Horários', { exato: true, ultimo: true, espera: 3000 });
+  confere('Pagamento: cliente vê "Pagar agora" no horário', await tem(p, /Pagar agora/, 15));
+  await foto(p, 'cliente-pagar-agora');
+  await db.doc('barbearias/BT/agendamentos/A2').update({ pagamento: { status: 'aprovado', valor: 50, mpPaymentId: '123', metodo: 'bank_transfer' } });
+  confere('Pagamento: horário aparece como pago pelo app', await tem(p, /Pago pelo app/, 10));
+  await foto(p, 'cliente-pago');
+  await p.close();
+  await db.doc('barbearias/BT').update({ mpConectado: false, pagamentoApp: 'desligado' });
+} catch (e) { confere('Fluxo de pagamento sem erros', false, e.stack); }
 
 console.log(`\nRESULTADO E2E: ${ok} aprovados, ${falhou} reprovados${falhas.length ? '\n - ' + falhas.join('\n - ') : ''}`);
 fs.writeFileSync(`${OUT}/resultado.txt`, `${ok} aprovados, ${falhou} reprovados\n${falhas.join('\n')}\n`);
