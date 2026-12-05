@@ -63,13 +63,17 @@ await toque('O.S.', { exato: true }); await foto('os');
 await toque('Caixa', { exato: true }); await foto('caixa');
 await toque('Menu', { exato: true }); await foto('menu');
 await rotulos();
-for (const item of ['Clientes', 'Financeiro', 'Produtos', 'Serviços', 'Aluguel de Espaços']) {
-  if (await toque(item)) { await foto(item.toLowerCase().replace(/[^a-z]/g, '')); await p.goBack().catch(() => {}); await espera(1500); await toque('Menu', { exato: true }); }
+for (const item of ['Clientes', 'Financeiro', 'Serviços', 'Aluguel de Espaços', 'Produtos']) {
+  if (await toque(item)) {
+    await foto(item.toLowerCase().replace(/[^a-z]/g, ''));
+    if (item === 'Financeiro' && await toque('Calendário', { exato: true, espera: 4000 })) await foto('fluxo-calendario');
+    await p.goBack().catch(() => {}); await espera(1500); await toque('Menu', { exato: true });
+  }
 }
 // desktop
 await p.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1.5 });
 await espera(9000);
-await foto('desktop-inicio');
 await toque('Agendas', { exato: true, espera: 6000 }); await toque('Dia', { exato: true, espera: 4000 }); await foto('desktop-agenda');
 await toque('Financeiro', { exato: true, espera: 5000 }); await foto('desktop-financeiro');
+await toque('Calendário', { exato: true, espera: 5000 }); await foto('desktop-calendario');
 await b.close();
