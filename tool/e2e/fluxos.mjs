@@ -297,6 +297,23 @@ try {
     await toque(p, 'Entendi', { exato: true, espera: 1000 });
     const diego = await db.doc('barbearias/BT/profissionais/P2').get();
     confere('Barbeiros: Diego continua cadastrado', diego.exists);
+    // Cadastrar barbeiro novo com e-mail de acesso ao app
+    await toque(p, 'Profissional', { exato: true, ultimo: true, espera: 1500 });
+    await digitar(p, 'Nome', 'Bruno Novo');
+    await digitar(p, 'E-mail de acesso ao app (opcional)', 'bruno.novo@teste.com');
+    await toque(p, 'Salvar', { exato: true, ultimo: true, espera: 4000 });
+    const bruno = await db.collection('barbearias/BT/profissionais').where('nome', '==', 'Bruno Novo').get();
+    const vinc = await db.doc('vinculos/bruno.novo@teste.com/barbearias/BT').get();
+    confere('Barbeiros: cadastrar barbeiro novo com e-mail (salva e libera o acesso ao app)', bruno.size === 1 && vinc.exists && vinc.data().profissionalId === bruno.docs[0]?.id,
+      JSON.stringify({ prof: bruno.size, vinculo: vinc.exists }));
+    await foto(p, 'barbeiro-cadastrado');
+    // Editar e excluir o barbeiro novo (sem atendimentos)
+    await toque(p, 'Opções de Bruno Novo', { exato: true, espera: 1200 });
+    await toque(p, 'Excluir', { exato: true, espera: 2500 });
+    await toque(p, 'Excluir', { exato: true, ultimo: true, espera: 3500 });
+    const bruno2 = await db.collection('barbearias/BT/profissionais').where('nome', '==', 'Bruno Novo').get();
+    const vinc2 = await db.doc('vinculos/bruno.novo@teste.com/barbearias/BT').get();
+    confere('Barbeiros: excluir barbeiro sem atendimentos (e tira o acesso ao app)', bruno2.size === 0 && !vinc2.exists, JSON.stringify({ prof: bruno2.size, vinculo: vinc2.exists }));
   } else confere('Barbeiros: tela de barbeiros', false);
   // Tablet: menu lateral compacto
   await p.setViewport({ width: 1180, height: 820, deviceScaleFactor: 1 });
