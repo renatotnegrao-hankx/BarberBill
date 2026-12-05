@@ -10,6 +10,7 @@ import '../chat/chat_pages.dart';
 import '../core/conta.dart';
 import '../core/agenda_service.dart';
 import '../core/notificacoes.dart';
+import 'lembretes.dart';
 import '../core/config.dart';
 import '../core/localizacao.dart';
 import '../core/perfil.dart' show BotaoTema, ItemTema;
@@ -326,7 +327,7 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
           child: Image.asset('assets/logo.png', width: 38, height: 38, fit: BoxFit.contain),
         ),
         title: const Text('Minhas barbearias'),
-        actions: [const BotaoTema(), IconButton(tooltip: 'Trocar senha', onPressed: () => trocarSenha(context), icon: const Icon(Icons.lock_reset)), IconButton(tooltip: 'Sair', onPressed: () => auth.signOut(), icon: const Icon(Icons.logout))],
+        actions: [if (auth.currentUser != null) BotaoLembretes(uid: auth.currentUser!.uid, dados: widget.dados), const BotaoTema(), IconButton(tooltip: 'Trocar senha', onPressed: () => trocarSenha(context), icon: const Icon(Icons.lock_reset)), IconButton(tooltip: 'Sair', onPressed: () => auth.signOut(), icon: const Icon(Icons.logout))],
       ),
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: db.collection('barbearias').snapshots(),
@@ -792,7 +793,9 @@ class _Perfil extends StatelessWidget {
       espaco,
       TextField(controller: nome, textCapitalization: TextCapitalization.words, decoration: rotulo('Nome')),
       espaco,
-      TextField(controller: tel, keyboardType: TextInputType.phone, decoration: rotulo('Telefone / WhatsApp', ajuda: 'Usado para os lembretes do seu horário')),
+      TextField(controller: tel, keyboardType: TextInputType.phone, decoration: rotulo('Telefone / WhatsApp')),
+      espaco,
+      ItemLembretes(uid: uid, dados: dados),
       espaco,
       FilledButton(
         onPressed: () async {

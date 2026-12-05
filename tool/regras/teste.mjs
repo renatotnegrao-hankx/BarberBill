@@ -281,6 +281,9 @@ await caso('Cliente guarda o token de notificação na própria conta', async ()
   await assertSucceeds(updateDoc(doc(cli1, 'users/u_c1'), { fcmTokens: ['tok123'] }));
 });
 
+await caso('Cliente escolhe até 3 lembretes do agendamento', () => assertSucceeds(updateDoc(doc(cli1, 'users/u_c1'), { lembretes: [1440, 120, 30] })));
+await caso('Cliente NÃO grava mais de 3 lembretes', () => assertFails(updateDoc(doc(cli1, 'users/u_c1'), { lembretes: [2880, 1440, 120, 30] })));
+
 await caso('Apagar trava que não existe não dá erro', () => assertSucceeds(deleteDoc(doc(barb, 'barbearias/B1/travas/P1_1'))));
 console.log(`\nRESULTADO: ${ok} aprovados, ${falhou} reprovados`);
 await env.cleanup();
