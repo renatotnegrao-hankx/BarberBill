@@ -1,6 +1,6 @@
-// Tira screenshots reais do app web (barberbill.com.br/app) no modo demonstração.
+// Tira screenshots reais do app web (barberbills.com.br/app) no modo demonstração.
 import puppeteer from 'puppeteer';
-const URL = 'https://barberbill.com.br/app/';
+const URL = 'https://barberbills.com.br/app/';
 const espera = ms => new Promise(r => setTimeout(r, ms));
 const b = await puppeteer.launch({ args: ['--no-sandbox'] });
 const p = await b.newPage();
