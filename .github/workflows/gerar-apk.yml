@@ -181,7 +181,7 @@ jobs:
           sed -i 's/"name": "[^"]*"/"name": "BarberBills Pro"/; s/"short_name": "[^"]*"/"short_name": "BarberBills"/; s/"theme_color": "[^"]*"/"theme_color": "#0D2240"/' web/manifest.json
           cp assets/web/favicon.png web/favicon.png
           cp assets/web/Icon-*.png web/icons/
-          sed -i 's/"background_color": "[^"]*"/"background_color": "#02163E"/' web/manifest.json
+          sed -i 's/"background_color": "[^"]*"/"background_color": "#001135"/' web/manifest.json
           flutter pub get
           flutter build web --release -t lib/main_unico.dart --base-href "/app/"
 
