@@ -734,7 +734,7 @@ class _NovoAgendamentoProPageState extends State<NovoAgendamentoProPage> {
             _servico = primeiroOuNulo(servicos.where((x) => x.id == str(widget.remarcar!.data()['servicoId'])));
             if (_servico != null) _valor.text = toDouble(widget.remarcar!.data()['valor']).toStringAsFixed(2).replaceAll('.', ',');
           }
-          return ListView(padding: const EdgeInsets.all(16), children: [
+          return ListView(padding: paddingFormulario(context), children: [
             SegmentedButton<bool>(
               segments: const [
                 ButtonSegment(value: false, label: Text('Atendimento'), icon: Icon(Icons.content_cut)),

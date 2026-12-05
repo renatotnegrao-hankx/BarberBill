@@ -636,7 +636,7 @@ class _EntradaNotaPageState extends State<EntradaNotaPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Entrada por nota fiscal')),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
+      body: ListView(padding: paddingFormulario(context), children: [
         OutlinedButton.icon(
           onPressed: _importarXml,
           icon: const Icon(Icons.upload_file),

@@ -171,7 +171,7 @@ class _ServicoFormState extends State<ServicoForm> {
             ),
         ],
       ),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
+      body: ListView(padding: paddingFormulario(context), children: [
         TextField(controller: _nome, textCapitalization: TextCapitalization.sentences, decoration: rotulo('Nome do serviço')),
         espaco,
         TextField(controller: _preco, keyboardType: tecladoValor, decoration: rotulo('Preço', prefixo: r'R$ ')),
@@ -315,7 +315,7 @@ class _PacoteFormState extends State<PacoteForm> {
           final servicos = s.data!.docs;
           final avulso = servicos.fold<double>(0, (a, sv) => a + (_qtd[sv.id] ?? 0) * toDouble(sv.data()['preco']));
           final preco = parseNum(_preco.text);
-          return ListView(padding: const EdgeInsets.all(16), children: [
+          return ListView(padding: paddingFormulario(context), children: [
             TextField(controller: _nome, textCapitalization: TextCapitalization.sentences, decoration: rotulo('Nome do pacote')),
             espaco,
             TextField(controller: _desc, maxLines: 2, decoration: rotulo('Descrição para o cliente')),

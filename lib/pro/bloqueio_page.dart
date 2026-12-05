@@ -156,7 +156,7 @@ class _BloqueioAgendaPageState extends State<BloqueioAgendaPage> {
         final profs = (ps.data?.docs ?? <Doc>[]).where(profVisivel).toList();
         if (ps.hasData && profs.isEmpty) return const Vazio('Cadastre os barbeiros em Equipe e comissões.', icone: Icons.badge);
         if (_profId == null && profs.isNotEmpty) _profId = profs.first.id;
-        return ListView(padding: const EdgeInsets.all(16), children: [
+        return ListView(padding: paddingFormulario(context), children: [
           const Text('Barbeiro', style: TextStyle(fontWeight: FontWeight.w700)),
           const SizedBox(height: 6),
           SizedBox(

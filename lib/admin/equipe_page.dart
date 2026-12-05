@@ -351,7 +351,7 @@ class _FechamentoState extends State<_Fechamento> {
       stream: col('profissionais').orderBy('nome').snapshots(),
       builder: (c, ps) {
         final profs = ps.data?.docs ?? <Doc>[];
-        return ListView(padding: const EdgeInsets.all(16), children: [
+        return ListView(padding: paddingFormulario(context), children: [
           DropdownButtonFormField<String>(
             initialValue: _profId,
             isExpanded: true,
