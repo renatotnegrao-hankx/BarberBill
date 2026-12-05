@@ -197,8 +197,20 @@ class _Profissionais extends StatelessWidget {
         return;
       }
     }
+    // 1º grava o barbeiro (as regras só liberam o acesso ao app de um barbeiro que já existe)
     try {
-      // Libera ou retira o acesso do barbeiro ao app (o e-mail pode estar em várias barbearias)
+      if (d == null) {
+        dados['criadoEm'] = FieldValue.serverTimestamp();
+        await ref.set(dados);
+      } else {
+        await ref.update(dados);
+      }
+    } catch (e) {
+      if (context.mounted) aviso(context, 'Não foi possível salvar o barbeiro: $e');
+      return;
+    }
+    try {
+      // 2º libera ou retira o acesso do barbeiro ao app (o e-mail pode estar em várias barbearias)
       await gravarVinculo(
         profissionalId: ref.id,
         nome: nome.text.trim(),
@@ -209,14 +221,13 @@ class _Profissionais extends StatelessWidget {
         endereco: enderecoBarbearia,
       );
     } catch (e) {
-      if (context.mounted) aviso(context, 'Não foi possível liberar o acesso: $e');
+      if (context.mounted) {
+        aviso(context, 'Barbeiro salvo, mas o acesso ao app não foi liberado ($e). Abra o barbeiro e toque em Salvar de novo.');
+      }
       return;
     }
-    if (d == null) {
-      dados['criadoEm'] = FieldValue.serverTimestamp();
-      await ref.set(dados);
-    } else {
-      await ref.update(dados);
+    if ((novoEmail.isEmpty || novoEmail == emailAntigo) && context.mounted) {
+      aviso(context, d == null ? 'Barbeiro cadastrado.' : 'Barbeiro atualizado.');
     }
     if (novoEmail.isNotEmpty && novoEmail != emailAntigo && context.mounted) {
       aviso(context, 'Acesso liberado! Peça para ${nome.text.trim()} instalar o BarberBills Pro e criar a conta com $novoEmail.');
