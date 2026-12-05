@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conexão Mercado Pago — BarberBills</title>
+<link rel="icon" href="favicon.png">
+<style>
+body{font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;color:#0A1A31;margin:0;background:#F5F7FB;text-align:center}
+header{background:#0D2240;padding:18px}header img{height:44px}
+main{max-width:520px;margin:30px auto;padding:30px 22px;background:#fff;border-radius:16px}
+h1{font-size:26px;margin:10px 0}p{color:#2B3A4F;line-height:1.6}.i{font-size:56px}
+</style>
+</head>
+<body>
+<header><img src="logo.png" alt="BarberBills"></header>
+<main>
+<div class="i" id="i">✅</div>
+<h1 id="t">Mercado Pago conectado</h1>
+<p id="m"></p>
+<p>Volte para o app BarberBills Pro. Em <b>Menu › Empresa › Pagamento antecipado pelo app</b>, escolha se o pagamento é opcional ou obrigatório.</p>
+</main>
+<script>
+const q=new URLSearchParams(location.search);
+document.getElementById('m').textContent=q.get('msg')||'';
+if(q.get('ok')!=='1'){document.getElementById('i').textContent='⚠️';document.getElementById('t').textContent='Não foi possível conectar';}
+</script>
+</body>
+</html>

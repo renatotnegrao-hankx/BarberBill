@@ -40,7 +40,7 @@ const diasTeste = 30;
 
 typedef Doc = QueryDocumentSnapshot<Map<String, dynamic>>;
 
-const formasPagamento = ['Dinheiro', 'Pix', 'Cartão de débito', 'Cartão de crédito', 'Pacote', 'Outro'];
+const formasPagamento = ['Dinheiro', 'Pix', 'Cartão de débito', 'Cartão de crédito', 'Pago pelo app', 'Pacote', 'Outro'];
 
 String brl(num? v) => NumberFormat.currency(locale: 'pt_BR', symbol: r'R$').format(v ?? 0);
 String fmtData(DateTime d) => DateFormat('dd/MM/yyyy').format(d);

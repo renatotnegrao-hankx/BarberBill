@@ -55,6 +55,8 @@ service cloud.firestore {
     function convite() { return get(/databases/$(database)/documents/convites/$(request.auth.token.email.lower())).data; }
     function soMuda(campos) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(campos); }
     // Campos de cobrança: só o administrador ou o servidor (Cloud Functions, que não passa por estas regras) mudam.
+    // Conexão Mercado Pago: só o servidor grava
+    function camposMercadoPago() { return ['mpConectado', 'mpConta', 'mpUserId', 'mpReconectar', 'mpConectadoEm']; }
     function camposCobranca() { return ['trialAte', 'trialInicio', 'assinaturaAte', 'assinaturaOrigem', 'assinaturaPlano',
                                         'assinaturaStatus', 'assinaturaRenova', 'assinaturaInicio', 'assinaturaTokenId']; }
     // Travas de 5 em 5 minutos (ID = profissional + "_" + minutos desde 1970 / 5)
@@ -224,9 +226,16 @@ service cloud.firestore {
                 && existsAfter(/databases/$(database)/documents/testes/$(request.auth.uid))));
       // Dono altera os dados, mas nunca teste grátis nem assinatura
       allow update: if (souDono(bid) && request.resource.data.donoUid == resource.data.donoUid
-                        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(camposCobranca()))
+                        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(camposCobranca())
+                        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(camposMercadoPago())
+                        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['pagamentoApp'])
+                            || (request.resource.data.pagamentoApp in ['desligado', 'opcional', 'obrigatorio']
+                                && (request.resource.data.pagamentoApp == 'desligado' || resource.data.get('mpConectado', false) == true))))
                     || (adminSistema() && soMuda(camposCobranca()));
       allow delete: if false;
+
+      // Tokens do Mercado Pago da barbearia: ninguém lê pelo app (só o servidor)
+      match /privado/{doc} { allow read, write: if false; }
 
       // Catálogo: clientes leem; o dono grava
       match /servicos/{id}      { allow read: if logado(); allow write: if donoAtivo(bid); }
@@ -247,7 +256,11 @@ service cloud.firestore {
           && request.resource.data.clienteUid == request.auth.uid
           && request.resource.data.status == 'agendado'
           && request.resource.data.tipo == 'atendimento'
-          && request.resource.data.data > request.time));
+          && request.resource.data.data > request.time
+          // pagamento: só o servidor grava; se a barbearia exige, o horário nasce "aguardando pagamento"
+          && !('pagamento' in request.resource.data)
+          && (get(/databases/$(database)/documents/barbearias/$(bid)).data.get('pagamentoApp', 'desligado') != 'obrigatorio'
+              || request.resource.data.get('pagamentoExigido', false) == true)));
         allow update: if donoAtivo(bid)
           || (profAtivo(bid, resource.data.profissionalId)
               && request.resource.data.profissionalId == resource.data.profissionalId)

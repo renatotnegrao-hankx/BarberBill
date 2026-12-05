@@ -281,6 +281,32 @@ await caso('Cliente guarda o token de notificação na própria conta', async ()
   await assertSucceeds(updateDoc(doc(cli1, 'users/u_c1'), { fcmTokens: ['tok123'] }));
 });
 
+// ---- Pagamento antecipado (Mercado Pago) ----
+function agendarCom(db, uid, id, prof, ini, extra) {
+  const fim = ini + 30 * 60e3;
+  const b = writeBatch(db);
+  b.set(doc(db, `barbearias/B1/agendamentos/${id}`), { data: ts(ini), fim: ts(fim), tipo: 'atendimento', status: 'agendado', clienteUid: uid, profissionalId: prof, clienteNome: uid, ...extra });
+  b.set(doc(db, `barbearias/B1/ocupados/${id}`), { inicio: ts(ini), fim: ts(fim), profissionalId: prof, clienteUid: uid });
+  for (const t of travas(prof, ini, fim)) b.set(doc(db, `barbearias/B1/travas/${t}`), { agendamentoId: id, profissionalId: prof, clienteUid: uid });
+  return b.commit();
+}
+await caso('Dono NÃO marca a conta Mercado Pago como conectada', () => assertFails(updateDoc(doc(dono, 'barbearias/B1'), { mpConectado: true })));
+await caso('Dono NÃO liga pagamento pelo app sem conectar o Mercado Pago', () => assertFails(updateDoc(doc(dono, 'barbearias/B1'), { pagamentoApp: 'opcional' })));
+await caso('Ninguém lê os tokens do Mercado Pago pelo app', () => assertFails(getDoc(doc(dono, 'barbearias/B1/privado/mercadopago'))));
+await caso('Cliente NÃO cria agendamento já "pago"', () =>
+  assertFails(agendarCom(cli1, 'u_c1', 'PG1', 'P1', amanha10 + 20 * H, { pagamento: { status: 'aprovado', valor: 1 } })));
+await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore(), 'barbearias/B1'), { mpConectado: true }));
+await caso('Dono liga pagamento obrigatório com a conta conectada', () => assertSucceeds(updateDoc(doc(dono, 'barbearias/B1'), { pagamentoApp: 'obrigatorio' })));
+await caso('Dono NÃO usa modo de pagamento inválido', () => assertFails(updateDoc(doc(dono, 'barbearias/B1'), { pagamentoApp: 'qualquer' })));
+await caso('Pagamento obrigatório: cliente NÃO agenda sem ficar "aguardando pagamento"', () =>
+  assertFails(agendarCom(cli1, 'u_c1', 'PG2', 'P1', amanha10 + 21 * H, {})));
+await caso('Pagamento obrigatório: cliente agenda aguardando pagamento', () =>
+  assertSucceeds(agendarCom(cli1, 'u_c1', 'PG3', 'P1', amanha10 + 22 * H, { pagamentoExigido: true })));
+await caso('Cliente NÃO marca o próprio horário como pago', () =>
+  assertFails(updateDoc(doc(cli1, 'barbearias/B1/agendamentos/PG3'), { pagamento: { status: 'aprovado' } })));
+await caso('Dono continua salvando a Empresa com pagamento ligado', () => assertSucceeds(updateDoc(doc(dono, 'barbearias/B1'), { nome: 'B1 Barbearia' })));
+await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore(), 'barbearias/B1'), { pagamentoApp: 'desligado' }));
+
 await caso('Cliente escolhe até 3 lembretes do agendamento', () => assertSucceeds(updateDoc(doc(cli1, 'users/u_c1'), { lembretes: [1440, 120, 30] })));
 await caso('Cliente NÃO grava mais de 3 lembretes', () => assertFails(updateDoc(doc(cli1, 'users/u_c1'), { lembretes: [2880, 1440, 120, 30] })));
 

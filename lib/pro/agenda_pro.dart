@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 
 import '../chat/chat_pages.dart';
 import '../core/agenda_service.dart';
+import '../core/pagamento_app.dart';
 import '../core/config.dart';
 import '../core/seletor_horario.dart';
 import '../core/util.dart';
@@ -69,7 +70,8 @@ class _AgendaProPageState extends State<AgendaProPage> {
                 style: const TextStyle(fontWeight: FontWeight.w700)),
             subtitle: Text('${fmtDataHora(toDate(m['data'])!)} • ${m['profissionalNome']}'
                 '${bloqueio ? '' : ' • ${brl(toDouble(m['valor']))}'}'
-                '${str(m['clienteTelefone']).isEmpty ? '' : '\nTel: ${m['clienteTelefone']}'}'),
+                '${str(m['clienteTelefone']).isEmpty ? '' : '\nTel: ${m['clienteTelefone']}'}'
+                '${rotuloPagamento(m) == null ? '' : '\n${rotuloPagamento(m)}'}'),
           ),
           if (!bloqueio && m['status'] == 'agendado' && !souBarbeiroApp)
             ListTile(
@@ -224,7 +226,7 @@ class _AgendaProPageState extends State<AgendaProPage> {
                       ? linhaCor
                       : _coresServico[str(m['servicoId']).hashCode.abs() % _coresServico.length];
               final faixa = '${fmtHora(ini)} - ${fmtHora(fim)}';
-              final titulo = bloqueio ? 'Bloqueado — ${m['servicoNome']}' : '${m['servicoNome']} - ${m['clienteNome']}';
+              final titulo = bloqueio ? 'Bloqueado — ${m['servicoNome']}' : '${agendamentoPago(m) ? '✅ Pago · ' : ''}${m['servicoNome']} - ${m['clienteNome']}';
               return Positioned(
                 top: top + 1,
                 left: esquerda,
