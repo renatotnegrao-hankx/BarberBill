@@ -34,11 +34,11 @@ section{padding:110px 0}
 /* topo */
 header{position:fixed;inset:0 0 auto 0;z-index:50;background:rgba(11,11,13,.72);backdrop-filter:blur(14px);border-bottom:1px solid rgba(255,255,255,.06)}
 .nav{display:flex;align-items:center;justify-content:space-between;height:136px}
-.nav .logo img{height:58px;width:auto}
+.nav .logo img{height:116px;width:auto;max-width:62vw;object-fit:contain}
 .nav nav{display:flex;gap:28px;font-size:14.5px;color:var(--medio);font-weight:600}
 .nav nav a:hover{color:var(--ouro)}
 .nav .btn{padding:11px 18px;font-size:14px}
-@media(max-width:900px){.nav nav{display:none}}
+@media(max-width:900px){.nav nav{display:none}.nav .logo img{height:auto}}
 /* hero */
 .hero{position:relative;padding:210px 0 90px;overflow:hidden;background:radial-gradient(900px 500px at 80% 20%,rgba(245,176,20,.16),transparent 60%),radial-gradient(700px 400px at 0% 100%,rgba(245,176,20,.08),transparent 60%)}
 .hero:before{content:"";position:absolute;inset:0;background:url(img/fundo-cadeira.webp) right center/auto 100% no-repeat;opacity:.07;pointer-events:none}
