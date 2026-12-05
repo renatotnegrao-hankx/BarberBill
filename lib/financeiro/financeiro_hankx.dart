@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../admin/lancamento_detalhe.dart';
@@ -650,12 +651,11 @@ class _FinanceiroHankxPageState extends State<FinanceiroHankxPage> with SingleTi
     final largura = MediaQuery.sizeOf(context).width;
     final fonteValor = largura >= 900 ? 15.0 : (largura >= 600 ? 14.0 : 12.5);
 
-    String curto(double v) {
-      final a = v.abs();
-      if (a >= 100000) return '${(v / 1000).toStringAsFixed(0)}k';
-      if (a >= 10000) return '${(v / 1000).toStringAsFixed(1).replaceAll('.', ',')}k';
-      return v.round().toString();
-    }
+    // Valores do calendário sempre com duas casas decimais (ex.: 1.234,56).
+    final fmt2 = NumberFormat('#,##0.00', 'pt_BR');
+    String curto(double v) => fmt2.format(v);
+    const verdeSaldo = Color(0xFF1E8E3E);
+    Color corAcum(double v) => v < 0 ? vermelho : verdeSaldo;
 
     final grade = Padding(
       padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
@@ -704,10 +704,7 @@ class _FinanceiroHankxPageState extends State<FinanceiroHankxPage> with SingleTi
                           if (_calSaldo) ...[
                             if (ent > 0) _valorCel('+${curto(ent)}', corEntrada, fonteValor - 1.5),
                             if (sai > 0) _valorCel('−${curto(sai)}', vermelho, fonteValor - 1.5),
-                            if (!data.isBefore(_hoje) || ehHoje || d == dias)
-                              _valorCel(curto(saldo), corSaldo(saldo), fonteValor, forte: true)
-                            else
-                              _valorCel(curto(saldo), textoSuave, fonteValor - 1.5),
+                            _valorCel(curto(saldo), corAcum(saldo), fonteValor, forte: !data.isBefore(_hoje) || ehHoje || d == dias),
                           ] else if (ent > 0 || sai > 0)
                             _valorCel('${ent - sai >= 0 ? '+' : '−'}${curto((ent - sai).abs())}', corSaldo(ent - sai), fonteValor, forte: true),
                         ]),
@@ -737,7 +734,8 @@ class _FinanceiroHankxPageState extends State<FinanceiroHankxPage> with SingleTi
         if (_calSaldo) ...[
           _leg(corEntrada, 'Entradas do dia'),
           _leg(vermelho, 'Saídas do dia'),
-          _leg(textoApp, 'Saldo acumulado (negrito; vermelho se negativo)'),
+          _leg(const Color(0xFF1E8E3E), 'Saldo acumulado positivo'),
+          _leg(vermelho, 'Saldo acumulado negativo'),
         ] else
           _leg(textoApp, 'Resultado do dia (vermelho se negativo)'),
         _leg(laranja, 'Tem pendência', bolinha: true),

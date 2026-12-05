@@ -252,7 +252,8 @@ try {
     confere('Financeiro: saldo = O.S. R$ 90 + venda R$ 30 = R$ 120,00', await tem(p, /R\$\s?120,00/));
     await foto(p, 'desktop-financeiro-inicio');
     await toque(p, 'Calendário', { exato: true, espera: 2500 });
-    confere('Financeiro: calendário com saldo', await tem(p, /Saldo acumulado \(negrito\)|Saldo final/));
+    confere('Financeiro: calendário com saldo', await tem(p, /Saldo acumulado positivo|Saldo final/));
+    confere('Financeiro: calendário com valores em duas casas decimais', await tem(p, /\d,\d\d/));
     await foto(p, 'desktop-financeiro-calendario');
     await toque(p, 'Gráficos', { exato: true, espera: 2500 }); await foto(p, 'desktop-financeiro-graficos');
     await toque(p, 'Relatórios', { exato: true, espera: 2500 }); await foto(p, 'desktop-financeiro-relatorios');
