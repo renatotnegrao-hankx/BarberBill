@@ -39,11 +39,13 @@ flutter:
   assets:
     - assets/logo.png
     - assets/logo_foreground.png
+    - assets/logo_horizontal.png
+    - assets/logo_horizontal_claro.png
     - assets/demo/
 
 flutter_launcher_icons:
   android: true
   ios: false
   image_path: "assets/logo.png"
-  adaptive_icon_background: "#0E0C0A"
+  adaptive_icon_background: "#02163E"
   adaptive_icon_foreground: "assets/logo_foreground.png"

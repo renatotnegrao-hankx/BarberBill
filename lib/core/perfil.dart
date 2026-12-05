@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'config.dart';
+import 'widgets.dart';
 
 /// Perfil escolhido no menu de entrada do app único: barbearia, barbeiro ou cliente.
 enum Perfil { barbearia, barbeiro, cliente }
@@ -129,7 +130,7 @@ class EscolhaPerfilPage extends StatelessWidget {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 440),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    Center(child: Image.asset('assets/logo.png', width: 130, height: 130, fit: BoxFit.contain)),
+                    const Center(child: LogoMarca(largura: 300)),
                     const SizedBox(height: 16),
                     Text('Bem-vindo ao BarberBills',
                         textAlign: TextAlign.center, style: TextStyle(color: textoApp, fontSize: 24, fontWeight: FontWeight.w800)),
