@@ -465,6 +465,37 @@ try {
   await p.close();
 } catch (e) { confere('Fluxo do cliente sem erros', false, e.stack); }
 
+// ================= TROCAR DE PERFIL (sem sair e saindo) =================
+try {
+  const p = await abrir('barbearia');
+  await entrar(p, 'dono@teste.com');
+  await tem(p, /Toque em um dia|Semana|Mês|Dia/, 10);
+  await toque(p, 'Menu', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
+  await toque(p, 'Trocar perfil', { espera: 2500 });
+  confere('Troca de perfil: abre a escolha "Quem é você?"', await tem(p, /Quem é você/, 8));
+  await foto(p, 'troca-escolha');
+  await toque(p, 'Sou cliente', { espera: 2000 });
+  await foto(p, 'troca-confirmar-cliente');
+  await toque(p, 'Sim, sou cliente', { exato: true, espera: 6000 });
+  confere('Troca de perfil: barbearia → cliente entra na área do cliente', await tem(p, /Toque no preço|Olá/, 10) && !(await tem(p, /Quem é você/, 1)));
+  await foto(p, 'troca-virou-cliente');
+  await toque(p, 'Perfil', { exato: true, ultimo: true, semRolar: true, espera: 2000 });
+  await toque(p, 'Trocar perfil', { espera: 2500 });
+  await toque(p, 'Sou dono de barbearia', { espera: 2000 });
+  await toque(p, 'Sim, sou dono de barbearia', { exato: true, espera: 7000 });
+  confere('Troca de perfil: cliente → barbearia volta para a agenda', await tem(p, /Toque em um dia|Semana|Mês|Agenda/, 10) && !(await tem(p, /Quem é você/, 1)));
+  await foto(p, 'troca-virou-barbearia');
+  await toque(p, 'Menu', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
+  await toque(p, 'Sair', { exato: true, espera: 1500 });
+  await toque(p, 'Sair', { exato: true, ultimo: true, espera: 4000 });
+  confere('Sair: volta direto para a escolha de perfil', await tem(p, /Quem é você/, 8));
+  await toque(p, 'Sou cliente', { espera: 2000 });
+  await toque(p, 'Sim, sou cliente', { exato: true, espera: 4000 });
+  confere('Sair: escolhe Cliente e vai para a tela de entrar', await tem(p, /Entrando como|Já tenho cadastro|E-mail/, 8) && !(await tem(p, /Quem é você/, 1)));
+  await foto(p, 'troca-sair-cliente-login');
+  await p.close();
+} catch (e) { confere('Troca de perfil sem erros', false, e.stack); }
+
 // ================= PAGAMENTO PELO APP (cliente) =================
 try {
   await db.doc('barbearias/BT').update({ mpConectado: true, mpConta: 'barbearia@teste.com', pagamentoApp: 'opcional' });

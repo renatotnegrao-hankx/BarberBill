@@ -67,7 +67,14 @@ Future<void> carregarPerfil() async {
   } catch (_) {}
 }
 
+/// Navegador principal do app: ao trocar de perfil, fecha as telas abertas por cima
+/// (senão a tela antiga continua na frente e a troca parece não acontecer).
+final navegadorRaiz = GlobalKey<NavigatorState>();
+
 Future<void> escolherPerfil(Perfil? perfil) async {
+  try {
+    navegadorRaiz.currentState?.popUntil((r) => r.isFirst);
+  } catch (_) {}
   perfilAtual.value = perfil;
   try {
     final p = await SharedPreferences.getInstance();

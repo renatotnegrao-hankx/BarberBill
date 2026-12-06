@@ -8,7 +8,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
 
 import 'core/config.dart';
-import 'core/perfil.dart' show carregarTema;
+import 'core/perfil.dart' show carregarTema, navegadorRaiz;
 
 /// Inicialização comum aos dois apps (BarberBills Pro e BarberBills cliente).
 Future<void> iniciarApp({required FirebaseOptions firebase, required String titulo, required Widget home}) async {
@@ -26,6 +26,7 @@ Future<void> iniciarApp({required FirebaseOptions firebase, required String titu
     listenable: Listenable.merge([temaAtual, temaEscuro]),
     builder: (context, _) => MaterialApp(
     title: titulo,
+    navigatorKey: navegadorRaiz,
     debugShowCheckedModeBanner: false,
     theme: temaBarber(),
     locale: const Locale('pt', 'BR'),
