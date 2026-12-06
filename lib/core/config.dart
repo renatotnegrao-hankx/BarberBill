@@ -108,6 +108,7 @@ class AppConfig {
   final int antecedenciaCancelHoras; // cliente só cancela/reagenda com essa antecedência
   final String msgLembrete;
   final bool modoUmCelular; // barbearia usa só um celular: Início mostra todos os barbeiros
+  final bool agendaInicial; // abrir o app direto na Agenda (em vez do Início com os ícones)
   final String tema;
   final double? lat; // localização da barbearia no mapa
   final double? lng;
@@ -145,6 +146,7 @@ class AppConfig {
     this.antecedenciaCancelHoras = 0,
     this.msgLembrete = msgLembretePadrao,
     this.modoUmCelular = false,
+    this.agendaInicial = false,
     this.tema = 'azul',
     this.lat,
     this.lng,
@@ -220,6 +222,7 @@ class AppConfig {
       antecedenciaCancelHoras: toInt(m['antecedenciaCancelHoras']),
       msgLembrete: str(m['msgLembrete']).isEmpty ? msgLembretePadrao : str(m['msgLembrete']),
       modoUmCelular: m['modoUmCelular'] == true,
+      agendaInicial: m['agendaInicial'] == true,
       tema: temasCor.containsKey(str(m['tema'])) ? str(m['tema']) : 'azul',
     );
   }

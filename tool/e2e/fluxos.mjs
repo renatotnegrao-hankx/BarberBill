@@ -46,7 +46,7 @@ await db.doc(`users/${uDono2}`).set({ role: 'dono', barbeariaId: 'BC', nome: 'An
 await db.doc(`users/${uBarb}`).set({ role: 'cliente', nome: 'Rafael Multi' });
 await db.doc(`users/${uCli}`).set({ role: 'cliente', nome: 'João Cliente', barbeariaFavorita: 'BT', favoritas: ['BT'] });
 const cfg = { abre: '08:00', fecha: '20:00', diasAbertos: [1, 2, 3, 4, 5, 6, 7], trialAte: T(agora + 20 * D), trialInicio: T(agora - 10 * D), assinaturaAte: null, antecedenciaCancelHoras: 2 };
-await B.doc('BT').set({ ...cfg, donoUid: uDono, nome: 'Barbearia Teste', endereco: 'Rua A, 10 - Centro', proximaComanda: 1002, chavePix: 'pix@barbeariateste.com', pixCidade: 'São Paulo' });
+await B.doc('BT').set({ ...cfg, agendaInicial: true, donoUid: uDono, nome: 'Barbearia Teste', endereco: 'Rua A, 10 - Centro', proximaComanda: 1002, chavePix: 'pix@barbeariateste.com', pixCidade: 'São Paulo' });
 await B.doc('BC').set({ ...cfg, donoUid: uDono2, nome: 'Barbearia Centro', endereco: 'Av. B, 200' });
 await db.doc(`testes/${uDono}`).set({ barbeariaId: 'BT' });
 await B.doc('BT/profissionais/P1').set({ nome: 'Rafael', email: 'multi@teste.com', comissaoPct: 50, ativo: true });
@@ -357,6 +357,9 @@ try {
 try {
   const p = await abrir('barbeiro');
   await entrar(p, 'multi@teste.com');
+  confere('Barbeiro: abre no Início com os ícones', await tem(p, /Minha agenda/) && await tem(p, /Novo agendamento/) && await tem(p, /Alugar cadeira/));
+  await foto(p, 'barbeiro-inicio-icones');
+  await toque(p, 'Agenda', { exato: true, ultimo: true, semRolar: true, espera: 3000 });
   confere('Barbeiro: entra na área do barbeiro', await tem(p, /Minha agenda/));
   confere('Barbeiro: agenda unificada mostra a Barbearia Teste', await tem(p, /Barbearia Teste/));
   confere('Barbeiro: agenda unificada mostra a Barbearia Centro', await tem(p, /Barbearia Centro/));
@@ -391,7 +394,10 @@ try {
   await foto(p, 'barbeiro-comissoes');
   await toque(p, 'Voltar', { exato: true, semRolar: true, espera: 1500 });
   await foto(p, 'barbeiro-financeiro');
-  await toque(p, 'Cadeiras', { exato: true, ultimo: true, semRolar: true, espera: 3000 }); await foto(p, 'barbeiro-cadeiras');
+  await toque(p, 'Início', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
+  await rolarFim(p);
+  await toque(p, 'Alugar cadeira', { semRolar: true, espera: 3000 }); await foto(p, 'barbeiro-cadeiras');
+  await toque(p, 'Voltar', { exato: true, semRolar: true, espera: 1500 });
   await toque(p, 'Perfil', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
   confere('Barbeiro: plano do barbeiro (R$ 9,90)', await tem(p, /9,90/));
   await foto(p, 'barbeiro-perfil-plano');
@@ -473,6 +479,19 @@ try {
   await foto(p, 'cliente-perfil');
   await p.close();
 } catch (e) { confere('Fluxo do cliente sem erros', false, e.stack); }
+
+// ================= INÍCIO COM ÍCONES (padrão) x AGENDA PRIMEIRO (opção da empresa) =================
+try {
+  await B.doc('BT').update({ agendaInicial: false });
+  const p = await abrir('barbearia');
+  await entrar(p, 'dono@teste.com');
+  confere('Barbearia: sem a opção, abre no Início com todos os ícones', await tem(p, /Relatório do contador/, 10) && await tem(p, /Contas a pagar/));
+  await foto(p, 'barbearia-inicio-icones');
+  await toque(p, 'Agenda', { exato: true, ultimo: true, semRolar: true, espera: 3000 });
+  confere('Barbearia: a Agenda fica no botão ao lado do Início', await tem(p, /Semana|Mês|Dia/, 8));
+  await p.close();
+  await B.doc('BT').update({ agendaInicial: true });
+} catch (e) { confere('Início com ícones sem erros', false, e.stack); }
 
 // ================= TROCAR DE PERFIL (sem sair e saindo) =================
 try {

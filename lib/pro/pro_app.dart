@@ -291,9 +291,24 @@ class _ProShellState extends State<ProShell> {
     super.dispose();
   }
 
-  late final _pilhas = PilhasAbas(4, () {
+  late final _pilhas = PilhasAbas(5, () {
     if (mounted) setState(() {});
   });
+  bool _iniciou = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_iniciou) return;
+    final cfg = ConfigScope.of(context);
+    if (!cfg.existe) return;
+    _iniciou = true;
+    // Início (com todos os ícones) ou Agenda, conforme a opção no cadastro da empresa.
+    if (cfg.agendaInicial) {
+      _aba = 1;
+      _secao = 1;
+    }
+  }
 
   void _ir(int i) {
     if (i == _aba) {
@@ -309,7 +324,15 @@ class _ProShellState extends State<ProShell> {
   Widget _desktop(AppConfig cfg) {
     late final List<(String?, String, IconData, Widget Function())> secoes;
     secoes = <(String?, String, IconData, Widget Function())>[
-      ('OPERAÇÃO', 'Agendas', Icons.calendar_month, () => AgendaInicialPage(assinatura: _assinatura)),
+      ('OPERAÇÃO', 'Início', Icons.home_outlined, () => InicioProPage(
+            semBarra: true,
+            assinatura: _assinatura,
+            irPara: (i) {
+              final alvo = switch (i) { 1 => 'Agendas', 2 => 'O.S.', 3 => 'Caixa', _ => 'Empresa' };
+              setState(() => _secao = secoes.indexWhere((x) => x.$2 == alvo));
+            },
+          )),
+      (null, 'Agendas', Icons.calendar_month, () => AgendaInicialPage(assinatura: _assinatura)),
       (null, 'O.S.', Icons.receipt_long_outlined, () => const ComandasPage()),
       (null, 'Caixa', Icons.attach_money, () => const CaixaPage()),
       (null, 'Venda de consumíveis', Icons.local_bar_outlined, () => const VendaConsumiveisPage()),
@@ -516,8 +539,9 @@ class _ProShellState extends State<ProShell> {
     final tela = MediaQuery.sizeOf(context);
     // Computador (>= 1000) ou tablet (lado menor >= 600): menu lateral; celular: menu de baixo.
     if (tela.width >= 1000 || (tela.shortestSide >= 600 && tela.width >= 700)) return _desktop(cfg);
-    // O app abre direto na Agenda (sem tela de Início).
+    // Abre no Início (ícones); a Agenda fica no botão ao lado (ou abre primeiro, se a empresa escolher).
     final paginas = [
+      InicioProPage(assinatura: _assinatura, irPara: _ir),
       Scaffold(appBar: barraAzul(context, 'Agenda'), body: AgendaInicialPage(assinatura: _assinatura)),
       const ComandasPage(),
       const CaixaPage(),
@@ -591,10 +615,11 @@ class _BarraInferior extends StatelessWidget {
         child: SizedBox(
           height: 64,
           child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-            _item(0, Icons.calendar_month, 'Agenda'),
-            _item(1, Icons.receipt_long_outlined, 'O.S.'),
-            _item(2, Icons.attach_money, 'Caixa'),
-            _item(3, Icons.menu, 'Menu'),
+            _item(0, Icons.home_outlined, 'Início'),
+            _item(1, Icons.calendar_month, 'Agenda'),
+            _item(2, Icons.receipt_long_outlined, 'O.S.'),
+            _item(3, Icons.attach_money, 'Caixa'),
+            _item(4, Icons.menu, 'Menu'),
           ]),
         ),
       ),
@@ -694,8 +719,8 @@ class InicioProPage extends StatelessWidget {
     final atalhos = <(String, IconData, List<Color>, VoidCallback)>[
       ('Novo agendamento', Icons.add, _azul, () => Navigator.push(context, MaterialPageRoute(builder: (_) => NovoAgendamentoProPage(dia: hoje)))),
       ('Clientes', Icons.people_outline, _azul, () => abrirTelaAzul(context, 'Clientes', const ClientesPage())),
-      ('Agenda', Icons.calendar_month, _azul, () => irPara(2)),
-      ('O.S.', Icons.receipt_long, _azul, () => irPara(1)),
+      ('Agenda', Icons.calendar_month, _azul, () => irPara(1)),
+      ('O.S.', Icons.receipt_long, _azul, () => irPara(2)),
       ('Caixa', Icons.attach_money, _azul, () => irPara(3)),
       ('Venda de consumíveis', Icons.local_bar_outlined, _azul, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const VendaConsumiveisPage()))),
       ('Estoque', Icons.inventory_2_outlined, _azul, () => abrirTelaAzul(context, 'Estoque', const EstoquePage())),
@@ -852,7 +877,7 @@ class InicioProPage extends StatelessWidget {
                         final feitos = doDia.where((d) => d.data()['status'] == 'concluido').length;
                         return InkWell(
                           borderRadius: BorderRadius.circular(16),
-                          onTap: () => irPara(2),
+                          onTap: () => irPara(1),
                           child: Container(
                             padding: const EdgeInsets.all(14),
                             decoration: BoxDecoration(gradient: LinearGradient(colors: _azul), borderRadius: BorderRadius.circular(16)),
@@ -928,8 +953,9 @@ class InicioProPage extends StatelessWidget {
             if (faixaTeste != null) faixaTeste,
             saudacaoW,
             pendentes,
-            painel,
             gradeAtalhos,
+            tituloSecao('Hoje na barbearia'),
+            painel,
           ]);
         }
         return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 28), children: [

@@ -142,6 +142,18 @@ class _ConfigPageState extends State<ConfigPage> {
           onChanged: (v) => configRef.update({'modoUmCelular': v}),
         ),
       ),
+      const SizedBox(height: 12),
+      Card(
+        margin: EdgeInsets.zero,
+        child: SwitchListTile(
+          secondary: const Icon(Icons.calendar_month),
+          title: const Text('Abrir o app direto na Agenda', style: TextStyle(fontWeight: FontWeight.w700)),
+          subtitle: const Text('Desligado: o app abre no Início, com todos os ícones (a Agenda fica no botão ao lado). '
+              'Ligado: abre direto na Agenda. Vale para celular, tablet e computador.'),
+          value: cfg.agendaInicial,
+          onChanged: (v) => configRef.update({'agendaInicial': v}),
+        ),
+      ),
       const SizedBox(height: 16),
       const Text('Cor do tema', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
       const SizedBox(height: 8),

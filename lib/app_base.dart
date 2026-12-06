@@ -8,6 +8,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
 
 import 'core/config.dart';
+import 'barbeiro/barbeiro_hub.dart' show carregarPrefBarbeiro;
 import 'core/perfil.dart' show carregarTema, navegadorRaiz;
 
 /// Inicialização comum aos dois apps (BarberBills Pro e BarberBills cliente).
@@ -22,6 +23,7 @@ Future<void> iniciarApp({required FirebaseOptions firebase, required String titu
     await FirebaseAuth.instance.useAuthEmulator('127.0.0.1', 9099);
   }
   await carregarTema();
+  await carregarPrefBarbeiro();
   final erroAnterior = FlutterError.onError;
   FlutterError.onError = (d) {
     debugPrint('ERRO FLUTTER: ${d.exceptionAsString()}\n${d.stack}');
