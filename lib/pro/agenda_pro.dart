@@ -31,7 +31,7 @@ class AgendaProPage extends StatefulWidget {
 
 class _AgendaProPageState extends State<AgendaProPage> {
   DateTime _dia = inicioDia(DateTime.now());
-  late bool _mes = widget.profissionalId == null;
+  bool _mes = false; // a agenda sempre abre no dia (Mês e Semana ficam nos botões)
   bool _semana = false;
   late final Set<String> _filtro = {if (widget.profissionalId != null && !widget.fixo) widget.profissionalId!}; // vazio = todos
   late String? _profId = widget.profissionalId;

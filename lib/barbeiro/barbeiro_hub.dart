@@ -240,7 +240,7 @@ class AgendaUnificadaPage extends StatefulWidget {
 
 class _AgendaUnificadaPageState extends State<AgendaUnificadaPage> {
   String _barb = ''; // '' = todas
-  String _periodo = 'semana'; // hoje | semana | mes | periodo
+  String _periodo = 'hoje'; // hoje | semana | mes | periodo (abre no dia de hoje)
   String _status = 'todos'; // todos | aceitar | confirmados | concluidos | cancelados
   DateTime _de = inicioDia(DateTime.now());
   DateTime _ate = inicioDia(DateTime.now()).add(const Duration(days: 6));
