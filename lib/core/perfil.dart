@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'config.dart';
+import 'util.dart' show auth;
 import 'widgets.dart';
 
 /// Perfil escolhido no menu de entrada do app único: barbearia, barbeiro ou cliente.
@@ -78,11 +79,88 @@ Future<void> escolherPerfil(Perfil? perfil) async {
   } catch (_) {}
 }
 
-/// Menu principal: aparece depois da abertura e pergunta como a pessoa vai usar o app.
+/// Como cada perfil aparece: ícone, cor, para quem é e o que tem dentro.
+class InfoPerfil {
+  final IconData icone;
+  final Color cor;
+  final String titulo;
+  final String quem;
+  final List<String> itens;
+  const InfoPerfil(this.icone, this.cor, this.titulo, this.quem, this.itens);
+}
+
+const infoPerfis = {
+  Perfil.cliente: InfoPerfil(Icons.person_outline, Color(0xFF2F80ED), 'Sou cliente', 'Quero marcar meu corte ou barba.',
+      ['Encontrar barbearias perto de mim', 'Agendar, remarcar e cancelar horários', 'Grátis']),
+  Perfil.barbearia: InfoPerfil(Icons.storefront, Color(0xFFF5B014), 'Sou dono de barbearia', 'Quero gerir o meu negócio.',
+      ['Agenda da equipe, caixa e financeiro', 'Barbeiros, serviços, produtos e clientes', '30 dias grátis']),
+  Perfil.barbeiro: InfoPerfil(Icons.content_cut, Color(0xFF2FAE5D), 'Sou barbeiro', 'Atendo em uma ou mais barbearias.',
+      ['Minha agenda e meus atendimentos', 'Comissões e aluguel de cadeiras', 'Convite feito pela barbearia']),
+};
+
+/// Sai da conta e volta direto para a escolha de perfil (sem ficar na tela de carregando).
+Future<void> sairDaConta() async {
+  await escolherPerfil(null);
+  try {
+    await sairDaConta();
+  } catch (_) {}
+}
+
+/// Menu principal: aparece depois da abertura e pergunta quem é a pessoa.
+/// Cada perfil tem cor própria e, ao tocar, pede confirmação antes de entrar.
 class EscolhaPerfilPage extends StatelessWidget {
   const EscolhaPerfilPage({super.key});
 
-  Widget _opcao(BuildContext context, Perfil p, IconData icone, String titulo, String texto) {
+  Future<void> _confirmar(BuildContext context, Perfil p) async {
+    final i = infoPerfis[p]!;
+    final ok = await showModalBottomSheet<bool>(
+      context: context,
+      backgroundColor: superficie,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (c) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(22, 18, 22, 16),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Center(
+              child: Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(color: i.cor, borderRadius: BorderRadius.circular(18)),
+                child: Icon(i.icone, color: Colors.white, size: 34),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text('Entrar como: ${i.titulo.replaceFirst('Sou ', '')}',
+                textAlign: TextAlign.center, style: TextStyle(color: textoApp, fontSize: 20, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 4),
+            Text(i.quem, textAlign: TextAlign.center, style: TextStyle(color: textoSuave)),
+            const SizedBox(height: 12),
+            for (final t in i.itens)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Row(children: [
+                  Icon(Icons.check_circle, color: i.cor, size: 18),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(t, style: TextStyle(color: textoApp))),
+                ]),
+              ),
+            const SizedBox(height: 16),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: i.cor, foregroundColor: Colors.white, minimumSize: const Size.fromHeight(50)),
+              onPressed: () => Navigator.pop(c, true),
+              child: Text('Sim, ${i.titulo.toLowerCase()}'),
+            ),
+            const SizedBox(height: 6),
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Não, escolher outro perfil')),
+          ]),
+        ),
+      ),
+    );
+    if (ok == true) await escolherPerfil(p);
+  }
+
+  Widget _opcao(BuildContext context, Perfil p) {
+    final i = infoPerfis[p]!;
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: Material(
@@ -90,26 +168,29 @@ class EscolhaPerfilPage extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
         child: InkWell(
           borderRadius: BorderRadius.circular(20),
-          onTap: () => escolherPerfil(p),
+          onTap: () => _confirmar(context, p),
           child: Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(borderRadius: BorderRadius.circular(20), border: Border.all(color: linhaCor)),
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: i.cor.withAlpha(150), width: 1.6),
+            ),
             child: Row(children: [
               Container(
                 width: 56,
                 height: 56,
-                decoration: BoxDecoration(color: dourado, borderRadius: BorderRadius.circular(16)),
-                child: Icon(icone, color: corSobreAcao, size: 30),
+                decoration: BoxDecoration(color: i.cor, borderRadius: BorderRadius.circular(16)),
+                child: Icon(i.icone, color: Colors.white, size: 30),
               ),
-              const SizedBox(width: 16),
+              const SizedBox(width: 14),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(titulo, style: TextStyle(color: textoApp, fontSize: 19, fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 3),
-                  Text(texto, style: TextStyle(color: textoSuave, fontSize: 13.5)),
+                  Text(i.titulo, style: TextStyle(color: textoApp, fontSize: 18.5, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 2),
+                  Text(i.quem, style: TextStyle(color: textoSuave, fontSize: 13.5)),
                 ]),
               ),
-              Icon(Icons.chevron_right, color: douradoTexto, size: 28),
+              Icon(Icons.chevron_right, color: i.cor, size: 28),
             ]),
           ),
         ),
@@ -130,22 +211,19 @@ class EscolhaPerfilPage extends StatelessWidget {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 440),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    const Center(child: LogoMarca(largura: 300)),
+                    const Center(child: LogoMarca(largura: 280)),
                     const SizedBox(height: 16),
-                    Text('Bem-vindo ao BarberBills',
-                        textAlign: TextAlign.center, style: TextStyle(color: textoApp, fontSize: 24, fontWeight: FontWeight.w800)),
+                    Text('Quem é você?', textAlign: TextAlign.center, style: TextStyle(color: textoApp, fontSize: 26, fontWeight: FontWeight.w900)),
                     const SizedBox(height: 6),
-                    Text('Como você vai usar o app?', textAlign: TextAlign.center, style: TextStyle(color: textoSuave, fontSize: 15)),
-                    const SizedBox(height: 26),
-                    _opcao(context, Perfil.cliente, Icons.person_outline, 'Cliente',
-                        'Encontrar barbearias e agendar meu horário. Grátis.'),
-                    _opcao(context, Perfil.barbearia, Icons.storefront, 'Barbearia',
-                        'Sou dono: agendas, equipe, clientes, serviços e financeiro.'),
-                    _opcao(context, Perfil.barbeiro, Icons.content_cut, 'Barbeiro',
-                        'Minha agenda, meus atendimentos e espaços para alugar.'),
-                    const SizedBox(height: 8),
-                    Text('Você pode trocar depois, na tela de entrada.',
-                        textAlign: TextAlign.center, style: TextStyle(color: textoSuave, fontSize: 12)),
+                    Text('Escolha o seu perfil. Cada um abre uma área diferente do app.',
+                        textAlign: TextAlign.center, style: TextStyle(color: textoSuave, fontSize: 15)),
+                    const SizedBox(height: 24),
+                    _opcao(context, Perfil.cliente),
+                    _opcao(context, Perfil.barbearia),
+                    _opcao(context, Perfil.barbeiro),
+                    const SizedBox(height: 6),
+                    Text('Na dúvida? Quem só quer cortar o cabelo é "Sou cliente".',
+                        textAlign: TextAlign.center, style: TextStyle(color: textoSuave, fontSize: 12.5)),
                   ]),
                 ),
               ),
@@ -154,6 +232,32 @@ class EscolhaPerfilPage extends StatelessWidget {
           ]),
         ),
       ),
+    );
+  }
+}
+
+/// Selo "Você está entrando como ..." mostrado na tela de login, com atalho para trocar.
+class SeloPerfil extends StatelessWidget {
+  const SeloPerfil({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final p = perfilAtual.value;
+    if (p == null) return const SizedBox();
+    final i = infoPerfis[p]!;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+      decoration: BoxDecoration(color: i.cor.withAlpha(30), borderRadius: BorderRadius.circular(14), border: Border.all(color: i.cor)),
+      child: Row(children: [
+        Icon(i.icone, color: i.cor),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text.rich(TextSpan(children: [
+            TextSpan(text: 'Entrando como ', style: TextStyle(color: textoSuave)),
+            TextSpan(text: i.titulo.replaceFirst('Sou ', ''), style: TextStyle(color: textoApp, fontWeight: FontWeight.w800)),
+          ])),
+        ),
+        TextButton(onPressed: () => escolherPerfil(null), child: const Text('Trocar')),
+      ]),
     );
   }
 }

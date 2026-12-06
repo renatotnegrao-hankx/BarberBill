@@ -192,6 +192,7 @@ class _LoginPageState extends State<LoginPage> {
                       child: LogoMarca(largura: 300),
                     ),
                     const SizedBox(height: 14),
+                    if (widget.podeTrocarPerfil) ...[const SeloPerfil(), const SizedBox(height: 14)],
                     Text(titulo, textAlign: TextAlign.center, style: TextStyle(color: textoApp, fontSize: 24, fontWeight: FontWeight.w800)),
                     const SizedBox(height: 6),
                     Text(sub, textAlign: TextAlign.center, style: TextStyle(color: textoSuave)),

@@ -22,7 +22,7 @@ import '../core/conta.dart';
 import '../core/pendentes.dart';
 import '../core/agenda_service.dart';
 import '../core/config.dart';
-import '../core/perfil.dart' show ItemTema, BotaoTema, perfilAtual, escolherPerfil;
+import '../core/perfil.dart' show ItemTema, BotaoTema, perfilAtual, escolherPerfil, sairDaConta;
 import '../core/planos.dart';
 import '../core/vinculos.dart';
 import '../core/demo.dart';
@@ -58,7 +58,7 @@ class ProGate extends StatelessWidget {
         return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
           stream: usersRef.doc(user.uid).snapshots(),
           builder: (context, us) {
-            final sair = TextButton.icon(onPressed: () => auth.signOut(), icon: const Icon(Icons.logout), label: const Text('Sair'));
+            final sair = TextButton.icon(onPressed: sairDaConta, icon: const Icon(Icons.logout), label: const Text('Sair'));
             if (us.hasError) return Carregando(texto: 'Erro ao abrir sua conta.', acao: sair);
             if (!us.hasData || !us.data!.exists) return Carregando(texto: 'Preparando sua conta...', acao: sair);
             final dados = us.data!.data()!;
@@ -180,7 +180,7 @@ class _CriarBarbeariaPageState extends State<CriarBarbeariaPage> {
         actions: [
           if (perfilAtual.value != null)
             IconButton(tooltip: 'Trocar perfil', onPressed: () => escolherPerfil(null), icon: const Icon(Icons.swap_horiz)),
-          IconButton(tooltip: 'Sair', onPressed: () => auth.signOut(), icon: const Icon(Icons.logout)),
+          IconButton(tooltip: 'Sair', onPressed: sairDaConta, icon: const Icon(Icons.logout)),
         ],
       ),
       body: ListView(padding: const EdgeInsets.all(20), children: [
@@ -248,7 +248,7 @@ class _FaixaDemo extends StatelessWidget {
                   style: TextStyle(color: Color(0xFF0A1A31), fontWeight: FontWeight.w700)),
             ),
             TextButton(
-              onPressed: () => auth.signOut(),
+              onPressed: sairDaConta,
               style: TextButton.styleFrom(foregroundColor: const Color(0xFF0A1A31)),
               child: const Text('Sair da demo'),
             ),
@@ -425,9 +425,9 @@ class _ProShellState extends State<ProShell> {
                         label: const Text('Trocar perfil', style: TextStyle(color: textoMenu)),
                       ),
               compacto
-                  ? IconButton(tooltip: 'Sair', onPressed: () => auth.signOut(), icon: const Icon(Icons.logout, color: textoMenu))
+                  ? IconButton(tooltip: 'Sair', onPressed: sairDaConta, icon: const Icon(Icons.logout, color: textoMenu))
                   : TextButton.icon(
-                      onPressed: () => auth.signOut(),
+                      onPressed: sairDaConta,
                       icon: const Icon(Icons.logout, color: textoMenu, size: 18),
                       label: const Text('Sair', style: TextStyle(color: textoMenu)),
                     ),
@@ -1173,7 +1173,7 @@ class _MenuProPageState extends State<MenuProPage> {
         Center(
           child: TextButton.icon(
             onPressed: () async {
-              if (await confirmar(context, 'Sair da sua conta?', ok: 'Sair')) await auth.signOut();
+              if (await confirmar(context, 'Sair da sua conta?', ok: 'Sair')) await sairDaConta();
             },
             icon: const Icon(Icons.logout, color: vermelho),
             label: const Text('Sair', style: TextStyle(color: vermelho)),

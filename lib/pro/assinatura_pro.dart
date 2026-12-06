@@ -7,6 +7,7 @@ import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/config.dart';
+import '../core/perfil.dart' show sairDaConta;
 import '../core/planos.dart';
 import '../core/util.dart';
 import '../core/widgets.dart';
@@ -194,7 +195,7 @@ class _AssinaturaProPageState extends State<AssinaturaProPage> {
           const _HistoricoPagamentos(),
           if (widget.bloqueado) ...[
             const SizedBox(height: 16),
-            TextButton.icon(onPressed: () => auth.signOut(), icon: const Icon(Icons.logout), label: const Text('Sair')),
+            TextButton.icon(onPressed: sairDaConta, icon: const Icon(Icons.logout), label: const Text('Sair')),
           ],
         ]),
       ),

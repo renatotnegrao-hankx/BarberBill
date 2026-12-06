@@ -95,7 +95,8 @@ service cloud.firestore {
         || (soMuda(['role', 'barbeariaId', 'profissionalId']) && request.resource.data.role == 'cliente'
             && resource.data.role == 'barbeiro')
       );
-      allow delete: if false;
+      // Excluir a própria conta (só conta de cliente; dono e barbeiro pedem pelo suporte)
+      allow delete: if logado() && request.auth.uid == uid && resource.data.role == 'cliente';
     }
 
     // Vínculos barbeiro ⇄ barbearia (ID = e-mail). O barbeiro lê os dele; só o dono daquela barbearia grava.
@@ -246,9 +247,12 @@ service cloud.firestore {
         allow read: if souDono(bid) || (logado() && resource.data.clienteUid == request.auth.uid)
                     || souProf(bid, resource.data.profissionalId);
         // Todo agendamento precisa reservar as travas do horário na mesma gravação (impede conflito).
+        // Bloqueio de agenda (folga, férias, dia inteiro): só dono/barbeiro, até 24 h por documento e sem travas
+        // (o horário some para o cliente pelos "ocupados"; o cliente não consegue criar bloqueio).
         allow create: if request.resource.data.fim > request.resource.data.data
-          && request.resource.data.fim <= request.resource.data.data + duration.value(16, 'h')
-          && (request.resource.data.status != 'agendado' || horarioTravado(bid, request.resource.data))
+          && (request.resource.data.fim <= request.resource.data.data + duration.value(16, 'h')
+              || (request.resource.data.tipo == 'bloqueio' && request.resource.data.fim <= request.resource.data.data + duration.value(24, 'h')))
+          && (request.resource.data.status != 'agendado' || request.resource.data.tipo == 'bloqueio' || horarioTravado(bid, request.resource.data))
           && (donoAtivo(bid)
           || profAtivo(bid, request.resource.data.profissionalId)
           || (

@@ -11,7 +11,7 @@ import '../core/conta.dart';
 import '../core/pendentes.dart';
 import '../core/agenda_service.dart';
 import '../core/config.dart';
-import '../core/perfil.dart' show ItemTema;
+import '../core/perfil.dart' show ItemTema, sairDaConta;
 import '../core/planos.dart';
 import '../core/util.dart';
 import '../core/vinculos.dart';
@@ -890,7 +890,7 @@ class _PerfilBarbeiroHubState extends State<_PerfilBarbeiroHub> {
         ),
         const ItemTema(),
         const ItensConta(),
-        ListTile(leading: const Icon(Icons.logout), title: const Text('Sair'), onTap: () => auth.signOut()),
+        ListTile(leading: const Icon(Icons.logout), title: const Text('Sair'), onTap: sairDaConta),
       ]),
     );
   }

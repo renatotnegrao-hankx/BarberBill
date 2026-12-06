@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -5,6 +6,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import 'config.dart';
+import 'perfil.dart' show perfilAtual, sairDaConta;
 import 'util.dart';
 
 class LogoBarbearia extends StatelessWidget {
@@ -21,22 +23,56 @@ class LogoBarbearia extends StatelessWidget {
   }
 }
 
-class Carregando extends StatelessWidget {
+/// Tela de espera: só o indicador (sem logos piscando). Se demorar demais,
+/// oferece voltar para a escolha de perfil, para ninguém ficar preso aqui.
+class Carregando extends StatefulWidget {
   final String? texto;
   final Widget? acao;
   const Carregando({super.key, this.texto, this.acao});
+  @override
+  State<Carregando> createState() => _CarregandoState();
+}
+
+class _CarregandoState extends State<Carregando> {
+  bool _demorou = false;
+  Timer? _t;
+
+  @override
+  void initState() {
+    super.initState();
+    _t = Timer(const Duration(seconds: 10), () {
+      if (mounted) setState(() => _demorou = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _t?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       body: Center(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const LogoBarbearia(tamanho: 140),
-          const SizedBox(height: 24),
-          const CircularProgressIndicator(),
-          if (texto != null) ...[const SizedBox(height: 16), Text(texto!)],
-          if (acao != null) ...[const SizedBox(height: 16), acao!],
-        ]),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const SizedBox(width: 36, height: 36, child: CircularProgressIndicator(strokeWidth: 3)),
+            if (widget.texto != null) ...[const SizedBox(height: 16), Text(widget.texto!, textAlign: TextAlign.center)],
+            if (widget.acao != null) ...[const SizedBox(height: 16), widget.acao!],
+            if (_demorou && perfilAtual.value != null) ...[
+              const SizedBox(height: 22),
+              Text('Está demorando mais que o normal.', style: TextStyle(color: textoSuave)),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: sairDaConta,
+                icon: const Icon(Icons.swap_horiz),
+                label: const Text('Voltar para a escolha de perfil'),
+              ),
+            ],
+          ]),
+        ),
       ),
     );
   }

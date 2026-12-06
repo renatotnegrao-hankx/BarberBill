@@ -5,7 +5,7 @@ import '../core/abas.dart';
 import '../core/conta.dart';
 import '../core/pendentes.dart';
 import '../core/config.dart';
-import '../core/perfil.dart' show ItemTema;
+import '../core/perfil.dart' show ItemTema, sairDaConta;
 import '../core/util.dart';
 import '../core/widgets.dart';
 import '../aluguel/aluguel.dart';
@@ -78,7 +78,7 @@ class _ConviteBarbeiroPageState extends State<ConviteBarbeiroPage> {
                     child: const Text('Não, quero cadastrar minha própria barbearia'),
                   ),
                   TextButton(
-                    onPressed: () => auth.signOut(),
+                    onPressed: sairDaConta,
                     child: const Text('Sair', style: TextStyle(color: Colors.white)),
                   ),
                 ]),
@@ -264,7 +264,7 @@ class _PerfilBarbeiro extends StatelessWidget {
           const ItemTema(),
           const ItensConta(),
           const SizedBox(height: 8),
-          FilledButton.icon(onPressed: () => auth.signOut(), icon: const Icon(Icons.logout), label: const Text('Sair')),
+          FilledButton.icon(onPressed: sairDaConta, icon: const Icon(Icons.logout), label: const Text('Sair')),
           TextButton(
             onPressed: () async {
               if (!await confirmar(context, 'Sair da equipe da ${cfg.nome}? Você deixa de ver a agenda dela.')) return;

@@ -447,6 +447,8 @@ try {
   const a2v = await db.doc('barbearias/BT/agendamentos/A2').get();
   confere('Cliente: marca o aviso como lido', a2v.data().avisoCliente === false);
   await foto(p, 'cliente-inicio');
+  confere('Cliente: início mostra os preços dos serviços para agendar', await tem(p, /R\$\s?\d/));
+  confere('Cliente: barra de menus visível já na lista de barbearias', await tem(p, /Chat/) && await tem(p, /Horários/));
   // Lembretes do agendamento: até 3 avisos com antecedência
   await toque(p, 'Perfil', { exato: true, espera: 2000 });
   if (await toque(p, 'Lembretes do agendamento', { espera: 1500 })) {
@@ -458,6 +460,8 @@ try {
     const lem = (await db.doc(`users/${uCli}`).get()).data().lembretes || [];
     confere('Cliente: escolhe até 3 lembretes do agendamento', lem.length === 3 && [1440, 60, 15].every((m) => lem.includes(m)), JSON.stringify(lem));
   } else confere('Cliente: opção de lembretes no perfil', false);
+  confere('Cliente: perfil tem "Sair da conta" e "Excluir minha conta"', await tem(p, /Sair da conta/) && await tem(p, /Excluir minha conta/));
+  await foto(p, 'cliente-perfil');
   await p.close();
 } catch (e) { confere('Fluxo do cliente sem erros', false, e.stack); }
 

@@ -103,6 +103,26 @@ await caso('Cliente lê o próprio agendamento', () => assertSucceeds(getDoc(doc
 await caso('Barbeiro lê agenda dele', () => assertSucceeds(getDoc(doc(barb, 'barbearias/B1/agendamentos/A1'))));
 await caso('Barbeiro NÃO lê agenda de outro barbeiro', () => assertFails(getDoc(doc(barb, 'barbearias/B1/agendamentos/A4'))));
 await caso('Dono de OUTRA barbearia NÃO lê os agendamentos', () => assertFails(getDoc(doc(dono2, 'barbearias/B1/agendamentos/A1'))));
+// ---------- Bloqueio de agenda (folga, férias) ----------
+function bloquear(db, id, prof, ini, horas) {
+  const fim = ini + horas * H;
+  const b = writeBatch(db);
+  b.set(doc(db, `barbearias/B1/agendamentos/${id}`), { data: ts(ini), fim: ts(fim), tipo: 'bloqueio', status: 'agendado', clienteUid: null, profissionalId: prof, clienteNome: 'Agenda bloqueada' });
+  b.set(doc(db, `barbearias/B1/ocupados/${id}`), { inicio: ts(ini), fim: ts(fim), profissionalId: prof, clienteUid: null });
+  return b.commit();
+}
+const dia5 = Math.floor((agora + 5 * D) / D) * D;
+await caso('Dono bloqueia um período da agenda do barbeiro', () => assertSucceeds(bloquear(dono, 'BL1', 'P1', dia5 + 12 * H, 2)));
+await caso('Dono bloqueia o dia inteiro (sem travas)', () => assertSucceeds(bloquear(dono, 'BL2', 'P2', dia5 + D, 23 + 59 / 60)));
+await caso('Barbeiro bloqueia a própria agenda', () => assertSucceeds(bloquear(barb, 'BL3', 'P1', dia5 + 2 * D, 23 + 59 / 60)));
+await caso('Barbeiro NÃO bloqueia a agenda de outro barbeiro', () => assertFails(bloquear(barb, 'BL4', 'P2', dia5 + 3 * D, 2)));
+await caso('Cliente NÃO cria bloqueio de agenda', () => assertFails(bloquear(cli1, 'BL5', 'P1', dia5 + 4 * D, 2)));
+await caso('Bloqueio NÃO passa de 24 horas num documento só', () => assertFails(bloquear(dono, 'BL6', 'P1', dia5 + 6 * D, 30)));
+await caso('Atendimento sem travas continua recusado', () => {
+  const ini = dia5 + 8 * D + 10 * H, b = writeBatch(dono);
+  b.set(doc(dono, 'barbearias/B1/agendamentos/SEMTRAVA'), { data: ts(ini), fim: ts(ini + 30 * 60e3), tipo: 'atendimento', status: 'agendado', clienteUid: 'u_c1', profissionalId: 'P1', clienteNome: 'x' });
+  return assertFails(b.commit());
+});
 await caso('Cliente NÃO lê o financeiro', () => assertFails(getDoc(doc(cli1, 'barbearias/B1/lancamentos/L1'))));
 
 // Reagendar (mesmo agendamento, horário novo)
@@ -310,6 +330,9 @@ await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore(), 'barbear
 await caso('Cliente escolhe até 3 lembretes do agendamento', () => assertSucceeds(updateDoc(doc(cli1, 'users/u_c1'), { lembretes: [1440, 120, 30] })));
 await caso('Cliente NÃO grava mais de 3 lembretes', () => assertFails(updateDoc(doc(cli1, 'users/u_c1'), { lembretes: [2880, 1440, 120, 30] })));
 
+await caso('Barbeiro NÃO apaga a própria conta pelo app', () => assertFails(deleteDoc(doc(barb, 'users/u_barb'))));
+await caso('Cliente NÃO apaga a conta de outro', () => assertFails(deleteDoc(doc(cli2, 'users/u_c1'))));
+await caso('Cliente exclui a própria conta', () => assertSucceeds(deleteDoc(doc(cli1, 'users/u_c1'))));
 await caso('Apagar trava que não existe não dá erro', () => assertSucceeds(deleteDoc(doc(barb, 'barbearias/B1/travas/P1_1'))));
 console.log(`\nRESULTADO: ${ok} aprovados, ${falhou} reprovados`);
 await env.cleanup();
