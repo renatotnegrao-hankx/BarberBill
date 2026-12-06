@@ -61,7 +61,16 @@ class _CarregandoState extends State<Carregando> {
             const SizedBox(width: 36, height: 36, child: CircularProgressIndicator(strokeWidth: 3)),
             if (widget.texto != null) ...[const SizedBox(height: 16), Text(widget.texto!, textAlign: TextAlign.center)],
             if (widget.acao != null) ...[const SizedBox(height: 16), widget.acao!],
-            if (_demorou && perfilAtual.value != null) ...[
+            if (_demorou && Navigator.of(context).canPop()) ...[
+              const SizedBox(height: 22),
+              Text('Está demorando mais que o normal. Verifique a internet.', style: TextStyle(color: textoSuave)),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () => Navigator.of(context).maybePop(),
+                icon: const Icon(Icons.arrow_back),
+                label: const Text('Voltar'),
+              ),
+            ] else if (_demorou && perfilAtual.value != null) ...[
               const SizedBox(height: 22),
               Text('Está demorando mais que o normal.', style: TextStyle(color: textoSuave)),
               const SizedBox(height: 8),

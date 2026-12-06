@@ -400,6 +400,17 @@ try {
   await toque(p, 'Voltar', { exato: true, semRolar: true, espera: 1500 });
   await toque(p, 'Perfil', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
   confere('Barbeiro: plano do barbeiro (R$ 9,90)', await tem(p, /9,90/));
+  // Abrir a agenda de uma barbearia a partir da área do barbeiro (não pode ficar em "Carregando a barbearia")
+  await toque(p, 'Barbearias', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
+  await toque(p, 'Abrir agenda', { espera: 8000 });
+  await foto(p, 'barbeiro-abre-agenda-barbearia');
+  confere('Barbeiro: "Abrir agenda" entra na agenda da barbearia (sem ficar carregando)', !(await tem(p, /Carregando a barbearia/, 1)) && await tem(p, /Semana|Mês|Dia|Agenda/, 6));
+  await toque(p, 'Voltar', { exato: true, semRolar: true, espera: 2000 });
+  await toque(p, 'Início', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
+  await toque(p, 'Agenda da barbearia', { espera: 3000 });
+  if (await tem(p, /Abrir a agenda de qual barbearia/, 2)) await toque(p, 'Barbearia Centro', { ultimo: true, espera: 8000 });
+  await foto(p, 'barbeiro-abre-agenda-barbearia-2');
+  confere('Barbeiro: ícone "Agenda da barbearia" abre a agenda (sem ficar carregando)', !(await tem(p, /Carregando a barbearia/, 1)) && await tem(p, /Semana|Mês|Dia|Agenda/, 6));
   await foto(p, 'barbeiro-perfil-plano');
   await p.close();
 } catch (e) { confere('Fluxo do barbeiro sem erros', false, e.stack); }

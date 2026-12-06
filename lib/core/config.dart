@@ -271,19 +271,44 @@ class RaizConfig extends StatelessWidget {
 }
 
 /// Abre a barbearia [id] e entrega os dados dela para [builder].
-class BarbeariaScope extends StatelessWidget {
+/// Lê a barbearia por conta própria (não depende só da raiz), para nunca ficar
+/// preso em "Carregando" quando abre por cima de outra tela (ex.: barbeiro com várias barbearias).
+class BarbeariaScope extends StatefulWidget {
   final String id;
   final Widget Function(BuildContext context, AppConfig cfg) builder;
   const BarbeariaScope({super.key, required this.id, required this.builder});
+  @override
+  State<BarbeariaScope> createState() => _BarbeariaScopeState();
+}
+
+class _BarbeariaScopeState extends State<BarbeariaScope> {
+  late Stream<DocumentSnapshot<Map<String, dynamic>>> _doc = db.collection('barbearias').doc(widget.id).snapshots();
+
+  @override
+  void didUpdateWidget(BarbeariaScope old) {
+    super.didUpdateWidget(old);
+    if (old.id != widget.id) _doc = db.collection('barbearias').doc(widget.id).snapshots();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final id = widget.id;
     barbeariaId = id;
     if (barbeariaAtual.value != id) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => barbeariaAtual.value = id);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) barbeariaAtual.value = id;
+      });
     }
-    final cfg = ConfigScope.of(context);
-    return builder(context, cfg.existe && cfg.id == id ? cfg : AppConfig.padrao());
+    final raiz = ConfigScope.of(context);
+    if (raiz.existe && raiz.id == id) return widget.builder(context, raiz);
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: _doc,
+      builder: (c, s) {
+        final cfg = s.hasData ? AppConfig.fromSnap(s.data!) : AppConfig.padrao();
+        if (!cfg.existe) return widget.builder(c, AppConfig.padrao());
+        return ConfigScope(config: cfg, child: Builder(builder: (c2) => widget.builder(c2, cfg)));
+      },
+    );
   }
 }
 
