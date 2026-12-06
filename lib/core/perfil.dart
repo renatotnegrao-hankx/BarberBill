@@ -76,7 +76,6 @@ Future<void> escolherPerfil(Perfil? perfil) async {
     navegadorRaiz.currentState?.popUntil((r) => r.isFirst);
   } catch (_) {}
   perfilAtual.value = perfil;
-  debugPrint('PERFIL escolhido: ${perfil?.name}');
   try {
     final p = await SharedPreferences.getInstance();
     if (perfil == null) {
@@ -110,7 +109,7 @@ const infoPerfis = {
 Future<void> sairDaConta() async {
   await escolherPerfil(null);
   try {
-    await sairDaConta();
+    await auth.signOut();
   } catch (_) {}
 }
 
@@ -121,7 +120,6 @@ class EscolhaPerfilPage extends StatelessWidget {
 
   Future<void> _confirmar(BuildContext context, Perfil p) async {
     final i = infoPerfis[p]!;
-    debugPrint('PERFIL tocou ${p.name} montado=${context.mounted}');
     final ok = await showModalBottomSheet<bool>(
       context: context,
       backgroundColor: superficie,
@@ -165,7 +163,6 @@ class EscolhaPerfilPage extends StatelessWidget {
         ),
       ),
     );
-    debugPrint('PERFIL resposta ${p.name}: $ok');
     if (ok == true) await escolherPerfil(p);
   }
 
