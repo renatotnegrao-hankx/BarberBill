@@ -355,6 +355,8 @@ try {
   confere('Barbeiro: entra na área do barbeiro', await tem(p, /Minha agenda/));
   confere('Barbeiro: agenda unificada mostra a Barbearia Teste', await tem(p, /Barbearia Teste/));
   confere('Barbeiro: agenda unificada mostra a Barbearia Centro', await tem(p, /Barbearia Centro/));
+  confere('Barbeiro: agenda abre no dia de hoje', await tem(p, /Hoje/));
+  await toque(p, '7 dias', { exato: true, espera: 2500 }); // os atendimentos de teste ficam nos próximos dias
   confere('Barbeiro: atendimentos das duas barbearias', await tem(p, /Lucas Centro/) && await tem(p, /João Cliente/));
   await foto(p, 'barbeiro-agenda-unificada');
   const conta = await db.doc(`barbeiros/${uBarb}`).get();
