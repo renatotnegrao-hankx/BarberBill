@@ -174,7 +174,7 @@ async function entrar(p, email) {
 try {
   const p = await abrir('barbearia');
   await entrar(p, 'dono@teste.com');
-  confere('Barbearia: abre direto na Agenda (sem tela de Início)', await tem(p, /Toque em um dia|Semana|Mês/) && !(await rotulos(p)).some((x) => /^Início$/.test(x)));
+  confere('Barbearia: com a opção ligada, abre direto na Agenda', await tem(p, /Toque em um dia|Semana|Mês/));
   await foto(p, 'barbearia-agenda-inicial');
   const l = await rotulos(p);
   confere('Agenda: pedidos de clientes aguardando resposta em destaque (2)', await tem(p, /2 agendamentos aguardando sua resposta/));
@@ -251,7 +251,7 @@ try {
   await p.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 });
   await espera(5000);
   await foto(p, 'desktop-inicio');
-  confere('Computador: abre direto em Agendas', await tem(p, /Toque em um dia|Semana|Mês/) && !(await rotulos(p)).some((x) => /^Início$/.test(x)));
+  confere('Computador: com a opção ligada, abre em Agendas (Início no menu ao lado)', await tem(p, /Toque em um dia|Semana|Mês/) && await tem(p, /Início/));
   if (await toque(p, 'Financeiro', { exato: true, espera: 5000 })) {
     confere('Financeiro: painel no padrão Hankx (saldo acumulado, a receber, a pagar)', await tem(p, /Saldo acumulado/) && await tem(p, /A receber/));
     confere('Financeiro: saldo = O.S. R$ 90 + venda R$ 30 = R$ 120,00', await tem(p, /R\$\s?120,00/));
@@ -432,7 +432,7 @@ try {
   await toque(p, 'Começar teste grátis', { exato: true, espera: 7000 });
   const dele = await db.collection('barbearias').where('donoUid', '==', uCli).get();
   confere('Perfis: cliente cria barbearia com o mesmo e-mail e senha (sem "e-mail já cadastrado")', dele.size === 1 && dele.docs[0].data().nome === 'Barbearia do João', String(dele.size));
-  confere('Perfis: entra direto na barbearia nova', await tem(p, /Semana|Mês|Toque em um dia|Barbearia do João/, 15));
+  confere('Perfis: entra direto na barbearia nova (Início com os ícones)', await tem(p, /Relatório do contador|Semana|Mês|Barbearia do João/, 15));
   await foto(p, 'perfil-cliente-cria-barbearia');
   // Trocar senha (vale para todos os perfis)
   await toque(p, 'Menu', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
