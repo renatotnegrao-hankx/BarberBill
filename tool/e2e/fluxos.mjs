@@ -149,6 +149,11 @@ async function toque(p, texto, opc = {}) {
   await espera(opc.espera ?? 1800);
   return true;
 }
+// rola a tela até o fim e espera parar (para não tocar no item errado enquanto ainda rola)
+async function rolarFim(p) {
+  for (let i = 0; i < 6; i++) { await p.mouse.move(200, 400); await p.mouse.wheel({ deltaY: 800 }); await espera(400); }
+  await espera(2500);
+}
 async function digitar(p, campo, texto) {
   if (!(await toque(p, campo, { espera: 500 }))) return false;
   await p.keyboard.type(texto, { delay: 20 });
@@ -471,23 +476,27 @@ try {
   await entrar(p, 'dono@teste.com');
   await tem(p, /Toque em um dia|Semana|Mês|Dia/, 10);
   await toque(p, 'Menu', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
-  await toque(p, 'Trocar perfil', { espera: 2500 });
+  await rolarFim(p);
+  await toque(p, 'Trocar perfil', { semRolar: true, espera: 3000 });
   confere('Troca de perfil: abre a escolha "Quem é você?"', await tem(p, /Quem é você/, 8));
   await foto(p, 'troca-escolha');
   await toque(p, 'Sou cliente', { espera: 2000 });
   await foto(p, 'troca-confirmar-cliente');
   await toque(p, 'Sim, sou cliente', { exato: true, espera: 6000 });
-  confere('Troca de perfil: barbearia → cliente entra na área do cliente', await tem(p, /Toque no preço|Olá/, 10) && !(await tem(p, /Quem é você/, 1)));
+  confere('Troca de perfil: barbearia → cliente entra na área do cliente', await tem(p, /Toque no preço|Olá/, 10) && !(await tem(p, /Quem é você/, 1)) && !(await tem(p, /Lembretes|Caixa/, 1)));
   await foto(p, 'troca-virou-cliente');
   await toque(p, 'Perfil', { exato: true, ultimo: true, semRolar: true, espera: 2000 });
-  await toque(p, 'Trocar perfil', { espera: 2500 });
+  await rolarFim(p);
+  await toque(p, 'Trocar perfil', { semRolar: true, espera: 3000 });
+  confere('Troca de perfil: do cliente abre a escolha de novo', await tem(p, /Quem é você/, 8));
   await toque(p, 'Sou dono de barbearia', { espera: 2000 });
   await toque(p, 'Sim, sou dono de barbearia', { exato: true, espera: 7000 });
-  confere('Troca de perfil: cliente → barbearia volta para a agenda', await tem(p, /Toque em um dia|Semana|Mês|Agenda/, 10) && !(await tem(p, /Quem é você/, 1)));
+  confere('Troca de perfil: cliente → barbearia volta para a agenda', await tem(p, /Toque em um dia|Semana|Mês/, 10) && !(await tem(p, /Quem é você|Toque no preço/, 1)));
   await foto(p, 'troca-virou-barbearia');
   await toque(p, 'Menu', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
-  await toque(p, 'Sair', { exato: true, espera: 1500 });
-  await toque(p, 'Sair', { exato: true, ultimo: true, espera: 4000 });
+  await rolarFim(p);
+  await toque(p, 'Sair', { exato: true, semRolar: true, espera: 2000 });
+  await toque(p, 'Sair', { exato: true, ultimo: true, semRolar: true, espera: 4000 });
   confere('Sair: volta direto para a escolha de perfil', await tem(p, /Quem é você/, 8));
   await toque(p, 'Sou cliente', { espera: 2000 });
   await toque(p, 'Sim, sou cliente', { exato: true, espera: 4000 });
