@@ -361,6 +361,9 @@ try {
   confere('Barbeiro: agenda unificada mostra a Barbearia Teste', await tem(p, /Barbearia Teste/));
   confere('Barbeiro: agenda unificada mostra a Barbearia Centro', await tem(p, /Barbearia Centro/));
   confere('Barbeiro: agenda abre no dia de hoje', await tem(p, /Hoje/));
+  await foto(p, 'barbeiro-inicio-dia');
+  confere('Barbeiro: agenda do dia mostra as horas livres mesmo sem atendimento', await tem(p, /Livre — toque para agendar|Sem atendimento/));
+  confere('Barbeiro: início mostra as barbearias vinculadas e atalhos', await tem(p, /Minhas barbearias/) && await tem(p, /Abrir agenda/) && await tem(p, /Bloquear/));
   await toque(p, '7 dias', { exato: true, espera: 2500 }); // os atendimentos de teste ficam nos próximos dias
   confere('Barbeiro: atendimentos das duas barbearias', await tem(p, /Lucas Centro/) && await tem(p, /João Cliente/));
   await foto(p, 'barbeiro-agenda-unificada');

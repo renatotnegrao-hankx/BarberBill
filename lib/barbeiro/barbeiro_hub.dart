@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../aluguel/aluguel.dart';
 import '../core/abas.dart';
 import '../core/conta.dart';
+import '../core/localizacao.dart' show abrirRota;
 import '../core/pendentes.dart';
 import '../core/agenda_service.dart';
 import '../core/config.dart';
@@ -21,6 +22,7 @@ import '../pro/agenda_equipe.dart' show estiloStatus, statusDe;
 import '../pro/agenda_pro.dart' show NovoAgendamentoProPage;
 import '../pro/assinatura_pro.dart' show AssinaturaProService;
 import '../pro/barbeiro_app.dart' show BarbeiroShell;
+import '../pro/bloqueio_page.dart' show BloqueioAgendaPage;
 import '../pro/pro_app.dart' show barraAzul, abrirTelaAzul;
 
 /// Conta do barbeiro (independente das barbearias): barbeiros/{uid}.
@@ -240,7 +242,8 @@ class AgendaUnificadaPage extends StatefulWidget {
 
 class _AgendaUnificadaPageState extends State<AgendaUnificadaPage> {
   String _barb = ''; // '' = todas
-  String _periodo = 'hoje'; // hoje | semana | mes | periodo (abre no dia de hoje)
+  String _periodo = 'dia'; // dia | semana | mes | periodo (abre no dia de hoje)
+  DateTime _dia = inicioDia(DateTime.now());
   String _status = 'todos'; // todos | aceitar | confirmados | concluidos | cancelados
   DateTime _de = inicioDia(DateTime.now());
   DateTime _ate = inicioDia(DateTime.now()).add(const Duration(days: 6));
@@ -252,7 +255,7 @@ class _AgendaUnificadaPageState extends State<AgendaUnificadaPage> {
   (DateTime, DateTime) get _faixa {
     final h = inicioDia(DateTime.now());
     return switch (_periodo) {
-      'hoje' => (h, h.add(const Duration(days: 1))),
+      'dia' => (_dia, _dia.add(const Duration(days: 1))),
       'semana' => (h, h.add(const Duration(days: 7))),
       'mes' => (h, h.add(const Duration(days: 31))),
       _ => (_de, _ate.add(const Duration(days: 1))),
@@ -288,7 +291,7 @@ class _AgendaUnificadaPageState extends State<AgendaUnificadaPage> {
           .where('data', isLessThan: Timestamp.fromDate(b))
           .snapshots()
           .listen((q) {
-        _porBarb[v.barbeariaId] = [for (final d in q.docs.where((d) => d.data()['tipo'] != 'bloqueio')) _Item(v, d)];
+        _porBarb[v.barbeariaId] = [for (final d in q.docs) _Item(v, d)];
         if (primeira) {
           primeira = false;
           faltam--;
@@ -314,6 +317,7 @@ class _AgendaUnificadaPageState extends State<AgendaUnificadaPage> {
 
   bool _passa(_Item i) {
     final m = i.d.data();
+    if (m['tipo'] == 'bloqueio') return false;
     final st = str(m['status']);
     return switch (_status) {
       'aceitar' => st == 'agendado' && m['confirmado'] != true,
@@ -444,153 +448,513 @@ class _AgendaUnificadaPageState extends State<AgendaUnificadaPage> {
     }
   }
 
+  // ---------------------------------------------------------------- ações rápidas
+
+  Future<Vinculo?> _escolherBarbearia(String titulo) async {
+    final l = _ativos.isEmpty ? widget.vinculos : _ativos;
+    if (l.isEmpty) return null;
+    if (l.length == 1) return l.first;
+    return showModalBottomSheet<Vinculo>(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text(titulo, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
+          for (final v in l)
+            ListTile(leading: AvatarBarbearia(v: v, tamanho: 40), title: Text(v.barbeariaNome), subtitle: Text(v.endereco), onTap: () => Navigator.pop(c, v)),
+        ]),
+      ),
+    );
+  }
+
+  Future<void> _novoAgendamento({DateTime? hora}) async {
+    final v = await _escolherBarbearia('Agendar em qual barbearia?');
+    if (v == null || !mounted) return;
+    meuProfissionalId = v.profissionalId;
+    final dia = inicioDia(hora ?? (_periodo == 'dia' ? _dia : DateTime.now()));
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => BarbeariaScope(
+          id: v.barbeariaId,
+          builder: (context, cfg) => cfg.existe
+              ? NovoAgendamentoProPage(dia: dia, profissionalId: v.profissionalId, hora: hora)
+              : const Carregando(texto: 'Carregando a barbearia...'),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _bloquear() async {
+    final v = await _escolherBarbearia('Bloquear a agenda de qual barbearia?');
+    if (v == null || !mounted) return;
+    abrirBloqueio(context, v);
+  }
+
+  // ---------------------------------------------------------------- partes da tela
+
+  Widget _hero(List<_Item> todos, int aceitar, _Item? prox) {
+    final nome = str(auth.currentUser?.displayName).split(' ').first;
+    final agora = DateTime.now();
+    final h = agora.hour;
+    final saudacao = h < 12 ? 'Bom dia' : (h < 18 ? 'Boa tarde' : 'Boa noite');
+    final validos = todos.where((i) => i.d.data()['tipo'] != 'bloqueio' && !const ['cancelado', 'recusado', 'faltou'].contains(str(i.d.data()['status']))).toList();
+    final previsto = validos.fold<double>(0, (t, i) => t + toDouble(i.d.data()['valor']));
+    final rotuloPeriodo = switch (_periodo) {
+      'dia' => mesmoDia(_dia, agora) ? 'hoje' : 'em ${fmtDataCurta(_dia)}',
+      'semana' => 'em 7 dias',
+      'mes' => 'em 30 dias',
+      _ => 'no período',
+    };
+    Widget numero(String valor, String rotulo, IconData icone) => Expanded(
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+            decoration: BoxDecoration(color: Colors.white.withAlpha(36), borderRadius: BorderRadius.circular(14)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Icon(icone, color: Colors.white70, size: 18),
+              const SizedBox(height: 4),
+              FittedBox(child: Text(valor, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900))),
+              Text(rotulo, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 11.5)),
+            ]),
+          ),
+        );
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(colors: gradTema, begin: Alignment.topLeft, end: Alignment.bottomRight),
+        borderRadius: BorderRadius.circular(22),
+        boxShadow: [BoxShadow(color: gradTema.first.withAlpha(70), blurRadius: 18, offset: const Offset(0, 8))],
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('$saudacao${nome.isEmpty ? '' : ', $nome'}! ✂️', style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w900)),
+              Text('${const ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo'][agora.weekday - 1]}, ${fmtData(agora)}',
+                  style: const TextStyle(color: Colors.white70)),
+            ]),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(color: Colors.white.withAlpha(40), borderRadius: BorderRadius.circular(20)),
+            child: Text('${widget.vinculos.length} barbearia${widget.vinculos.length == 1 ? '' : 's'}',
+                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12)),
+          ),
+        ]),
+        const SizedBox(height: 14),
+        Row(children: [
+          numero('${validos.length}', 'atendimentos $rotuloPeriodo', Icons.content_cut),
+          const SizedBox(width: 8),
+          numero('$aceitar', 'para aceitar', Icons.notifications_active_outlined),
+          const SizedBox(width: 8),
+          numero(brl(previsto), 'previsto $rotuloPeriodo', Icons.payments_outlined),
+        ]),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(color: Colors.black.withAlpha(40), borderRadius: BorderRadius.circular(14)),
+          child: Row(children: [
+            const Icon(Icons.schedule, color: Colors.white),
+            const SizedBox(width: 10),
+            Expanded(
+              child: prox == null
+                  ? const Text('Nenhum atendimento à frente neste período. Que tal divulgar seus horários livres?',
+                      style: TextStyle(color: Colors.white, fontSize: 13))
+                  : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      const Text('Próximo atendimento', style: TextStyle(color: Colors.white70, fontSize: 11.5)),
+                      Text('${str(prox.d.data()['clienteNome'])} • ${fmtDiaSemana(prox.ini)} ${fmtDataCurta(prox.ini)} às ${fmtHora(prox.ini)}',
+                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+                      Text('${str(prox.d.data()['servicoNome'])} • ${prox.v.barbeariaNome}', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                    ]),
+            ),
+          ]),
+        ),
+      ]),
+    );
+  }
+
+  Widget _acoesRapidas() {
+    Widget botao(IconData i, String t, Color cor, VoidCallback f) => Expanded(
+          child: Material(
+            color: superficie,
+            borderRadius: BorderRadius.circular(16),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: f,
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), border: Border.all(color: cor.withAlpha(90))),
+                child: Column(children: [
+                  CircleAvatar(radius: 19, backgroundColor: cor.withAlpha(40), child: Icon(i, color: cor, size: 21)),
+                  const SizedBox(height: 6),
+                  Text(t, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                ]),
+              ),
+            ),
+          ),
+        );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 2),
+      child: Row(children: [
+        botao(Icons.add_circle_outline, 'Novo\nagendamento', verdeOk, () => _novoAgendamento()),
+        const SizedBox(width: 8),
+        botao(Icons.block, 'Bloquear\nhorário', vermelho, _bloquear),
+        const SizedBox(width: 8),
+        botao(Icons.paid_outlined, 'Minhas\ncomissões', const Color(0xFFF2B01E), () {
+          abrirTelaAzul(context, 'Minhas comissões', ComissoesBarbeiroPage(vinculos: widget.vinculos));
+        }),
+        const SizedBox(width: 8),
+        botao(Icons.calendar_view_week, 'Agenda da\nbarbearia', const Color(0xFF3B82F6), () async {
+          final v = await _escolherBarbearia('Abrir a agenda de qual barbearia?');
+          if (v != null && mounted) entrarNaBarbearia(context, v);
+        }),
+      ]),
+    );
+  }
+
+  Widget _faixaDias() {
+    final hoje = inicioDia(DateTime.now());
+    return SizedBox(
+      height: 78,
+      child: ListView.builder(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+        itemCount: 22,
+        itemBuilder: (c, k) {
+          if (k == 21) {
+            return Padding(
+              padding: const EdgeInsets.only(left: 4),
+              child: IconButton.filledTonal(
+                tooltip: 'Escolher outra data',
+                icon: const Icon(Icons.calendar_month),
+                onPressed: () async {
+                  final d = await showDatePicker(context: context, firstDate: DateTime(2020), lastDate: DateTime(2100), initialDate: _dia);
+                  if (d != null) setState(() => _dia = inicioDia(d));
+                },
+              ),
+            );
+          }
+          final d = hoje.add(Duration(days: k - 1));
+          final sel = mesmoDia(d, _dia);
+          return Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: Material(
+              color: sel ? gradTema.first : superficie,
+              borderRadius: BorderRadius.circular(14),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: () => setState(() => _dia = d),
+                child: Container(
+                  width: 52,
+                  decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), border: Border.all(color: sel ? gradTema.first : linhaCor)),
+                  child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    Text(k == 1 ? 'Hoje' : fmtDiaSemana(d), style: TextStyle(fontSize: 11.5, color: sel ? Colors.white70 : textoSuave, fontWeight: FontWeight.w600)),
+                    Text('${d.day}', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900, color: sel ? Colors.white : textoApp)),
+                  ]),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  /// Agenda do dia em linha do tempo: todas as horas aparecem, mesmo sem nada marcado.
+  Widget _linhaDoTempo(List<_Item> doDia) {
+    final agora = DateTime.now();
+    var ini = 8, fim = 20;
+    for (final i in doDia) {
+      final f = toDate(i.d.data()['fim']) ?? i.ini.add(Duration(minutes: toInt(i.d.data()['duracaoMin']) > 0 ? toInt(i.d.data()['duracaoMin']) : 30));
+      if (i.ini.hour < ini) ini = i.ini.hour;
+      if (mesmoDia(f, _dia) && f.hour + (f.minute > 0 ? 1 : 0) > fim) fim = f.hour + (f.minute > 0 ? 1 : 0);
+      if (!mesmoDia(f, _dia)) fim = 24;
+    }
+    if (fim > 24) fim = 24;
+    final hoje = mesmoDia(_dia, agora);
+    return Column(children: [
+      for (var h = ini; h < fim; h++)
+        Builder(builder: (c) {
+          final daHora = doDia.where((i) => i.ini.hour == h).toList();
+          final agoraAqui = hoje && agora.hour == h;
+          final passou = (hoje && h < agora.hour) || _dia.isBefore(inicioDia(agora));
+          return Container(
+            margin: const EdgeInsets.fromLTRB(12, 0, 12, 0),
+            decoration: BoxDecoration(border: Border(top: BorderSide(color: linhaCor))),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              SizedBox(
+                width: 54,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Text('${h.toString().padLeft(2, '0')}:00',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        color: agoraAqui ? vermelho : (passou ? textoSuave : textoApp),
+                      )),
+                ),
+              ),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 5),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    if (agoraAqui)
+                      Row(children: [
+                        Container(width: 8, height: 8, decoration: const BoxDecoration(color: vermelho, shape: BoxShape.circle)),
+                        Expanded(child: Container(height: 2, color: vermelho)),
+                        Text(' agora ${fmtHora(agora)}', style: const TextStyle(color: vermelho, fontSize: 11, fontWeight: FontWeight.w700)),
+                      ]),
+                    for (final i in daHora) i.d.data()['tipo'] == 'bloqueio' ? _bloqueioLinha(i) : _linha(i, compacto: true),
+                    if (daHora.isEmpty)
+                      InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: passou ? null : () => _novoAgendamento(hora: _dia.add(Duration(hours: h))),
+                        child: Container(
+                          height: 40,
+                          alignment: Alignment.centerLeft,
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          decoration: BoxDecoration(
+                            color: passou ? Colors.transparent : verdeOk.withAlpha(18),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: passou ? linhaCor : verdeOk.withAlpha(70)),
+                          ),
+                          child: Row(children: [
+                            Icon(passou ? Icons.remove : Icons.add, size: 16, color: passou ? textoSuave : verdeOk),
+                            const SizedBox(width: 6),
+                            Text(passou ? 'Sem atendimento' : 'Livre — toque para agendar',
+                                style: TextStyle(color: passou ? textoSuave : verdeOk, fontSize: 12.5, fontWeight: FontWeight.w600)),
+                          ]),
+                        ),
+                      ),
+                  ]),
+                ),
+              ),
+            ]),
+          );
+        }),
+    ]);
+  }
+
+  Widget _bloqueioLinha(_Item i) {
+    final m = i.d.data();
+    final f = toDate(m['fim']);
+    return Container(
+      margin: const EdgeInsets.only(top: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: textoSuave.withAlpha(30),
+        borderRadius: BorderRadius.circular(10),
+        border: Border(left: BorderSide(color: textoSuave, width: 4)),
+      ),
+      child: Row(children: [
+        Icon(Icons.lock_clock, size: 18, color: textoSuave),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text('Bloqueado ${fmtHora(i.ini)}${f == null ? '' : '–${fmtHora(f)}'} • ${str(m['servicoNome']).isEmpty ? 'Agenda bloqueada' : str(m['servicoNome'])} • ${i.v.barbeariaNome}',
+              style: TextStyle(color: textoSuave, fontWeight: FontWeight.w600, fontSize: 12.5)),
+        ),
+      ]),
+    );
+  }
+
+  Widget _filtros(int aceitar) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+          child: Row(children: [
+            if (widget.vinculos.length > 1)
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: ChoiceChip(
+                  avatar: _todasLiberado ? null : const Icon(Icons.lock, size: 16),
+                  label: const Text('Todas as barbearias'),
+                  selected: _barb.isEmpty && _todasLiberado,
+                  onSelected: (_) => _todasLiberado ? setState(() => _barb = '') : widget.irParaPlano(),
+                ),
+              ),
+            for (final v in widget.vinculos)
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: ChoiceChip(
+                  avatar: AvatarBarbearia(v: v, tamanho: 22),
+                  label: Text(v.barbeariaNome),
+                  selected: _barb == v.barbeariaId || (_barb.isEmpty && !_todasLiberado && v == widget.vinculos.first) || widget.vinculos.length == 1,
+                  onSelected: (_) => setState(() => _barb = v.barbeariaId),
+                ),
+              ),
+          ]),
+        ),
+        if (!_todasLiberado)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
+            child: InkWell(
+              onTap: widget.irParaPlano,
+              child: Text('Ver todas as barbearias numa agenda só faz parte do plano do barbeiro (${brl(precoBarbeiroMensal)}/mês). Toque para assinar.',
+                  style: TextStyle(color: douradoTexto, fontSize: 12.5, fontWeight: FontWeight.w600)),
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+          child: SegmentedButton<String>(
+            showSelectedIcon: false,
+            segments: [
+              const ButtonSegment(value: 'dia', label: Text('Dia'), icon: Icon(Icons.view_day_outlined)),
+              const ButtonSegment(value: 'semana', label: Text('7 dias')),
+              const ButtonSegment(value: 'mes', label: Text('30 dias')),
+              ButtonSegment(value: 'periodo', label: Text(_periodo == 'periodo' ? '${fmtDataCurta(_de)}–${fmtDataCurta(_ate)}' : 'Período')),
+            ],
+            selected: {_periodo},
+            onSelectionChanged: (v) async {
+              final k = v.first;
+              if (k == 'periodo') {
+                final r = await showDateRangePicker(
+                  context: context,
+                  firstDate: DateTime(2020),
+                  lastDate: DateTime(2100),
+                  initialDateRange: DateTimeRange(start: _de, end: _ate),
+                );
+                if (r == null) return;
+                _de = inicioDia(r.start);
+                _ate = inicioDia(r.end);
+              }
+              setState(() => _periodo = k);
+            },
+          ),
+        ),
+        if (_periodo == 'dia') _faixaDias(),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(children: [
+              for (final (k, t) in [
+                ('todos', 'Todos'),
+                ('aceitar', 'A aceitar${aceitar > 0 ? ' ($aceitar)' : ''}'),
+                ('confirmados', 'Confirmados'),
+                ('concluidos', 'Concluídos'),
+                ('cancelados', 'Cancelados'),
+              ])
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: FilterChip(label: Text(t), selected: _status == k, onSelected: (_) => setState(() => _status = k)),
+                ),
+            ]),
+          ),
+        ),
+      ]);
+
+  Widget _painelBarbearias(List<_Item> todos, {required bool lateral}) {
+    final cartoes = [
+      for (final v in widget.vinculos)
+        CartaoBarbeariaBarbeiro(
+          v: v,
+          largura: lateral ? null : 250,
+          resumo: () {
+            final n = todos.where((i) => i.v.barbeariaId == v.barbeariaId && i.d.data()['tipo'] != 'bloqueio' && !const ['cancelado', 'recusado'].contains(str(i.d.data()['status']))).length;
+            final quando = _periodo == 'dia' ? (mesmoDia(_dia, DateTime.now()) ? 'hoje' : 'em ${fmtDataCurta(_dia)}') : 'no período';
+            return n == 0 ? 'Nenhum atendimento $quando' : '$n atendimento${n == 1 ? '' : 's'} $quando';
+          }(),
+        ),
+    ];
+    if (lateral) {
+      return ListView(padding: const EdgeInsets.fromLTRB(4, 12, 12, 24), children: [
+        const Padding(padding: EdgeInsets.fromLTRB(4, 0, 4, 8), child: Text('Minhas barbearias', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17))),
+        for (final c in cartoes) Padding(padding: const EdgeInsets.only(bottom: 10), child: c),
+      ]);
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const Padding(padding: EdgeInsets.fromLTRB(16, 12, 16, 6), child: Text('Minhas barbearias', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16))),
+      SizedBox(
+        height: 172,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          itemCount: cartoes.length,
+          separatorBuilder: (_, __) => const SizedBox(width: 10),
+          itemBuilder: (c, i) => cartoes[i],
+        ),
+      ),
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!widget.carregando) _assinar();
     final todos = [for (final l in _porBarb.values) ...l]..sort((a, b) => a.ini.compareTo(b.ini));
     final lista = todos.where(_passa).toList();
     final agora = DateTime.now();
-    final prox = primeiroOuNulo(todos.where((i) => i.d.data()['status'] == 'agendado' && i.ini.isAfter(agora)));
-    final aceitar = todos.where((i) => i.d.data()['status'] == 'agendado' && i.d.data()['confirmado'] != true && i.ini.isAfter(agora)).length;
+    final atend = todos.where((i) => i.d.data()['tipo'] != 'bloqueio').toList();
+    final prox = primeiroOuNulo(atend.where((i) => i.d.data()['status'] == 'agendado' && i.ini.isAfter(agora)));
+    final aceitar = atend.where((i) => i.d.data()['status'] == 'agendado' && i.d.data()['confirmado'] != true && i.ini.isAfter(agora)).length;
     final grupos = <DateTime, List<_Item>>{};
     for (final i in lista) {
       grupos.putIfAbsent(inicioDia(i.ini), () => []).add(i);
     }
+    final doDia = [...lista, ...todos.where((i) => i.d.data()['tipo'] == 'bloqueio')]..sort((a, b) => a.ini.compareTo(b.ini));
     return Scaffold(
       appBar: barraAzul(context, 'Minha agenda'),
+      floatingActionButton: widget.vinculos.isEmpty
+          ? null
+          : FloatingActionButton.extended(onPressed: () => _novoAgendamento(), icon: const Icon(Icons.add), label: const Text('Agendar')),
       body: widget.carregando
           ? const Center(child: CircularProgressIndicator())
           : widget.vinculos.isEmpty
               ? const _SemVinculo()
-              : ListView(padding: const EdgeInsets.only(bottom: 24), children: [
-                  PendentesAceite(
-                    fontes: [
-                      for (final v in widget.vinculos)
-                        FontePendentes(barbeariaId: v.barbeariaId, barbeariaNome: v.barbeariaNome, profissionalId: v.profissionalId),
-                    ],
-                    por: 'barbeiro',
-                  ),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
-                    child: Row(children: [
-                      if (widget.vinculos.length > 1)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 6),
-                          child: ChoiceChip(
-                            avatar: _todasLiberado ? null : const Icon(Icons.lock, size: 16),
-                            label: const Text('Todas as barbearias'),
-                            selected: _barb.isEmpty && _todasLiberado,
-                            onSelected: (_) => _todasLiberado ? setState(() => _barb = '') : widget.irParaPlano(),
-                          ),
-                        ),
-                      for (final v in widget.vinculos)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 6),
-                          child: ChoiceChip(
-                            label: Text(v.barbeariaNome),
-                            selected: _barb == v.barbeariaId || (_barb.isEmpty && !_todasLiberado && v == widget.vinculos.first) || widget.vinculos.length == 1,
-                            onSelected: (_) => setState(() => _barb = v.barbeariaId),
-                          ),
-                        ),
-                    ]),
-                  ),
-                  if (!_todasLiberado)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
-                      child: InkWell(
-                        onTap: widget.irParaPlano,
-                        child: Text('Ver todas as barbearias numa agenda só faz parte do plano do barbeiro (${brl(precoBarbeiroMensal)}/mês). Toque para assinar.',
-                            style: TextStyle(color: douradoTexto, fontSize: 12.5, fontWeight: FontWeight.w600)),
+              : LayoutBuilder(builder: (context, cx) {
+                  final largo = cx.maxWidth >= 900;
+                  final conteudo = ListView(padding: const EdgeInsets.only(bottom: 90), children: [
+                    _hero(todos, aceitar, prox),
+                    PendentesAceite(
+                      fontes: [
+                        for (final v in widget.vinculos)
+                          FontePendentes(barbeariaId: v.barbeariaId, barbeariaNome: v.barbeariaNome, profissionalId: v.profissionalId),
+                      ],
+                      por: 'barbeiro',
+                    ),
+                    _acoesRapidas(),
+                    if (!largo) _painelBarbearias(todos, lateral: false),
+                    _filtros(aceitar),
+                    if (!_carregou)
+                      const Padding(padding: EdgeInsets.all(30), child: Center(child: CircularProgressIndicator()))
+                    else if (_periodo == 'dia') ...[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
+                        child: Text('${const ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo'][_dia.weekday - 1]}, ${fmtData(_dia)}${mesmoDia(_dia, agora) ? ' (hoje)' : ''}',
+                            style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
                       ),
-                    ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-                    child: Wrap(spacing: 6, runSpacing: 6, children: [
-                      for (final (k, t) in const [('hoje', 'Hoje'), ('semana', '7 dias'), ('mes', '30 dias'), ('periodo', 'Período')])
-                        ChoiceChip(
-                          label: Text(k == 'periodo' && _periodo == 'periodo' ? '${fmtDataCurta(_de)}–${fmtDataCurta(_ate)}' : t),
-                          selected: _periodo == k,
-                          onSelected: (_) async {
-                            if (k == 'periodo') {
-                              final r = await showDateRangePicker(
-                                context: context,
-                                firstDate: DateTime(2020),
-                                lastDate: DateTime(2100),
-                                initialDateRange: DateTimeRange(start: _de, end: _ate),
-                              );
-                              if (r == null) return;
-                              _de = inicioDia(r.start);
-                              _ate = inicioDia(r.end);
-                            }
-                            setState(() => _periodo = k);
-                          },
+                      _linhaDoTempo(doDia),
+                    ] else ...[
+                      if (lista.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.all(30),
+                          child: Center(child: Text('Nenhum atendimento neste período.', style: TextStyle(color: textoSuave))),
                         ),
-                    ]),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(children: [
-                        for (final (k, t) in [
-                          ('todos', 'Todos'),
-                          ('aceitar', 'A aceitar${aceitar > 0 ? ' ($aceitar)' : ''}'),
-                          ('confirmados', 'Confirmados'),
-                          ('concluidos', 'Concluídos'),
-                          ('cancelados', 'Cancelados'),
-                        ])
-                          Padding(
-                            padding: const EdgeInsets.only(right: 6),
-                            child: FilterChip(label: Text(t), selected: _status == k, onSelected: (_) => setState(() => _status = k)),
-                          ),
-                      ]),
-                    ),
-                  ),
-                  if (prox != null)
-                    Container(
-                      margin: const EdgeInsets.fromLTRB(12, 10, 12, 0),
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(gradient: LinearGradient(colors: gradTema), borderRadius: BorderRadius.circular(16)),
-                      child: Row(children: [
-                        const Icon(Icons.schedule, color: Colors.white),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            const Text('Próximo atendimento', style: TextStyle(color: Colors.white70, fontSize: 12)),
-                            Text('${str(prox.d.data()['clienteNome'])} • ${fmtDiaSemana(prox.ini)} ${fmtDataCurta(prox.ini)} às ${fmtHora(prox.ini)}',
-                                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
-                            Text('${str(prox.d.data()['servicoNome'])} • ${prox.v.barbeariaNome}', style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
-                          ]),
+                      for (final e in grupos.entries) ...[
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(14, 14, 14, 2),
+                          child: Text('${fmtDiaSemana(e.key)}, ${fmtData(e.key)}${mesmoDia(e.key, agora) ? ' (hoje)' : ''}',
+                              style: TextStyle(color: textoSuave, fontWeight: FontWeight.w800)),
                         ),
-                      ]),
-                    ),
-                  if (!_carregou)
-                    const Padding(padding: EdgeInsets.all(30), child: Center(child: CircularProgressIndicator()))
-                  else if (lista.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.all(30),
-                      child: Center(child: Text('Nenhum atendimento neste período.', style: TextStyle(color: textoSuave))),
-                    ),
-                  for (final e in grupos.entries) ...[
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 14, 14, 2),
-                      child: Text('${fmtDiaSemana(e.key)}, ${fmtData(e.key)}${mesmoDia(e.key, agora) ? ' (hoje)' : ''}',
-                          style: TextStyle(color: textoSuave, fontWeight: FontWeight.w800)),
-                    ),
-                    for (final i in e.value) _linha(i),
-                  ],
-                ]),
+                        for (final i in e.value) _linha(i),
+                      ],
+                    ],
+                  ]);
+                  if (!largo) return conteudo;
+                  return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Expanded(child: conteudo),
+                    SizedBox(width: cx.maxWidth >= 1200 ? 380 : 320, child: _painelBarbearias(todos, lateral: true)),
+                  ]);
+                }),
     );
   }
 
-  Widget _linha(_Item i) {
+  Widget _linha(_Item i, {bool compacto = false}) {
     final m = i.d.data();
     final (fundo, borda, nome) = estiloStatus(statusDe(m));
     return InkWell(
       onTap: () => _acoes(i),
       child: Container(
-        margin: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+        margin: compacto ? const EdgeInsets.only(top: 4) : const EdgeInsets.fromLTRB(12, 6, 12, 0),
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(color: fundo, borderRadius: BorderRadius.circular(12), border: Border(left: BorderSide(color: borda, width: 4))),
         child: Row(children: [
@@ -598,8 +962,9 @@ class _AgendaUnificadaPageState extends State<AgendaUnificadaPage> {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(str(m['clienteNome']), style: const TextStyle(fontWeight: FontWeight.w700)),
-              Text('${str(m['servicoNome'])} • ${i.v.barbeariaNome}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: textoSuave, fontSize: 12.5)),
-              if (i.v.endereco.isNotEmpty)
+              Text('${str(m['servicoNome'])} • ${i.v.barbeariaNome}${toDouble(m['valor']) > 0 ? ' • ${brl(toDouble(m['valor']))}' : ''}',
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: textoSuave, fontSize: 12.5)),
+              if (!compacto && i.v.endereco.isNotEmpty)
                 Text(i.v.endereco, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: textoSuave, fontSize: 11.5)),
             ]),
           ),
@@ -609,6 +974,110 @@ class _AgendaUnificadaPageState extends State<AgendaUnificadaPage> {
             child: Text(nome, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: borda)),
           ),
         ]),
+      ),
+    );
+  }
+}
+
+/// Abre o bloqueio de agenda do barbeiro numa barbearia.
+void abrirBloqueio(BuildContext context, Vinculo v) {
+  meuProfissionalId = v.profissionalId;
+  Navigator.of(context, rootNavigator: true).push(
+    MaterialPageRoute(
+      builder: (_) => BarbeariaScope(
+        id: v.barbeariaId,
+        builder: (context, cfg) => cfg.existe
+            ? Scaffold(appBar: AppBar(title: Text('Bloquear agenda — ${v.barbeariaNome}')), body: BloqueioAgendaPage(profissionalId: v.profissionalId))
+            : const Carregando(texto: 'Carregando a barbearia...'),
+      ),
+    ),
+  );
+}
+
+/// Círculo colorido com as iniciais da barbearia (cor fixa por barbearia).
+class AvatarBarbearia extends StatelessWidget {
+  final Vinculo v;
+  final double tamanho;
+  const AvatarBarbearia({super.key, required this.v, this.tamanho = 48});
+  static const _cores = [Color(0xFF1E3A8A), Color(0xFFB45309), Color(0xFF047857), Color(0xFF7C3AED), Color(0xFFBE123C), Color(0xFF0E7490)];
+  @override
+  Widget build(BuildContext context) {
+    final partes = v.barbeariaNome.trim().split(RegExp(r'\s+')).where((p) => p.length > 2 || p == p.toUpperCase()).toList();
+    final ini = (partes.isEmpty ? v.barbeariaNome : partes.take(2).map((p) => p[0]).join()).toUpperCase();
+    final cor = _cores[v.barbeariaId.hashCode.abs() % _cores.length];
+    return Container(
+      width: tamanho,
+      height: tamanho,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(colors: [cor, Color.lerp(cor, Colors.black, .35)!], begin: Alignment.topLeft, end: Alignment.bottomRight),
+        borderRadius: BorderRadius.circular(tamanho * .3),
+      ),
+      child: Text(ini.length > 2 ? ini.substring(0, 2) : ini,
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: tamanho * .36)),
+    );
+  }
+}
+
+/// Cartão de uma barbearia onde o barbeiro trabalha, com atalhos.
+class CartaoBarbeariaBarbeiro extends StatelessWidget {
+  final Vinculo v;
+  final String resumo;
+  final double? largura;
+  const CartaoBarbeariaBarbeiro({super.key, required this.v, required this.resumo, this.largura});
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: largura,
+      child: Material(
+        color: superficie,
+        elevation: 1,
+        shadowColor: Colors.black26,
+        borderRadius: BorderRadius.circular(18),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: () => entrarNaBarbearia(context, v),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+              Row(children: [
+                AvatarBarbearia(v: v, tamanho: 44),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(v.barbeariaNome, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
+                    Text(v.endereco.isEmpty ? 'Você: ${v.nome}' : v.endereco,
+                        maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: textoSuave, fontSize: 12)),
+                  ]),
+                ),
+              ]),
+              const SizedBox(height: 10),
+              Row(children: [
+                Icon(Icons.event_available, size: 16, color: verdeOk),
+                const SizedBox(width: 5),
+                Expanded(child: Text(resumo, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5))),
+              ]),
+              const SizedBox(height: 8),
+              Row(children: [
+                Expanded(
+                  child: FilledButton.tonal(
+                    style: FilledButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(0, 36)),
+                    onPressed: () => entrarNaBarbearia(context, v),
+                    child: const Text('Abrir agenda', style: TextStyle(fontSize: 12.5)),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                IconButton.outlined(tooltip: 'Bloquear horário', onPressed: () => abrirBloqueio(context, v), icon: const Icon(Icons.block, size: 18)),
+                if (v.endereco.isNotEmpty)
+                  IconButton.outlined(
+                    tooltip: 'Como chegar',
+                    onPressed: () => abrirRota(endereco: v.endereco),
+                    icon: const Icon(Icons.directions, size: 18),
+                  ),
+              ]),
+            ]),
+          ),
+        ),
       ),
     );
   }
@@ -647,15 +1116,9 @@ class _BarbeariasPage extends StatelessWidget {
               ? const _SemVinculo()
               : ListView(padding: const EdgeInsets.all(12), children: [
                   for (final v in vinculos)
-                    Card(
-                      child: ListTile(
-                        leading: const CircleAvatar(child: Icon(Icons.store)),
-                        title: Text(v.barbeariaNome, style: const TextStyle(fontWeight: FontWeight.w800)),
-                        subtitle: Text([if (v.endereco.isNotEmpty) v.endereco, 'Você: ${v.nome}'].join('\n')),
-                        isThreeLine: v.endereco.isNotEmpty,
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => entrarNaBarbearia(context, v),
-                      ),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: CartaoBarbeariaBarbeiro(v: v, resumo: 'Você atende como ${v.nome.isEmpty ? 'barbeiro' : v.nome}'),
                     ),
                   Padding(
                     padding: const EdgeInsets.all(8),
@@ -831,11 +1294,56 @@ class _PerfilBarbeiroHubState extends State<_PerfilBarbeiroHub> {
     return Scaffold(
       appBar: barraAzul(context, 'Perfil'),
       body: ListView(padding: const EdgeInsets.only(bottom: 24), children: [
-        ListTile(
-          leading: const CircleAvatar(child: Icon(Icons.person)),
-          title: Text(str(auth.currentUser?.displayName).isEmpty ? 'Barbeiro' : auth.currentUser!.displayName!, style: const TextStyle(fontWeight: FontWeight.w800)),
-          subtitle: Text('${emailAtual()}\n${widget.vinculos.length} barbearia(s) vinculada(s)'),
-          isThreeLine: true,
+        Container(
+          margin: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(colors: gradTema, begin: Alignment.topLeft, end: Alignment.bottomRight),
+            borderRadius: BorderRadius.circular(22),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              CircleAvatar(
+                radius: 32,
+                backgroundColor: Colors.white.withAlpha(50),
+                child: Text(
+                  (str(auth.currentUser?.displayName).isEmpty ? 'Barbeiro' : auth.currentUser!.displayName!).trim().isEmpty ? 'B' : (str(auth.currentUser?.displayName).isEmpty ? 'Barbeiro' : auth.currentUser!.displayName!).trim()[0].toUpperCase(),
+                  style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w900),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(str(auth.currentUser?.displayName).isEmpty ? 'Barbeiro' : auth.currentUser!.displayName!, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900)),
+                  Text(emailAtual(), style: const TextStyle(color: Colors.white70)),
+                  const SizedBox(height: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(color: Colors.white.withAlpha(45), borderRadius: BorderRadius.circular(20)),
+                    child: Text(situacao, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+                  ),
+                ]),
+              ),
+            ]),
+            const SizedBox(height: 14),
+            Text('Barbearias onde você atende (${widget.vinculos.length})', style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
+            const SizedBox(height: 6),
+            if (widget.vinculos.isEmpty)
+              const Text('Nenhuma ainda — peça para a barbearia cadastrar seu e-mail na equipe.', style: TextStyle(color: Colors.white))
+            else
+              Wrap(spacing: 6, runSpacing: 6, children: [
+                for (final v in widget.vinculos)
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(4, 4, 10, 4),
+                    decoration: BoxDecoration(color: Colors.white.withAlpha(40), borderRadius: BorderRadius.circular(20)),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      AvatarBarbearia(v: v, tamanho: 22),
+                      const SizedBox(width: 6),
+                      Text(v.barbeariaNome, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12.5)),
+                    ]),
+                  ),
+              ]),
+          ]),
         ),
         Card(
           margin: const EdgeInsets.all(12),
@@ -890,7 +1398,17 @@ class _PerfilBarbeiroHubState extends State<_PerfilBarbeiroHub> {
         ),
         const ItemTema(),
         const ItensConta(),
-        ListTile(leading: const Icon(Icons.logout), title: const Text('Sair'), onTap: sairDaConta),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: vermelho, foregroundColor: Colors.white, minimumSize: const Size.fromHeight(50)),
+            onPressed: () async {
+              if (await confirmar(context, 'Sair da sua conta?', ok: 'Sair')) await sairDaConta();
+            },
+            icon: const Icon(Icons.logout),
+            label: const Text('Sair da conta', style: TextStyle(fontWeight: FontWeight.w800)),
+          ),
+        ),
       ]),
     );
   }
