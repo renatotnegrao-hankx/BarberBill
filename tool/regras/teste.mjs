@@ -81,7 +81,7 @@ await caso('Teste vencido: dados continuam legíveis (nada é perdido)', () =>
 await caso('Registro de compra só pelo dono da barbearia', () =>
   assertFails(setDoc(doc(cli1, 'compras/X1'), { uid: 'u_c1', barbeariaId: 'B1', token: 't' })));
 await caso('Dono registra compra para validação no servidor', () =>
-  assertSucceeds(setDoc(doc(dono, 'compras/X2'), { uid: 'u_dono', barbeariaId: 'B1', token: 't', produto: 'barberbill_pro_mensal' })));
+  assertSucceeds(setDoc(doc(dono, 'compras/X2'), { uid: 'u_dono', barbeariaId: 'B1', token: 't', produto: 'bb_standard_mensal' })));
 await caso('Compra registrada não pode ser alterada pelo app', () =>
   assertFails(updateDoc(doc(dono, 'compras/X2'), { validacao: 'ok' })));
 

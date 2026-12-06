@@ -32,10 +32,6 @@ CollectionReference<Map<String, dynamic>> get convitesRef => db.collection('conv
 CollectionReference<Map<String, dynamic>> get usersRef => db.collection('users');
 
 /// ID do produto de assinatura do BarberBills Pro no Google Play.
-const produtoAssinaturaPro = 'barberbill_pro_mensal';
-const produtoAssinaturaProAnual = 'barberbill_pro_anual';
-const precoAssinaturaPro = 44.90;
-const precoAssinaturaProAnual = 399.90;
 const diasTeste = 30;
 
 typedef Doc = QueryDocumentSnapshot<Map<String, dynamic>>;

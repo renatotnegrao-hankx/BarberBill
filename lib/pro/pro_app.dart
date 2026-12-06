@@ -1142,7 +1142,7 @@ class _MenuProPageState extends State<MenuProPage> {
           cor: azulMarinho,
           icone: Icons.workspace_premium,
           titulo: cfg.emTeste ? 'Teste grátis: ${cfg.diasRestantesTeste} dias' : 'Assinatura BarberBills Pro',
-          subtitulo: cfg.emTeste ? 'Depois, planos a partir de R\$ 19,90/mês' : '${nomePlanoBarbearia(cfg)} até ${cfg.assinaturaAte == null ? '-' : fmtData(cfg.assinaturaAte!)}',
+          subtitulo: cfg.emTeste ? 'Depois, planos a partir de R\$ 14,90/mês' : '${nomePlanoBarbearia(cfg)} até ${cfg.assinaturaAte == null ? '-' : fmtData(cfg.assinaturaAte!)}',
           destaque: cfg.emTeste,
           onTap: () => abrir('Assinatura', AssinaturaProPage(servico: widget.assinatura)),
         ),

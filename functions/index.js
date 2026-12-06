@@ -23,9 +23,6 @@ const PLANOS = {
   bb_standard_anual: { tipo: 'barbearia', plano: 'standard', ciclo: 'anual', limite: 3 },
   bb_premium_mensal: { tipo: 'barbearia', plano: 'premium', ciclo: 'mensal', limite: 10 },
   bb_premium_anual: { tipo: 'barbearia', plano: 'premium', ciclo: 'anual', limite: 10 },
-  // produtos antigos (antes dos planos) valem como Premium
-  barberbill_pro_mensal: { tipo: 'barbearia', plano: 'premium', ciclo: 'mensal', limite: 10 },
-  barberbill_pro_anual: { tipo: 'barbearia', plano: 'premium', ciclo: 'anual', limite: 10 },
   bb_barbeiro_mensal: { tipo: 'barbeiro', plano: 'barbeiro', ciclo: 'mensal' },
   bb_barbeiro_anual: { tipo: 'barbeiro', plano: 'barbeiro', ciclo: 'anual' },
 };

@@ -14,9 +14,9 @@ class PlanoBarbearia {
 }
 
 const planosBarbearia = [
-  PlanoBarbearia('basic', 'Basic', 1, 19.90, 99.90),
-  PlanoBarbearia('standard', 'Standard', 3, 29.90, 199.90),
-  PlanoBarbearia('premium', 'Premium', 10, 49.90, 399.90),
+  PlanoBarbearia('basic', 'Basic', 1, 14.90, 149.90),
+  PlanoBarbearia('standard', 'Standard', 3, 29.90, 299.90),
+  PlanoBarbearia('premium', 'Premium', 10, 39.90, 399.90),
 ];
 
 /// Plano individual do barbeiro (agenda unificada, financeiro próprio e comissões consolidadas).
@@ -25,12 +25,8 @@ const precoBarbeiroAnual = 89.90;
 const produtoBarbeiroMensal = 'bb_barbeiro_mensal';
 const produtoBarbeiroAnual = 'bb_barbeiro_anual';
 
-/// Produtos antigos (antes dos planos): continuam valendo como Premium.
-const produtosLegados = {'barberbill_pro_mensal', 'barberbill_pro_anual'};
-
 Set<String> get todosProdutosBarbearia => {
       for (final p in planosBarbearia) ...[p.produtoMensal, p.produtoAnual],
-      ...produtosLegados,
     };
 
 const limiteTeste = 10; // no teste grátis, a barbearia pode usar até 10 barbeiros

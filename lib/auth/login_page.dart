@@ -171,7 +171,7 @@ class _LoginPageState extends State<LoginPage> {
         ? 'Use o mesmo e-mail que o dono da barbearia cadastrou para você. Seu acesso é grátis.'
         : widget.pro
         ? (_cadastro
-            ? 'Agenda, O.S., caixa, estoque e financeiro num só app. 30 dias grátis, depois planos a partir de R\$ 19,90/mês.'
+            ? 'Agenda, O.S., caixa, estoque e financeiro num só app. 30 dias grátis, depois planos a partir de R\$ 14,90/mês.'
             : 'Gestão completa para a sua barbearia.')
         : 'Agende seu horário na sua barbearia favorita. Grátis.';
     return Scaffold(
