@@ -364,7 +364,8 @@ try {
   await foto(p, 'barbeiro-inicio-dia');
   confere('Barbeiro: agenda do dia mostra as horas livres mesmo sem atendimento', await tem(p, /Livre — toque para agendar|Sem atendimento/));
   confere('Barbeiro: início mostra as barbearias vinculadas e atalhos', await tem(p, /Minhas barbearias/) && await tem(p, /Abrir agenda/) && await tem(p, /Bloquear/));
-  await toque(p, '7 dias', { exato: true, espera: 2500 }); // os atendimentos de teste ficam nos próximos dias
+  await p.mouse.move(200, 500); await p.mouse.wheel({ deltaY: 700 }); await espera(2500);
+  await toque(p, '7 dias', { exato: true, semRolar: true, espera: 2500 }); // os atendimentos de teste ficam nos próximos dias
   confere('Barbeiro: atendimentos das duas barbearias', await tem(p, /Lucas Centro/) && await tem(p, /João Cliente/));
   await foto(p, 'barbeiro-agenda-unificada');
   const conta = await db.doc(`barbeiros/${uBarb}`).get();

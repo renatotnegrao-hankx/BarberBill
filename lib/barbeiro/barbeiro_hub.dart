@@ -865,7 +865,7 @@ class _AgendaUnificadaPageState extends State<AgendaUnificadaPage> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       const Padding(padding: EdgeInsets.fromLTRB(16, 12, 16, 6), child: Text('Minhas barbearias', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16))),
       SizedBox(
-        height: 172,
+        height: 160,
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(horizontal: 12),
