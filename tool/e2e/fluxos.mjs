@@ -76,7 +76,7 @@ async function abrir(perfil, largura = 412, altura = 915) {
   const p = await ctx.newPage();
   await p.setViewport({ width: largura, height: altura, deviceScaleFactor: 1.5 });
   p.on('pageerror', (e) => console.log('ERRO NA PÁGINA:', e.message));
-  p.on('console', (m) => { if (/error|Erro|exception/i.test(m.text())) console.log('console:', m.text().slice(0, 300)); });
+  p.on('console', (m) => { if (/error|Erro|exception|PERFIL/i.test(m.text())) console.log('console:', m.text().slice(0, 300)); });
   await p.goto('http://127.0.0.1:5055/?emulador=1', { waitUntil: 'networkidle2', timeout: 120000 });
   await p.evaluate((pf) => { localStorage.setItem('flutter.perfil_escolhido', JSON.stringify(pf)); localStorage.setItem('flutter.tema_escuro', 'false'); }, perfil);
   await p.reload({ waitUntil: 'networkidle2' });
@@ -480,7 +480,9 @@ try {
   await toque(p, 'Trocar perfil', { semRolar: true, espera: 3000 });
   confere('Troca de perfil: abre a escolha "Quem é você?"', await tem(p, /Quem é você/, 8));
   await foto(p, 'troca-escolha');
-  await toque(p, 'Sou cliente', { espera: 2000 });
+  console.log('   >> tocando Sou cliente');
+  await toque(p, 'Sou cliente', { espera: 700 });
+  await p.screenshot({ path: `${OUT}/troca-logo-apos-toque.png` });
   await foto(p, 'troca-confirmar-cliente');
   await toque(p, 'Sim, sou cliente', { exato: true, espera: 6000 });
   confere('Troca de perfil: barbearia → cliente entra na área do cliente', await tem(p, /Toque no preço|Olá/, 10) && !(await tem(p, /Quem é você/, 1)) && !(await tem(p, /Lembretes|Caixa/, 1)));

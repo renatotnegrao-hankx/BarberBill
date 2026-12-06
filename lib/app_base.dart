@@ -22,6 +22,11 @@ Future<void> iniciarApp({required FirebaseOptions firebase, required String titu
     await FirebaseAuth.instance.useAuthEmulator('127.0.0.1', 9099);
   }
   await carregarTema();
+  final erroAnterior = FlutterError.onError;
+  FlutterError.onError = (d) {
+    debugPrint('ERRO FLUTTER: ${d.exceptionAsString()}\n${d.stack}');
+    erroAnterior?.call(d);
+  };
   runApp(ListenableBuilder(
     listenable: Listenable.merge([temaAtual, temaEscuro]),
     builder: (context, _) => MaterialApp(
