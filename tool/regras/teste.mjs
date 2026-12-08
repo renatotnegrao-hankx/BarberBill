@@ -329,6 +329,8 @@ await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore(), 'barbear
 
 await caso('Cliente escolhe até 3 lembretes do agendamento', () => assertSucceeds(updateDoc(doc(cli1, 'users/u_c1'), { lembretes: [1440, 120, 30] })));
 await caso('Cliente NÃO grava mais de 3 lembretes', () => assertFails(updateDoc(doc(cli1, 'users/u_c1'), { lembretes: [2880, 1440, 120, 30] })));
+await caso('Cliente escolhe receber lembretes por e-mail e a confirmação', () => assertSucceeds(updateDoc(doc(cli1, 'users/u_c1'), { lembretesPush: false, lembretesEmail: true, emailConfirmacao: true })));
+await caso('Cliente NÃO grava preferência de e-mail inválida', () => assertFails(updateDoc(doc(cli1, 'users/u_c1'), { emailConfirmacao: 'sim' })));
 
 await caso('Barbeiro NÃO apaga a própria conta pelo app', () => assertFails(deleteDoc(doc(barb, 'users/u_barb'))));
 await caso('Cliente NÃO apaga a conta de outro', () => assertFails(deleteDoc(doc(cli2, 'users/u_c1'))));

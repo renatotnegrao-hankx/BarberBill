@@ -475,16 +475,19 @@ try {
   await foto(p, 'cliente-inicio');
   confere('Cliente: início mostra os preços dos serviços para agendar', await tem(p, /R\$\s?\d/));
   confere('Cliente: barra de menus visível já na lista de barbearias', await tem(p, /Chat/) && await tem(p, /Horários/));
-  // Lembretes do agendamento: até 3 avisos com antecedência
+  // Lembretes do agendamento: até 3 avisos com antecedência, por celular e/ou e-mail, e e-mail de confirmação
   await toque(p, 'Perfil', { exato: true, espera: 2000 });
-  if (await toque(p, 'Lembretes do agendamento', { espera: 1500 })) {
+  if (await toque(p, 'Lembretes e e-mails do agendamento', { espera: 1500 })) {
     await toque(p, '1 dia antes', { exato: true, espera: 600 });
     await toque(p, '15 minutos antes', { exato: true, espera: 600 });
     await toque(p, '2 horas antes', { exato: true, espera: 600 }); // já tem 3: não deixa marcar o 4º
+    await toque(p, 'Notificação no celular', { exato: true, espera: 600 }); // só por e-mail
     await foto(p, 'cliente-lembretes');
-    await toque(p, 'Salvar lembretes', { exato: true, espera: 2000 });
-    const lem = (await db.doc(`users/${uCli}`).get()).data().lembretes || [];
+    await toque(p, 'Salvar', { exato: true, espera: 2000 });
+    const uDoc = (await db.doc(`users/${uCli}`).get()).data();
+    const lem = uDoc.lembretes || [];
     confere('Cliente: escolhe até 3 lembretes do agendamento', lem.length === 3 && [1440, 60, 15].every((m) => lem.includes(m)), JSON.stringify(lem));
+    confere('Cliente: escolhe receber os lembretes só por e-mail', uDoc.lembretesPush === false && uDoc.lembretesEmail === true, JSON.stringify(uDoc));
   } else confere('Cliente: opção de lembretes no perfil', false);
   confere('Cliente: perfil tem "Sair da conta" e "Excluir minha conta"', await tem(p, /Sair da conta/) && await tem(p, /Excluir minha conta/));
   await foto(p, 'cliente-perfil');
@@ -555,6 +558,13 @@ try {
   await espera(4000);
   confere('Pagamento desligado: cliente NÃO vê "Pagar agora"', !(await tem(p, /Pagar agora/, 3)));
   await foto(p, 'cliente-sem-pagar-agora');
+  // Cancelado pelo próprio cliente some das telas dele; cancelado pela barbearia continua no histórico
+  await ag('BT', 'CXC', 'P1', 'Rafael', dia(2, 9), 'João Cliente', uCli, { servicoNome: 'Sobrancelha Cancelada', status: 'cancelado', canceladoPor: 'cliente', canceladoEm: T(agora) });
+  await ag('BT', 'CXB', 'P1', 'Rafael', dia(2, 11), 'João Cliente', uCli, { servicoNome: 'Pigmentação Cancelada', status: 'cancelado', canceladoPor: 'barbearia', canceladoEm: T(agora) });
+  await espera(3000);
+  confere('Cliente: horário que ele mesmo cancelou não aparece (nem no histórico)', !(await tem(p, /Sobrancelha Cancelada/, 3)));
+  confere('Cliente: horário cancelado pela barbearia continua no histórico', await tem(p, /Pigmentação Cancelada/, 6));
+  await foto(p, 'cliente-cancelado-some');
   await db.doc('barbearias/BT/agendamentos/A2').update({ pagamento: { status: 'aprovado', valor: 50, mpPaymentId: '123', metodo: 'bank_transfer' } });
   confere('Pagamento: horário aparece como pago pelo app', await tem(p, /Pago pelo app/, 10));
   await foto(p, 'cliente-pago');

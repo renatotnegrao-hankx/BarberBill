@@ -80,8 +80,12 @@ service cloud.firestore {
       allow create: if logado() && request.auth.uid == uid && request.resource.data.role == 'cliente';
       allow update: if logado() && request.auth.uid == uid && (
         // dados pessoais e barbearia favorita
-        (soMuda(['nome', 'telefone', 'barbeariaFavorita', 'favoritas', 'ultimos', 'fcmTokens', 'lembretes'])
+        (soMuda(['nome', 'telefone', 'barbeariaFavorita', 'favoritas', 'ultimos', 'fcmTokens', 'lembretes',
+                 'lembretesEmail', 'lembretesPush', 'emailConfirmacao'])
             && (!('ultimos' in request.resource.data) || request.resource.data.ultimos.size() <= 10)
+            && (!('lembretesEmail' in request.resource.data) || request.resource.data.lembretesEmail is bool)
+            && (!('lembretesPush' in request.resource.data) || request.resource.data.lembretesPush is bool)
+            && (!('emailConfirmacao' in request.resource.data) || request.resource.data.emailConfirmacao is bool)
             && (!('lembretes' in request.resource.data) || (request.resource.data.lembretes is list && request.resource.data.lembretes.size() <= 3)))
         // virar dono de uma barbearia que é dele
         || (soMuda(['role', 'barbeariaId']) && request.resource.data.role == 'dono'

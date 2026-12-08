@@ -235,7 +235,9 @@ class AgendaService {
     return true;
   }
 
-  /// Cancela: guarda quando e por quem, libera o horário e mantém o registro no histórico.
+  /// Cancela: guarda quando e por quem, libera o horário e mantém o registro para a barbearia.
+  /// Cancelado pelo próprio cliente: some das telas do cliente, como se nunca tivesse sido agendado
+  /// (veja [ocultoDoCliente]); a barbearia continua vendo o cancelamento.
   static Future<void> cancelar(String id, {String por = 'barbearia'}) async {
     final ref = col('agendamentos').doc(id);
     final m = (await ref.get()).data() ?? {};
@@ -385,3 +387,7 @@ class AgendaService {
     return ref.id;
   }
 }
+
+/// Agendamento que o próprio cliente cancelou: não aparece em nenhuma tela do cliente
+/// (nem em "Próximos", nem no histórico, nem nos avisos).
+bool ocultoDoCliente(Map<String, dynamic> m) => m['status'] == 'cancelado' && m['canceladoPor'] == 'cliente';

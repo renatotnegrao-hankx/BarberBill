@@ -12,6 +12,7 @@ const crypto = require('crypto');
 
 admin.initializeApp();
 const db = admin.firestore();
+const email = require('./email'); // depois do initializeApp
 const PACOTE = 'com.barberbill.pro';
 const TOPICO = 'play-billing'; // tópico Pub/Sub das notificações em tempo real (RTDN) do Play Console
 
@@ -265,7 +266,7 @@ const JANELA_MS = 15 * 60 * 1000; // tolerância: avisa se faltar entre (anteced
 const TEXTO_ANTES = { 15: '15 minutos', 30: '30 minutos', 60: '1 hora', 120: '2 horas', 180: '3 horas', 360: '6 horas', 720: '12 horas', 1440: '1 dia', 2880: '2 dias' };
 const STATUS_ATIVOS = new Set(['agendado', 'confirmado']);
 
-exports.lembretesAgendamento = onSchedule({ schedule: 'every 5 minutes', timeZone: 'America/Sao_Paulo' }, async () => {
+exports.lembretesAgendamento = onSchedule({ schedule: 'every 5 minutes', timeZone: 'America/Sao_Paulo', secrets: email.SEGREDOS_EMAIL }, async () => {
   const agora = Date.now();
   const snap = await db.collectionGroup('agendamentos')
     .where('data', '>', ts(agora))
@@ -282,8 +283,10 @@ exports.lembretesAgendamento = onSchedule({ schedule: 'every 5 minutes', timeZon
     if (!usuarios.has(d.clienteUid)) usuarios.set(d.clienteUid, (await db.collection('users').doc(d.clienteUid).get()).data() || null);
     const user = usuarios.get(d.clienteUid);
     if (!user) continue;
-    const tokens = (user.fcmTokens || []).filter(Boolean);
-    if (!tokens.length) continue;
+    // por onde avisar (o cliente escolhe no app): celular e/ou e-mail
+    const tokens = user.lembretesPush === false ? [] : (user.fcmTokens || []).filter(Boolean);
+    const porEmail = user.lembretesEmail !== false && email.emailConfigurado();
+    if (!tokens.length && !porEmail) continue;
     const escolhidos = Array.isArray(user.lembretes) ? user.lembretes.map(Number).filter((m) => TEXTO_ANTES[m]) : LEMBRETE_PADRAO;
     const jaFoi = new Set(d.lembretesEnviados || []);
     // o lembrete que vale agora: falta no máximo a antecedência escolhida e não passou da tolerância
@@ -298,23 +301,37 @@ exports.lembretesAgendamento = onSchedule({ schedule: 'every 5 minutes', timeZon
     const barbeiro = String(d.profissionalNome || '').split(' ')[0];
     const title = m >= 1440 ? `Lembrete: seu horário é ${dia} às ${hora} 💈` : `Lembrete: seu horário é em ${TEXTO_ANTES[m]} (${hora}) 💈`;
     const body = [d.servicoNome || 'Atendimento', barbeiro && `com ${barbeiro}`, barb.nome, barb.endereco].filter(Boolean).join(' · ');
+    // marca todos os devidos como enviados antes de avisar (não manda dois avisos juntos nem repete)
     try {
-      const r = await admin.messaging().sendEachForMulticast({
-        tokens,
-        notification: { title, body },
-        data: { tipo: 'lembrete', barbeariaId: bid, agendamentoId: doc.id },
-        android: { priority: 'high', notification: { sound: 'default' } },
-      });
-      // marca todos os devidos como enviados (não manda dois avisos juntos)
       await doc.ref.update({ lembretesEnviados: admin.firestore.FieldValue.arrayUnion(...devidos.map((x) => `${quandoMs}:${x}`)) });
-      enviados += r.successCount;
-      const invalidos = r.responses.map((x, i) => (!x.success && /registration-token-not-registered|invalid-argument/.test(x.error?.code || '')) ? tokens[i] : null).filter(Boolean);
-      if (invalidos.length) {
-        await db.collection('users').doc(d.clienteUid).update({ fcmTokens: admin.firestore.FieldValue.arrayRemove(...invalidos) });
-        user.fcmTokens = tokens.filter((t) => !invalidos.includes(t));
-      }
     } catch (e) {
-      logger.error('lembrete não enviado', doc.ref.path, e.message);
+      logger.error('lembrete não marcado', doc.ref.path, e.message);
+      continue;
+    }
+    if (tokens.length) {
+      try {
+        const r = await admin.messaging().sendEachForMulticast({
+          tokens,
+          notification: { title, body },
+          data: { tipo: 'lembrete', barbeariaId: bid, agendamentoId: doc.id },
+          android: { priority: 'high', notification: { sound: 'default' } },
+        });
+        enviados += r.successCount;
+        const invalidos = r.responses.map((x, i) => (!x.success && /registration-token-not-registered|invalid-argument/.test(x.error?.code || '')) ? tokens[i] : null).filter(Boolean);
+        if (invalidos.length) {
+          await db.collection('users').doc(d.clienteUid).update({ fcmTokens: admin.firestore.FieldValue.arrayRemove(...invalidos) });
+          user.fcmTokens = (user.fcmTokens || []).filter((t) => !invalidos.includes(t));
+        }
+      } catch (e) {
+        logger.error('lembrete não enviado', doc.ref.path, e.message);
+      }
+    }
+    if (porEmail) {
+      try {
+        if (await email.enviarLembreteEmail({ uid: d.clienteUid, user, d, barb, textoAntes: m >= 1440 ? '' : TEXTO_ANTES[m] })) enviados += 1;
+      } catch (e) {
+        logger.error('lembrete por e-mail não enviado', doc.ref.path, e.message);
+      }
     }
   }
   if (enviados) logger.info(`lembretes enviados: ${enviados}`);
@@ -322,3 +339,6 @@ exports.lembretesAgendamento = onSchedule({ schedule: 'every 5 minutes', timeZon
 
 // Pagamento antecipado pelo app (Mercado Pago)
 Object.assign(exports, require('./mercadopago'));
+
+// E-mail de confirmação do agendamento (lembretes por e-mail saem no agendador acima)
+exports.emailAgendamento = email.emailAgendamento;

@@ -873,7 +873,7 @@ class _MeusHorarios extends StatelessWidget {
         if (s.hasError) return ErroTela(s.error);
         if (!s.hasData) return const Center(child: CircularProgressIndicator());
         final agora = DateTime.now();
-        final docs = s.data!.docs.toList()..sort((a, b) => toDate(a.data()['data'])!.compareTo(toDate(b.data()['data'])!));
+        final docs = s.data!.docs.where((d) => !ocultoDoCliente(d.data())).toList()..sort((a, b) => toDate(a.data()['data'])!.compareTo(toDate(b.data()['data'])!));
         final proximos = docs.where((d) => d.data()['status'] == 'agendado' && toDate(d.data()['data'])!.isAfter(agora)).toList();
         final historico = docs.reversed.where((d) => !proximos.contains(d)).take(30).toList();
         if (docs.isEmpty) return const Vazio('Você ainda não tem horários. Toque em "Agendar".', icone: Icons.event);
@@ -1043,7 +1043,7 @@ class _HistoricoClientePageState extends State<HistoricoClientePage> {
         builder: (c, s) {
           if (!s.hasData) return const Center(child: CircularProgressIndicator());
           final agora = DateTime.now();
-          final todos = s.data!.where((e) => e.$2['tipo'] != 'bloqueio').toList();
+          final todos = s.data!.where((e) => e.$2['tipo'] != 'bloqueio' && !ocultoDoCliente(e.$2)).toList();
           if (todos.isEmpty) return const Vazio('Você ainda não tem agendamentos.', icone: Icons.event);
           final futuros = todos.where((e) => e.$2['status'] == 'agendado' && (toDate(e.$2['data'])?.isAfter(agora) ?? false)).toList().reversed.toList();
           final passados = todos.where((e) => !futuros.contains(e)).toList();
@@ -1121,7 +1121,7 @@ class _CartaoHorario extends StatelessWidget {
                       if (!await confirmar(context, 'Cancelar o horário de ${fmtData(ini)} às ${fmtHora(ini)}?${agendamentoPago(m) ? '\nO valor pago pelo app volta para você automaticamente.' : ''}', ok: 'Cancelar horário')) return;
                       try {
                         await AgendaService.cancelar(d.id, por: 'cliente');
-                        if (context.mounted) aviso(context, 'Horário cancelado. Ele fica no seu histórico.');
+                        if (context.mounted) aviso(context, 'Horário cancelado.');
                       } catch (e) {
                         if (context.mounted) aviso(context, '$e');
                       }
@@ -1231,7 +1231,7 @@ class AvisosRespostas extends StatelessWidget {
           .where('avisoCliente', isEqualTo: true)
           .snapshots(),
       builder: (c, s) {
-        final docs = (s.data?.docs ?? <Doc>[]).toList();
+        final docs = (s.data?.docs ?? <Doc>[]).where((d) => !ocultoDoCliente(d.data())).toList();
         if (docs.isEmpty) return const SizedBox();
         return Column(children: [
           for (final d in docs)

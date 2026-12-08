@@ -6,6 +6,12 @@ P=barberbill-4c64d
 gcloud config set project $P >/dev/null
 rm -rf ~/bb && git clone -q --depth 1 -b "${RAMO:-main}" https://github.com/renatotnegrao-hankx/BarberBill ~/bb
 cd ~/bb/functions && npm install --silent --no-audit --no-fund
+# E-mail ao cliente: se ainda não foi configurado (tool/email/configurar.sh), cria os segredos vazios ("-")
+# para a publicação não falhar; enquanto estiverem vazios, nenhum e-mail é enviado.
+for S in SMTP_HOST SMTP_USER SMTP_PASS; do
+  gcloud secrets describe $S --project $P >/dev/null 2>&1 || \
+    printf '%s' '-' | npx -y firebase-tools@latest functions:secrets:set $S --data-file=- --project $P --force >/dev/null
+done
 cd ~/bb && npx -y firebase-tools@latest deploy --only firestore:rules,firestore:indexes,functions --project $P --non-interactive --force
 echo
 echo "PRONTO: regras, índices e funções publicados."

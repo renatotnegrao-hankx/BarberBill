@@ -33,6 +33,28 @@ String textoLembretes(List<int> l) {
   return o.map((m) => opcoesLembrete[m]).join(', ') + ' antes';
 }
 
+/// Como o cliente quer receber os avisos (padrão: tudo ligado).
+class PrefsAvisos {
+  final bool push, email, confirmacao;
+  const PrefsAvisos({this.push = true, this.email = true, this.confirmacao = true});
+  factory PrefsAvisos.de(Map<String, dynamic> d) => PrefsAvisos(
+        push: d['lembretesPush'] != false,
+        email: d['lembretesEmail'] != false,
+        confirmacao: d['emailConfirmacao'] != false,
+      );
+  String get canais {
+    final c = [if (push) 'celular', if (email) 'e-mail'];
+    return c.isEmpty ? 'nenhum aviso' : 'por ${c.join(' e ')}';
+  }
+}
+
+String resumoAvisos(Map<String, dynamic> dados) {
+  final l = lembretesDe(dados);
+  final p = PrefsAvisos.de(dados);
+  final lem = l.isEmpty || (!p.push && !p.email) ? 'Lembretes desligados' : '${textoLembretes(l)}, ${p.canais}';
+  return '$lem${p.confirmacao ? ' · confirmação por e-mail' : ''}';
+}
+
 /// Linha para colocar no perfil do cliente.
 class ItemLembretes extends StatelessWidget {
   final String uid;
@@ -46,10 +68,10 @@ class ItemLembretes extends StatelessWidget {
       margin: EdgeInsets.zero,
       child: ListTile(
         leading: const Icon(Icons.notifications_active_outlined),
-        title: const Text('Lembretes do agendamento'),
-        subtitle: Text(textoLembretes(l)),
+        title: const Text('Lembretes e e-mails do agendamento'),
+        subtitle: Text(resumoAvisos(dados)),
         trailing: const Icon(Icons.chevron_right),
-        onTap: () => editarLembretes(context, uid, l),
+        onTap: () => editarLembretes(context, uid, l, prefs: PrefsAvisos.de(dados)),
       ),
     );
   }
@@ -65,22 +87,22 @@ class BotaoLembretes extends StatelessWidget {
   Widget build(BuildContext context) => IconButton(
         tooltip: 'Lembretes do agendamento',
         icon: const Icon(Icons.notifications_active_outlined),
-        onPressed: () => editarLembretes(context, uid, lembretesDe(dados)),
+        onPressed: () => editarLembretes(context, uid, lembretesDe(dados), prefs: PrefsAvisos.de(dados)),
       );
 }
 
-Future<void> editarLembretes(BuildContext context, String uid, List<int> atuais) async {
+Future<void> editarLembretes(BuildContext context, String uid, List<int> atuais, {PrefsAvisos prefs = const PrefsAvisos()}) async {
   final sel = <int>{...atuais};
+  var push = prefs.push, email = prefs.email, confirmacao = prefs.confirmacao;
   final salvo = await showDialog<bool>(
     context: context,
     builder: (c) => StatefulBuilder(
       builder: (c, set) => AlertDialog(
-        title: const Text('Lembretes do agendamento'),
+        title: const Text('Lembretes e e-mails'),
         content: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Escolha até $maxLembretes avisos. Você recebe uma notificação no celular com essa antecedência antes de cada horário marcado.',
-                style: TextStyle(color: textoSuave)),
-            const SizedBox(height: 14),
+            Text('Escolha até $maxLembretes lembretes, com a antecedência que preferir.', style: TextStyle(color: textoSuave)),
+            const SizedBox(height: 12),
             Wrap(spacing: 8, runSpacing: 8, children: [
               for (final e in opcoesLembrete.entries)
                 FilterChip(
@@ -97,14 +119,39 @@ Future<void> editarLembretes(BuildContext context, String uid, List<int> atuais)
                   }),
                 ),
             ]),
-            const SizedBox(height: 12),
-            Text('${sel.length} de $maxLembretes escolhidos${sel.isEmpty ? ' — lembretes desligados' : ''}',
-                style: TextStyle(fontWeight: FontWeight.w700, color: sel.isEmpty ? vermelho : null)),
+            const SizedBox(height: 10),
+            Text('${sel.length} de $maxLembretes escolhidos${sel.isEmpty || (!push && !email) ? ' — lembretes desligados' : ''}',
+                style: TextStyle(fontWeight: FontWeight.w700, color: sel.isEmpty || (!push && !email) ? vermelho : null)),
+            const SizedBox(height: 14),
+            const Text('Receber os lembretes por:', style: TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              FilterChip(
+                avatar: const Icon(Icons.phone_android, size: 18),
+                label: const Text('Notificação no celular'),
+                selected: push,
+                onSelected: (v) => set(() => push = v),
+              ),
+              FilterChip(
+                avatar: const Icon(Icons.email_outlined, size: 18),
+                label: const Text('E-mail'),
+                selected: email,
+                onSelected: (v) => set(() => email = v),
+              ),
+            ]),
+            const Divider(height: 28),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: confirmacao,
+              onChanged: (v) => set(() => confirmacao = v),
+              title: const Text('E-mail de confirmação', style: TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: const Text('Ao agendar ou reagendar, você recebe um e-mail com o dia, o horário e o endereço.'),
+            ),
           ]),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Salvar lembretes')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Salvar')),
         ],
       ),
     ),
@@ -112,9 +159,12 @@ Future<void> editarLembretes(BuildContext context, String uid, List<int> atuais)
   if (salvo != true) return;
   final lista = sel.toList()..sort((a, b) => b.compareTo(a));
   try {
-    await usersRef.doc(uid).update({'lembretes': lista});
-    if (lista.isNotEmpty) registrarNotificacoes(uid);
-    if (context.mounted) aviso(context, lista.isEmpty ? 'Lembretes desligados.' : 'Lembretes salvos: ${textoLembretes(lista)}.');
+    await usersRef.doc(uid).update({'lembretes': lista, 'lembretesPush': push, 'lembretesEmail': email, 'emailConfirmacao': confirmacao});
+    if (lista.isNotEmpty && push) registrarNotificacoes(uid);
+    final p = PrefsAvisos(push: push, email: email, confirmacao: confirmacao);
+    if (context.mounted) {
+      aviso(context, lista.isEmpty || (!push && !email) ? 'Lembretes desligados.' : 'Lembretes salvos: ${textoLembretes(lista)}, ${p.canais}.');
+    }
   } catch (e) {
     if (context.mounted) aviso(context, 'Não foi possível salvar os lembretes: $e');
   }
