@@ -59,7 +59,7 @@ class PainelAdminGate extends StatefulWidget {
 }
 
 class _PainelAdminGateState extends State<PainelAdminGate> {
-  final _email = TextEditingController(text: 'admin@barberbills.com.br');
+  final _email = TextEditingController();
   final _senha = TextEditingController();
   bool _ocupado = false;
   String _erro = '';
@@ -138,7 +138,7 @@ class _PainelAdminGateState extends State<PainelAdminGate> {
               const SizedBox(height: 6),
               TextButton(
                 onPressed: _ocupado ? null : () => _entrar(criar: true),
-                child: const Text('Primeiro acesso: criar o login com este e-mail e senha'),
+                child: const Text('Primeiro acesso: criar o login com o e-mail e a senha digitados'),
               ),
             ]),
           );

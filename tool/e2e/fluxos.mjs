@@ -626,6 +626,7 @@ try {
   await escondeAviso(p);
   await espera(6000);
   confere('Admin: área restrita pede login', await tem(p, /Área restrita/, 10));
+  await digitar(p, 'E-mail', 'admin@barberbills.com.br');
   await digitar(p, 'Senha', 'teste123');
   await toque(p, 'Entrar', { exato: true, espera: 7000 });
   confere('Admin: entra no painel (visão geral)', await tem(p, /Barbearias cadastradas/, 12) && await tem(p, /Receita recorrente mensal/, 3));
