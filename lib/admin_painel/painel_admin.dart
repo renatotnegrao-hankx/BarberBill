@@ -129,7 +129,7 @@ class _PainelAdminGateState extends State<PainelAdminGate> {
         if (u == null || u.isAnonymous) {
           return Scaffold(
             body: _cartao([
-              TextField(controller: _email, decoration: rotulo('E-mail'), keyboardType: TextInputType.emailAddress),
+              TextField(controller: _email, decoration: rotulo('E-mail'), keyboardType: TextInputType.emailAddress, autofillHints: const [], enableSuggestions: false, autocorrect: false),
               espaco,
               TextField(controller: _senha, obscureText: true, decoration: rotulo('Senha'), onSubmitted: (_) => _entrar()),
               if (_erro.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 10), child: Text(_erro, style: const TextStyle(color: vermelho))),
@@ -508,6 +508,7 @@ class _AlugueisState extends State<_Alugueis> {
               final ce = toDate(d.data()['confirmadoEm']);
               if (ce == null || ce.year != _mes.year || ce.month != _mes.month) continue;
               final bid = str(d.data()['barbeariaId']);
+              if (sb.data!.docs.any((x) => x.id == bid && x.data()['demo'] == true)) continue;
               final a = porBarb[bid] ?? (str(d.data()['barbeariaNome']), 0, 0.0, 0.0);
               porBarb[bid] = (a.$1, a.$2 + 1, a.$3 + toDouble(d.data()['valor']), a.$4 + taxaDe(d.data()));
             }

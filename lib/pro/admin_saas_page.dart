@@ -121,7 +121,8 @@ class AdminSistemaPage extends StatelessWidget {
         if (s.hasError) return ErroTela(s.error);
         if (!s.hasData) return const Center(child: CircularProgressIndicator());
         final agora = DateTime.now();
-        final docs = s.data!.docs.toList()..sort((a, b) => str(a.data()['nome']).compareTo(str(b.data()['nome'])));
+        // barbearias de demonstração (botão "Experimentar") não entram na lista nem nos números
+        final docs = s.data!.docs.where((d) => d.data()['demo'] != true).toList()..sort((a, b) => str(a.data()['nome']).compareTo(str(b.data()['nome'])));
         int assinantes = 0, teste = 0, vencidas = 0;
         double receitaMes = 0;
         for (final d in docs) {
