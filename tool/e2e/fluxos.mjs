@@ -572,6 +572,23 @@ try {
   await db.doc('barbearias/BT').update({ mpConectado: false, pagamentoApp: 'desligado' });
 } catch (e) { confere('Fluxo de pagamento sem erros', false, e.stack); }
 
+// ================= INÍCIO DO CLIENTE: "Meus agendamentos" com a situação real =================
+try {
+  await ag('BT', 'CONC', 'P2', 'Diego', dia(2, 14), 'João Cliente', uCli, { servicoNome: 'Hidratação Concluída', status: 'concluido' });
+  await ag('BT', 'VIVO', 'P2', 'Diego', dia(3, 16), 'João Cliente', uCli, { servicoNome: 'Platinado Marcado' });
+  const it = (id, h, d, serv) => ({ id, bid: 'BT', barbeariaNome: 'Barbearia Teste', servicoNome: serv, profissionalNome: 'Rafael', data: T(dia(d, h)) });
+  await db.doc(`users/${uCli}`).update({ ultimos: [it('CXC', 9, 2, 'Sobrancelha Cancelada'), it('CONC', 14, 2, 'Hidratação Concluída'), it('VIVO', 16, 3, 'Platinado Marcado')] });
+  const p = await abrir('cliente');
+  await entrar(p, 'cliente@teste.com');
+  await espera(5000);
+  await toque(p, 'Ok', { exato: true, espera: 1500 });
+  confere('Cliente (Início): horário marcado aparece em Próximos', await tem(p, /Platinado Marcado[\s\S]*Status: agendado/, 10));
+  confere('Cliente (Início): horário concluído sai de Próximos', !(await tem(p, /Hidratação Concluída[\s\S]*Status: agendado/, 2)));
+  confere('Cliente (Início): horário que ele cancelou some', !(await tem(p, /Sobrancelha Cancelada/, 2)));
+  await foto(p, 'cliente-inicio-meus-agendamentos');
+  await p.close();
+} catch (e) { confere('Início do cliente sem erros', false, e.stack); }
+
 console.log(`\nRESULTADO E2E: ${ok} aprovados, ${falhou} reprovados${falhas.length ? '\n - ' + falhas.join('\n - ') : ''}`);
 fs.writeFileSync(`${OUT}/resultado.txt`, `${ok} aprovados, ${falhou} reprovados\n${falhas.join('\n')}\n`);
 await nav.close();

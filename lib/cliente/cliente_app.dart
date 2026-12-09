@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:geolocator/geolocator.dart';
@@ -188,6 +190,36 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
   double _raioKm = 10;
   bool _semLocalizacao = false; // permissão negada → busca manual por cidade/endereço
 
+  // "Meus agendamentos" do Início: situação real de cada horário, lida das barbearias onde o cliente agenda
+  // (a cópia guardada em users.ultimos não sabe se o horário foi cancelado ou concluído depois).
+  final _subsAg = <String, StreamSubscription<QuerySnapshot<Map<String, dynamic>>>>{};
+  final _agPorBid = <String, List<Map<String, dynamic>>>{};
+
+  void _acompanharAgendamentos(Set<String> bids) {
+    final uid = auth.currentUser?.uid;
+    if (uid == null) return;
+    for (final bid in bids) {
+      if (bid.isEmpty || _subsAg.containsKey(bid)) continue;
+      _subsAg[bid] = db.collection('barbearias').doc(bid).collection('agendamentos').where('clienteUid', isEqualTo: uid).snapshots().listen(
+        (q) {
+          if (!mounted) return;
+          setState(() => _agPorBid[bid] = [for (final d in q.docs) {...d.data(), 'id': d.id, 'bid': bid}]);
+        },
+        onError: (_) {
+          if (mounted) setState(() => _agPorBid[bid] = const []);
+        },
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final s in _subsAg.values) {
+      s.cancel();
+    }
+    super.dispose();
+  }
+
   Future<void> _pertoDeMim(bool ligar) async {
     if (!ligar) {
       setState(() => _pos = null);
@@ -213,15 +245,71 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
   double? _km(AppConfig b) =>
       (_pos == null || b.lat == null || b.lng == null) ? null : distanciaKm(_pos!.latitude, _pos!.longitude, b.lat!, b.lng!);
 
-  Widget _ultimos(List<Map<String, dynamic>> ultimos, Map<String, AppConfig> porId) {
+  Widget _ultimos(List<Map<String, dynamic>> ultimos, Map<String, AppConfig> porId, Set<String> favoritas) {
     final agora = DateTime.now();
-    final prox = ultimos.where((u) => toDate(u['data'])?.isAfter(agora) ?? false).toList()
-      ..sort((a, b) => toDate(a['data'])!.compareTo(toDate(b['data'])!));
-    final ant = ultimos.where((u) => !(toDate(u['data'])?.isAfter(agora) ?? false)).toList();
+    final bids = {for (final u in ultimos) str(u['bid']), ...favoritas.take(10)}..remove('');
+    _acompanharAgendamentos(bids);
+    bool ativo(Map<String, dynamic> m) =>
+        m['tipo'] != 'bloqueio' &&
+        const {'agendado', 'confirmado'}.contains(str(m['status']).isEmpty ? 'agendado' : str(m['status'])) &&
+        m['resposta'] != 'recusado' &&
+        (toDate(m['data'])?.isAfter(agora) ?? false);
+    // o agendamento de verdade que corresponde a um item guardado (pelo id ou pela barbearia + horário)
+    Map<String, dynamic>? real(Map<String, dynamic> u) {
+      final l = _agPorBid[str(u['bid'])];
+      if (l == null) return null;
+      final ms = toDate(u['data'])?.millisecondsSinceEpoch;
+      for (final m in l) {
+        if (str(u['id']).isNotEmpty ? m['id'] == u['id'] : toDate(m['data'])?.millisecondsSinceEpoch == ms) return m;
+      }
+      return null;
+    }
+
+    // Próximos: só horários ainda marcados (cancelado, concluído ou recusado sai da lista)
+    final prox = <Map<String, dynamic>>[];
+    for (final bid in bids) {
+      final l = _agPorBid[bid];
+      if (l != null) {
+        for (final m in l) {
+          if (ativo(m)) prox.add({...m, 'barbeariaNome': porId[bid]?.nome ?? ''});
+        }
+      } else {
+        // ainda carregando esta barbearia: usa o item guardado, se for futuro
+        for (final u in ultimos) {
+          if (str(u['bid']) == bid && (toDate(u['data'])?.isAfter(agora) ?? false)) prox.add(u);
+        }
+      }
+    }
+    prox.sort((a, b) => toDate(a['data'])!.compareTo(toDate(b['data'])!));
+    final chavesProx = {for (final m in prox) '${m['bid']}|${toDate(m['data'])?.millisecondsSinceEpoch}'};
+    // Anteriores: o que já passou ou deixou de valer; o que o próprio cliente cancelou some de vez
+    final ant = <Map<String, dynamic>>[];
+    for (final u in ultimos) {
+      if (chavesProx.contains('${u['bid']}|${toDate(u['data'])?.millisecondsSinceEpoch}')) continue;
+      final m = real(u);
+      if (m != null) {
+        if (ocultoDoCliente(m) || ativo(m)) continue;
+        ant.add({...u, 'status': m['status']});
+      } else if (!(toDate(u['data'])?.isAfter(agora) ?? false)) {
+        ant.add(u);
+      }
+    }
+    if (prox.isEmpty && ant.isEmpty) return const SizedBox();
+    String rotuloStatus(Map<String, dynamic> u, bool futuro) {
+      if (futuro && !u.containsKey('status')) return 'Status: agendado';
+      return switch (str(u['status'])) {
+        'concluido' => 'Status: concluído',
+        'cancelado' => 'Status: cancelado pela barbearia',
+        'recusado' => 'Status: recusado',
+        'agendado' || 'confirmado' => futuro ? 'Status: agendado' : 'Status: realizado/encerrado',
+        _ => 'Status: realizado/encerrado',
+      };
+    }
+
     Widget card(Map<String, dynamic> u) {
       final quando = toDate(u['data']);
       final b = porId[str(u['bid'])];
-      final futuro = quando != null && quando.isAfter(agora);
+      final futuro = quando != null && quando.isAfter(agora) && prox.contains(u);
       return Card(
         child: ListTile(
           contentPadding: const EdgeInsets.fromLTRB(12, 4, 8, 4),
@@ -233,7 +321,7 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
           subtitle: Text([
             if (quando != null) '${fmtData(quando)} às ${fmtHora(quando)}',
             '${str(u['servicoNome'])}${str(u['profissionalNome']).isEmpty ? '' : ' com ${str(u['profissionalNome'])}'}',
-            futuro ? 'Status: agendado' : 'Status: realizado/encerrado',
+            rotuloStatus(u, futuro),
           ].join('\n')),
           isThreeLine: true,
           trailing: b == null
@@ -248,6 +336,7 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
     }
 
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Secao('Meus agendamentos'),
       if (prox.isNotEmpty) ...[
         Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 2), child: Text('Próximos', style: TextStyle(color: douradoTexto, fontWeight: FontWeight.w800))),
         for (final u in prox) card(u),
@@ -421,10 +510,7 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
             subtitle: const Text('Sem problema: digite sua cidade, bairro ou endereço na busca acima.'),
           ),
         ),
-      if (!agendar && ultimos.isNotEmpty) ...[
-        const Secao('Meus agendamentos'),
-        _ultimos(ultimos, porId),
-      ],
+      if (!agendar) _ultimos(ultimos, porId, favoritas),
       if (favs.isNotEmpty) ...[
         const Secao('⭐ Favoritas'),
         for (final b in favs) _item(b, true),
@@ -472,11 +558,15 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
     const titulos = ['BarberBills', 'Agendar', 'Meus horários', 'Conversas', 'Meu perfil'];
     return Scaffold(
       appBar: AppBar(
-        leading: Padding(
-          padding: const EdgeInsets.all(9),
-          child: Image.asset('assets/logo.png', width: 38, height: 38, fit: BoxFit.contain),
-        ),
-        title: Text(titulos[_aba]),
+        // Início: o mesmo logo do site (versão clara no tema escuro); nas outras abas, o nome da aba
+        title: _aba == 0
+            ? Image.asset(
+                Theme.of(context).brightness == Brightness.dark ? 'assets/logo_horizontal_claro.png' : 'assets/logo_horizontal.png',
+                height: 40,
+                fit: BoxFit.contain,
+                semanticLabel: 'BarberBills',
+              )
+            : Text(titulos[_aba]),
         actions: [if (auth.currentUser != null) BotaoLembretes(uid: auth.currentUser!.uid, dados: widget.dados), const BotaoTema()],
       ),
       bottomNavigationBar: BarraCliente(aba: _aba, aoTocar: (i) => setState(() => _aba = i)),
@@ -734,6 +824,7 @@ class _AgendarState extends State<_Agendar> {
       } catch (_) {}
       try {
         await registrarUltimo(widget.uid, widget.dados, {
+          'id': agId,
           'bid': barbeariaId,
           'barbeariaNome': nomeBarbearia,
           'servicoId': _servico!.id,
