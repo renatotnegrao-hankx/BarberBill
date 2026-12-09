@@ -41,12 +41,19 @@ for bid,nome,dono in achadas:
 open('/tmp/bb_achadas.json','w').write(json.dumps(achadas))
 PY
 echo
-read -r -p "Digite o id da barbearia que quer EXCLUIR (ou Enter para cancelar): " BID
-[ -z "$BID" ] && { echo "Cancelado. Nada foi apagado."; exit 0; }
-python3 -c "import json,sys; a=json.load(open('/tmp/bb_achadas.json')); sys.exit(0 if any(x[0]=='$BID' for x in a) else 1)" || { echo "Esse id não está na lista. Nada foi apagado."; exit 1; }
-read -r -p "Isto apaga a barbearia $BID e tudo dela, sem volta. Digite EXCLUIR para confirmar: " OK
+read -r -p "Digite o id da barbearia que quer EXCLUIR, ou TODAS para todas da lista (Enter cancela): " ESCOLHA
+[ -z "$ESCOLHA" ] && { echo "Cancelado. Nada foi apagado."; exit 0; }
+if [ "$ESCOLHA" = "TODAS" ]; then
+  IDS=$(python3 -c "import json; print(' '.join(x[0] for x in json.load(open('/tmp/bb_achadas.json'))))")
+else
+  python3 -c "import json,sys; a=json.load(open('/tmp/bb_achadas.json')); sys.exit(0 if any(x[0]=='$ESCOLHA' for x in a) else 1)" || { echo "Esse id não está na lista. Nada foi apagado."; exit 1; }
+  IDS="$ESCOLHA"
+fi
+N=$(echo $IDS | wc -w)
+read -r -p "Isto apaga $N barbearia(s) e tudo delas, sem volta. Digite EXCLUIR para confirmar: " OK
 [ "$OK" != "EXCLUIR" ] && { echo "Cancelado. Nada foi apagado."; exit 0; }
-echo "Apagando a barbearia e tudo dentro dela..."
+for BID in $IDS; do
+echo "Apagando a barbearia $BID e tudo dentro dela..."
 npx -y firebase-tools@latest firestore:delete "barbearias/$BID" --recursive --force --project $P
 export BID
 python3 - <<'PY'
@@ -69,4 +76,5 @@ for nome in onde('users','barbeariaId'):
     req('https://firestore.googleapis.com/v1/'+nome+'?updateMask.fieldPaths=barbeariaId&updateMask.fieldPaths=role','PATCH',{'fields':{'role':{'stringValue':'cliente'}}}); u+=1
 print(f'Contas desligadas dessa barbearia (viram cliente; o login continua): {u}')
 PY
-echo "PRONTO: barbearia $BID excluída."
+done
+echo "PRONTO: $N barbearia(s) excluída(s)."
