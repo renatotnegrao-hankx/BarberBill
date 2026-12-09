@@ -195,6 +195,15 @@ jobs:
           mkdir -p _site/app
           cp -r site/* _site/
           cp -r build/web/* _site/app/
+          # Sem cópia guardada no navegador: o "service worker" do Flutter fazia o computador mostrar a versão antiga.
+          # Este substituto apaga o que estiver guardado e não guarda nada (cada abertura pega a versão publicada).
+          cat > _site/app/flutter_service_worker.js <<'SW'
+          self.addEventListener('install', () => self.skipWaiting());
+          self.addEventListener('activate', (e) => e.waitUntil((async () => {
+            for (const k of await caches.keys()) await caches.delete(k);
+            await self.registration.unregister();
+          })()));
+          SW
           touch _site/.nojekyll
 
       - uses: actions/upload-pages-artifact@v3
