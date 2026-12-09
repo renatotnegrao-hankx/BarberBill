@@ -22,7 +22,7 @@ import '../core/conta.dart';
 import '../core/pendentes.dart';
 import '../core/agenda_service.dart';
 import '../core/config.dart';
-import '../core/perfil.dart' show ItemTema, BotaoTema, BotaoTrocarPerfilDestaque, perfilAtual, escolherPerfil, sairDaConta;
+import '../core/perfil.dart' show CoresPage, ItemTema, BotaoTema, BotaoTrocarPerfilDestaque, perfilAtual, escolherPerfil, sairDaConta;
 import '../core/planos.dart';
 import '../core/vinculos.dart';
 import '../core/demo.dart';
@@ -356,6 +356,7 @@ class _ProShellState extends State<ProShell> {
       ('AJUSTES', 'Horário de trabalho', Icons.schedule, () => const JornadaPage()),
       (null, 'Bloquear agenda', Icons.block, () => const BloqueioAgendaPage()),
       (null, 'Empresa', Icons.info_outline, () => const ConfigPage()),
+      (null, 'Cores do app', Icons.palette_outlined, () => const CoresPage()),
       (null, 'Assinatura', Icons.workspace_premium_outlined, () => AssinaturaProPage(servico: _assinatura)),
     ];
     if (_secao >= secoes.length) _secao = 0;

@@ -139,7 +139,8 @@ class _CoresPageState extends State<CoresPage> {
   Widget build(BuildContext context) {
     final sobre = _destaque.computeLuminance() > .40 ? const Color(0xFF111111) : Colors.white;
     return Scaffold(
-      appBar: AppBar(title: const Text('Cores do app')),
+      // no computador abre dentro do menu lateral, que já mostra o título
+      appBar: (ModalRoute.of(context)?.canPop ?? false) ? AppBar(title: const Text('Cores do app')) : null,
       body: ListView(padding: const EdgeInsets.all(16), children: [
         // prévia
         Container(
