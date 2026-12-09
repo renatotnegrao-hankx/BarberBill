@@ -150,6 +150,10 @@ async function toque(p, texto, opc = {}) {
   return true;
 }
 // rola a tela até o fim e espera parar (para não tocar no item errado enquanto ainda rola)
+async function rolarTopo(p) {
+  for (let i = 0; i < 6; i++) { await p.mouse.move(200, 400); await p.mouse.wheel({ deltaY: -800 }); await espera(400); }
+  await espera(1500);
+}
 async function rolarFim(p) {
   for (let i = 0; i < 6; i++) { await p.mouse.move(200, 400); await p.mouse.wheel({ deltaY: 800 }); await espera(400); }
   await espera(2500);
@@ -598,7 +602,8 @@ try {
   const p = await abrir('cliente');
   await entrar(p, 'cliente@teste.com');
   await espera(5000);
-  await toque(p, 'Ok', { exato: true, espera: 1500 });
+  await toque(p, 'Ok', { exato: true, semRolar: true, espera: 1500 });
+  await rolarTopo(p);
   confere('Cliente (Início): horário esperando o barbeiro aparece como "aguardando confirmação"', await tem(p, /Platinado Marcado[\s\S]*Status: aguardando confirmação/, 10));
   confere('Cliente (Início): horário aceito aparece como "confirmado"', await tem(p, /Luzes Aceitas[\s\S]*Status: confirmado/, 4));
   confere('Cliente (Início): horário concluído sai de Próximos', !(await tem(p, /Hidratação Concluída[\s\S]*Status: (aguardando|confirmado)/, 2)));
