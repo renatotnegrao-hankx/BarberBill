@@ -236,6 +236,19 @@ try {
   confere('Caixa: abre os detalhes da venda (itens, forma, situação)', await tem(p, /Recebido/) && await tem(p, /Valor total/));
   await foto(p, 'caixa-detalhe');
   await p.mouse.click(200, 40); await espera(1200);
+  // Encerrar e reabrir o caixa do dia
+  if (await toque(p, 'Encerrar', { exato: true, semRolar: true, espera: 1500 })) {
+    await toque(p, 'Encerrar', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
+    const cx1 = (await db.collection('barbearias/BT/caixas').get()).docs.map((d) => d.data());
+    confere('Caixa: encerra o caixa do dia', cx1.some((c) => c.status === 'fechado'), JSON.stringify(cx1.map((c) => c.status)));
+    confere('Caixa: encerrado mostra "Reabrir caixa"', await tem(p, /Reabrir caixa/, 6));
+    await foto(p, 'caixa-encerrado');
+    await toque(p, 'Reabrir caixa', { exato: true, semRolar: true, espera: 1500 });
+    await toque(p, 'Reabrir caixa', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
+    const cx2 = (await db.collection('barbearias/BT/caixas').get()).docs.map((d) => d.data());
+    confere('Caixa: reabre o caixa encerrado (fica registrado quem reabriu)', cx2.some((c) => c.status === 'aberto' && (c.reaberturas || []).length === 1), JSON.stringify(cx2.map((c) => c.status)));
+    confere('Caixa: reaberto volta a permitir lançar (Encerrar de novo)', await tem(p, /^Encerrar$/, 6));
+  } else confere('Caixa: botão Encerrar', false);
   // Venda de consumíveis (celular)
   if (await toque(p, 'Venda de consumíveis', { espera: 3000 })) {
     await toque(p, 'Mais 1 Gel', { exato: true, espera: 800 });

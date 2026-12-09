@@ -102,6 +102,31 @@ class _CaixaPageState extends State<CaixaPage> {
     if (mounted) aviso(context, 'Caixa encerrado.');
   }
 
+  /// Reabre um caixa encerrado (para corrigir ou lançar algo esquecido). Fica registrado quem reabriu e quando;
+  /// ao encerrar de novo, o saldo final é recalculado.
+  Future<void> _reabrir(Map<String, dynamic> caixa) async {
+    final fechadoEm = toDate(caixa['fechadoEm']);
+    if (!await confirmar(
+      context,
+      'Reabrir o caixa de ${fmtData(_dia)}?${fechadoEm != null ? '\nEle foi encerrado em ${fmtDataHora(fechadoEm)}${str(caixa['fechadoPor']).isNotEmpty ? ' por ${caixa['fechadoPor']}' : ''}.' : ''}'
+      '\nVocê poderá lançar entradas e saídas de novo. Depois, é só encerrar outra vez.',
+      ok: 'Reabrir caixa',
+    )) return;
+    try {
+      await _caixaRef.set({
+        'status': 'aberto',
+        'reabertoEm': FieldValue.serverTimestamp(),
+        'reabertoPor': auth.currentUser?.email,
+        'reaberturas': FieldValue.arrayUnion([
+          {'em': Timestamp.now(), 'por': auth.currentUser?.email, 'saldoAnterior': caixa['saldoFinal']}
+        ]),
+      }, SetOptions(merge: true));
+      if (mounted) aviso(context, 'Caixa reaberto.');
+    } catch (e) {
+      if (mounted) aviso(context, 'Não foi possível reabrir o caixa: $e');
+    }
+  }
+
   Widget _botaoRedondo(IconData icone, Color fundo, Color cor, String dica, VoidCallback onTap) => Padding(
         padding: const EdgeInsets.only(left: 14),
         child: Tooltip(
@@ -155,10 +180,16 @@ class _CaixaPageState extends State<CaixaPage> {
                 actions: [
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
-                    child: FilledButton.tonal(
-                      onPressed: fechado ? null : () => _encerrar(saldo, porForma),
-                      child: Text(fechado ? 'Encerrado' : 'Encerrar'),
-                    ),
+                    child: fechado
+                        ? FilledButton.tonalIcon(
+                            onPressed: () => _reabrir(caixa),
+                            icon: const Icon(Icons.lock_open, size: 18),
+                            label: const Text('Reabrir caixa'),
+                          )
+                        : FilledButton.tonal(
+                            onPressed: () => _encerrar(saldo, porForma),
+                            child: const Text('Encerrar'),
+                          ),
                   ),
                 ],
               ),
