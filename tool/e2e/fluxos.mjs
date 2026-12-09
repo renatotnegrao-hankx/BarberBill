@@ -292,6 +292,19 @@ try {
     confere('Computador: venda de consumíveis registra e a tela continua aberta', vendas2.size === 2 && await tem(p, /Registrar venda no caixa/), String(vendas2.size));
     await foto(p, 'desktop-venda-consumiveis');
   }
+  // Painel de recorrência de clientes (Menu › Gestão)
+  {
+    const cli = (i) => ({ clienteNome: `Fiel ${i}`, clienteTelefone: `1199999000${i}`, status: 'concluido', valor: 50 });
+    await ag('BT', 'REC1', 'P1', 'Rafael', dia(-70, 10), 'Fiel 1', null, cli(1));
+    await ag('BT', 'REC2', 'P1', 'Rafael', dia(-40, 10), 'Fiel 1', null, cli(1));
+    await ag('BT', 'REC3', 'P1', 'Rafael', dia(-90, 10), 'Sumido 2', null, { ...cli(2), clienteNome: 'Sumido 2' });
+    await ag('BT', 'REC4', 'P1', 'Rafael', dia(-70, 10), 'Sumido 2', null, { ...cli(2), clienteNome: 'Sumido 2' });
+  }
+  if (await toque(p, 'Recorrência de clientes', { exato: true, espera: 4000 })) {
+    confere('Recorrência: painel mostra taxa de retorno e quem chamar de volta', await tem(p, /Taxa de retorno/, 8) && await tem(p, /Chamar de volta/, 4));
+    confere('Recorrência: cliente sumido aparece para chamar no WhatsApp', await tem(p, /Sumido 2/, 6));
+    await foto(p, 'desktop-recorrencia');
+  } else confere('Recorrência: item no menu', false);
   // Cadastros: cadastrar, editar e excluir
   if (await toque(p, 'Clientes', { exato: true, espera: 3000 })) {
     await toque(p, 'Novo cliente', { exato: true, espera: 1500 });
