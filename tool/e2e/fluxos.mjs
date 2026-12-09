@@ -187,15 +187,15 @@ try {
   confere('Agenda: Aceitar direto no cartão (Carla Nova aceita, cliente avisado)', a4.data().confirmado === true && a4.data().resposta === 'aceito' && a4.data().avisoCliente === true, JSON.stringify(a4.data().resposta));
   confere('Agenda: cartão atualiza para 1 pendente', await tem(p, /1 agendamento aguardando sua resposta/));
   confere('Agenda: alerta de estoque crítico (Gel)', l.some((x) => /para repor/.test(x)));
-  confere('Menu de baixo: Agenda, O.S., Caixa e Menu', ['Agenda', 'O.S.', 'Caixa', 'Menu'].every((t) => l.some((x) => x === t)), JSON.stringify(l.slice(-8)));
+  confere('Menu de baixo: Agenda, O.S., Caixa e Menu', ['Agenda', 'Comandas', 'Caixa', 'Menu'].every((t) => l.some((x) => x === t)), JSON.stringify(l.slice(-8)));
   await p.mouse.wheel({ deltaY: 500 }); await foto(p, 'barbearia-inicio-agenda');
   // O.S.: lançar consumo e fechar
   await p.mouse.wheel({ deltaY: -3000 }); await espera(800);
-  await toque(p, 'O.S.', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
+  await toque(p, 'Comandas', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
   await foto(p, 'os-lista');
-  confere('O.S.: lista mostra a O.S. aberta', await tem(p, /O\.S\. nº 1001/));
-  await toque(p, 'O.S. nº 1001', { espera: 2500 });
-  confere('O.S.: tela com Lançar consumo e Fechar O.S.', await tem(p, /Lançar consumo/) && await tem(p, /Fechar O\.S\./));
+  confere('O.S.: lista mostra a O.S. aberta', await tem(p, /Comanda nº 1001/));
+  await toque(p, 'Comanda nº 1001', { espera: 2500 });
+  confere('O.S.: tela com Lançar consumo e Fechar O.S.', await tem(p, /Lançar consumo/) && await tem(p, /Fechar comanda/));
   await foto(p, 'os-aberta');
   confere('Menu de baixo continua visível dentro da O.S. aberta', (await rotulos(p)).some((x) => /^Caixa$/.test(x)) && (await rotulos(p)).some((x) => /^Agenda$/.test(x)));
   await toque(p, 'Lançar consumo', { espera: 1500 });
@@ -205,14 +205,14 @@ try {
   await toque(p, 'Lançar', { exato: true, espera: 2500 });
   confere('O.S.: produto lançado e total atualizado (R$ 90,00)', await tem(p, /90,00/));
   await foto(p, 'os-com-produto');
-  await toque(p, 'Fechar O.S.', { exato: true, espera: 1500 });
+  await toque(p, 'Fechar comanda', { exato: true, espera: 1500 });
   await foto(p, 'os-fechar-dialogo');
   confere('Fechar O.S. com Pix: mostra QR code com o valor (Pix de R$ 90,00) e copiar código', await tem(p, /Pix de R\$\s?90,00/) && await tem(p, /Copiar código/));
-  const botoes = (await rotulos(p)).filter((x) => x === 'Fechar O.S.');
+  const botoes = (await rotulos(p)).filter((x) => x === 'Fechar comanda');
   if (botoes.length) {
     // o botão do diálogo é o último desenhado
     await p.evaluate(() => {
-      const els = [...document.querySelectorAll('flt-semantics')].filter((e) => (e.getAttribute('aria-label') || e.innerText || '').trim() === 'Fechar O.S.');
+      const els = [...document.querySelectorAll('flt-semantics')].filter((e) => (e.getAttribute('aria-label') || e.innerText || '').trim() === 'Fechar comanda');
       const r = els[els.length - 1].getBoundingClientRect(); window.__alvo = [r.x + r.width / 2, r.y + r.height / 2];
     });
     const [x, y] = await p.evaluate(() => window.__alvo); await p.mouse.click(x, y); await espera(5000);
@@ -229,14 +229,14 @@ try {
   confere('Fechar O.S.: comissão do barbeiro (50% de R$ 50 = R$ 25)', coms.size === 1 && coms.docs[0].data().valor === 25, JSON.stringify(coms.docs.map((d) => d.data())));
   const os = await db.doc('barbearias/BT/comandas/OS1').get();
   confere('Fechar O.S.: status concluída/fechada', os.data().status === 'fechada');
-  confere('O.S. fechada: botão de fechar some (sem lançar de novo)', !(await rotulos(p)).includes('Fechar O.S.'));
+  confere('O.S. fechada: botão de fechar some (sem lançar de novo)', !(await rotulos(p)).includes('Fechar comanda'));
   // tentativa de fechar de novo pelo serviço é barrada pelas regras/transação
   // Caixa
   await toque(p, 'Voltar', { exato: true, semRolar: true, espera: 2000 });
   await toque(p, 'Caixa', { exato: true, ultimo: true, semRolar: true, espera: 3000 });
-  confere('Caixa: venda detalhada com O.S., barbeiro e produtos', await tem(p, /O\.S\. nº 1001/) && await tem(p, /Produtos: 1× Pomada|Pomada/));
+  confere('Caixa: venda detalhada com O.S., barbeiro e produtos', await tem(p, /Comanda nº 1001/) && await tem(p, /Produtos: 1× Pomada|Pomada/));
   await foto(p, 'caixa');
-  await toque(p, 'O.S. nº 1001', { espera: 2000 });
+  await toque(p, 'Comanda nº 1001', { espera: 2000 });
   confere('Caixa: abre os detalhes da venda (itens, forma, situação)', await tem(p, /Recebido/) && await tem(p, /Valor total/));
   await foto(p, 'caixa-detalhe');
   await p.mouse.click(200, 40); await espera(1200);
@@ -253,8 +253,8 @@ try {
     confere('Caixa: reabre o caixa encerrado (fica registrado quem reabriu)', cx2.some((c) => c.status === 'aberto' && (c.reaberturas || []).length === 1), JSON.stringify(cx2.map((c) => c.status)));
     confere('Caixa: reaberto volta a permitir lançar (Encerrar de novo)', await tem(p, /^Encerrar$/, 6));
   } else confere('Caixa: botão Encerrar', false);
-  // Venda de consumíveis (celular)
-  if (await toque(p, 'Venda de consumíveis', { espera: 3000 })) {
+  // Venda de produtos/consumíveis: fica dentro do Caixa (celular)
+  if (await toque(p, 'Vender produto', { espera: 3000 })) {
     await toque(p, 'Mais 1 Gel', { exato: true, espera: 800 });
     await foto(p, 'venda-consumiveis');
     await toque(p, 'Registrar venda no caixa', { espera: 3500 });
@@ -285,13 +285,16 @@ try {
     confere('Estoque: indicadores (crítico) e sugestão de compra', await tem(p, /Crítico/) && await tem(p, /Comprar:/));
     await foto(p, 'desktop-estoque');
   }
-  if (await toque(p, 'Venda de consumíveis', { exato: true, espera: 3000 })) {
+  confere('Computador: "Venda de consumíveis" saiu do menu lateral (fica no Caixa)', !(await rotulos(p)).some((x) => /^Venda de consumíveis$/.test(x)));
+  confere('Menu lateral: "Atendimento" no lugar de "Chat"', (await rotulos(p)).some((x) => /^Atendimento$/.test(x)) && !(await rotulos(p)).some((x) => /^Chat$/.test(x)));
+  await toque(p, 'Caixa', { exato: true, espera: 3500 });
+  if (await toque(p, 'Vender produto', { exato: true, espera: 3000 })) {
     await toque(p, 'Mais 1 Pomada', { exato: true, espera: 800 });
     await toque(p, 'Registrar venda no caixa', { espera: 3500 });
     const vendas2 = await db.collection('barbearias/BT/lancamentos').where('origem', '==', 'venda').get();
-    confere('Computador: venda de consumíveis registra e a tela continua aberta', vendas2.size === 2 && await tem(p, /Registrar venda no caixa/), String(vendas2.size));
+    confere('Computador: Caixa › Vender produto registra a venda e volta ao caixa', vendas2.size === 2 && await tem(p, /Venda: 1x Pomada/), String(vendas2.size));
     await foto(p, 'desktop-venda-consumiveis');
-  }
+  } else confere('Computador: botão "Vender produto" no Caixa', false);
   // Painel de recorrência de clientes (Menu › Gestão)
   {
     const cli = (i) => ({ clienteNome: `Fiel ${i}`, clienteTelefone: `1199999000${i}`, status: 'concluido', valor: 50 });
@@ -304,7 +307,7 @@ try {
     confere('Recorrência: painel mostra taxa de retorno e quem chamar de volta', await tem(p, /Taxa de retorno/, 8) && await tem(p, /Chamar de volta/, 4));
     confere('Recorrência: cliente sumido aparece para chamar no WhatsApp', await tem(p, /Sumido 2/, 6));
     await foto(p, 'desktop-recorrencia');
-    await toque(p, 'Venda de consumíveis', { exato: true, espera: 2500 }); // sai da tela (ela também tem uma coluna "Clientes")
+    await toque(p, 'Estoque', { exato: true, espera: 2500 }); // sai da tela (ela também tem uma coluna "Clientes")
   } else confere('Recorrência: item no menu', false);
   // Cadastros: cadastrar, editar e excluir
   if (await toque(p, 'Clientes', { exato: true, espera: 3000 })) {
@@ -363,11 +366,11 @@ try {
   await espera(3000);
   confere('Tablet em pé: menu lateral compacto', await tem(p, /^Estoque$/) && await tem(p, /Semana|Mês|Toque em um dia/));
   await foto(p, 'tablet-empe-inicio');
-  if (await toque(p, 'O.S.', { exato: true, espera: 3000 })) {
+  if (await toque(p, 'Comandas', { exato: true, espera: 3000 })) {
     await foto(p, 'tablet-empe-os');
-    await toque(p, 'O.S. nº 1001', { espera: 2500 });
+    await toque(p, 'Comanda nº 1001', { espera: 2500 });
     const caixa = await p.evaluate(() => {
-      const r = [...document.querySelectorAll('flt-semantics')].filter((e) => /Estornar O\.S\.|Fechar O\.S\./.test(e.textContent || e.getAttribute('aria-label') || '')).map((e) => e.getBoundingClientRect());
+      const r = [...document.querySelectorAll('flt-semantics')].filter((e) => /Estornar comanda|Fechar comanda/.test(e.textContent || e.getAttribute('aria-label') || '')).map((e) => e.getBoundingClientRect());
       return r.length ? { topo: r[0].top, base: r[0].bottom, alt: innerHeight } : null;
     });
     confere('Tablet: botão da O.S. inteiro dentro da tela', !!caixa && caixa.base <= caixa.alt && caixa.topo >= 0, JSON.stringify(caixa));
@@ -387,11 +390,11 @@ try {
 // ================= PACOTES: venda, créditos e comissões =================
 // Pacote de 10 cortes por R$ 500 → cada crédito vale R$ 50. Rafael: 50% no avulso e 40% em serviço de pacote.
 async function fecharOsUI(p, numero, depois = 5000) {
-  await toque(p, 'O.S.', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
-  await toque(p, `O.S. nº ${numero}`, { espera: 2500 });
-  await toque(p, 'Fechar O.S.', { exato: true, espera: 1500 });
+  await toque(p, 'Comandas', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
+  await toque(p, `Comanda nº ${numero}`, { espera: 2500 });
+  await toque(p, 'Fechar comanda', { exato: true, espera: 1500 });
   await p.evaluate(() => {
-    const els = [...document.querySelectorAll('flt-semantics')].filter((e) => (e.getAttribute('aria-label') || e.innerText || '').trim() === 'Fechar O.S.');
+    const els = [...document.querySelectorAll('flt-semantics')].filter((e) => (e.getAttribute('aria-label') || e.innerText || '').trim() === 'Fechar comanda');
     const r = els[els.length - 1].getBoundingClientRect(); window.__alvo = [r.x + r.width / 2, r.y + r.height / 2];
   });
   const [x, y] = await p.evaluate(() => window.__alvo); await p.mouse.click(x, y); await espera(depois);
@@ -430,7 +433,7 @@ try {
   const l2 = (await db.doc('barbearias/BT/lancamentos/os_OSP2').get()).data();
   confere('Pacote: crédito não cobra de novo no caixa (só o avulso, R$ 50)', l2.valor === 50, String(l2.valor));
   // 3) sem duplicidade: a O.S. fechada não lança de novo
-  confere('Pacote: O.S. fechada não mostra "Fechar O.S." (sem uso duplicado)', !(await rotulos(p)).includes('Fechar O.S.'));
+  confere('Pacote: O.S. fechada não mostra "Fechar O.S." (sem uso duplicado)', !(await rotulos(p)).includes('Fechar comanda'));
   // 4) saldo insuficiente: tenta usar 10 créditos quando restam 9
   await B.doc('BT/comandas/OSP3').set({ ...base, numero: 3003, itens: [{ k: 1, ...cred, qtd: 10 }] });
   await espera(1500);
@@ -448,7 +451,7 @@ try {
   const m4 = (await db.doc('barbearias/BT/pacote_movs/os_OSP4_1').get()).data() || {};
   confere('Pacote: 9 créditos = R$ 450, comissão R$ 180', m4.creditos === 9 && m4.valorConsumido === 450 && m4.comissao === 180, JSON.stringify(m4));
   // 6) estorno de um uso concluído: devolve o crédito, comissão negativa e histórico preservado
-  await toque(p, 'Estornar O.S.', { exato: true, espera: 1500 });
+  await toque(p, 'Estornar comanda', { exato: true, espera: 1500 });
   await digitar(p, 'Motivo do estorno', 'Teste de estorno');
   await toque(p, 'Estornar', { exato: true, ultimo: true, semRolar: true, espera: 5000 });
   const v5 = (await db.doc('barbearias/BT/pacotes_vendidos/os_OSP1_1').get()).data();
@@ -459,17 +462,17 @@ try {
   const c4 = (await db.collection('barbearias/BT/comissoes').where('comandaId', '==', 'OSP4').get()).docs.map((d) => d.data().valor);
   confere('Estorno: comissão do barbeiro é estornada (soma zero)', c4.length >= 2 && c4.reduce((a, b) => a + b, 0) === 0, JSON.stringify(c4));
   // 7) venda com créditos já usados não pode ser estornada
-  await toque(p, 'O.S.', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
-  await toque(p, 'O.S. nº 3001', { espera: 2500 });
-  await toque(p, 'Estornar O.S.', { exato: true, espera: 1500 });
+  await toque(p, 'Comandas', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
+  await toque(p, 'Comanda nº 3001', { espera: 2500 });
+  await toque(p, 'Estornar comanda', { exato: true, espera: 1500 });
   await digitar(p, 'Motivo do estorno', 'Teste');
   await toque(p, 'Estornar', { exato: true, ultimo: true, semRolar: true, espera: 4000 });
   confere('Estorno: venda de pacote com créditos já usados fica bloqueada', (await db.doc('barbearias/BT/pacotes_vendidos/os_OSP1_1').get()).data().status === 'ativo' && (await db.doc('barbearias/BT/comandas/OSP1').get()).data().status === 'fechada');
   // 8) opções novas no Lançar consumo
   await B.doc('BT/comandas/OSP5').set({ ...base, numero: 3005, itens: [] });
   await espera(1500);
-  await toque(p, 'O.S.', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
-  await toque(p, 'O.S. nº 3005', { espera: 2500 });
+  await toque(p, 'Comandas', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
+  await toque(p, 'Comanda nº 3005', { espera: 2500 });
   await toque(p, 'Lançar consumo', { espera: 1500 });
   confere('O.S.: Lançar consumo tem "Vender pacote" e "Serviço com crédito de pacote"', await tem(p, /Vender pacote/, 4) && await tem(p, /crédito de pacote/, 2));
   await foto(p, 'os-opcoes-pacote');
@@ -553,7 +556,7 @@ try {
   await entrar(p, 'dono@teste.com');
   await espera(3000);
   const l = await rotulos(p);
-  confere('Perfis: e-mail do dono entrando como Cliente vê só a área do cliente', !l.some((x) => /^Caixa$|Próximo cliente|Nova O\.S\./.test(x)) && l.some((x) => /barbearia/i.test(x)), JSON.stringify(l.slice(0, 12)));
+  confere('Perfis: e-mail do dono entrando como Cliente vê só a área do cliente', !l.some((x) => /^Caixa$|Próximo cliente|Nova comanda/.test(x)) && l.some((x) => /barbearia/i.test(x)), JSON.stringify(l.slice(0, 12)));
   await foto(p, 'perfil-dono-como-cliente');
   await p.close();
 } catch (e) { confere('Perfis: dono como cliente sem erros', false, e.stack); }
@@ -608,7 +611,9 @@ try {
   confere('Cliente: marca o aviso como lido', a2v.data().avisoCliente === false);
   await foto(p, 'cliente-inicio');
   confere('Cliente: início mostra os preços dos serviços para agendar', await tem(p, /R\$\s?\d/));
-  confere('Cliente: barra de menus visível já na lista de barbearias', await tem(p, /Chat/) && await tem(p, /Horários/));
+  confere('Cliente: barra de menus visível já na lista de barbearias', await tem(p, /Atendimento/) && await tem(p, /Horários/));
+  confere('Cliente: mostra se a barbearia está "Aberto agora" ou "Fechado agora"', await tem(p, /Aberto agora|Fechado agora/, 4));
+  confere('Cliente: pacotes à venda em destaque com "Quero este pacote"', await tem(p, /Pacotes à venda/, 4) && await tem(p, /Quero este pacote/, 2) && await tem(p, /10 cortes/, 2));
   // Lembretes do agendamento: até 3 avisos com antecedência, por celular e/ou e-mail, e e-mail de confirmação
   await toque(p, 'Perfil', { exato: true, espera: 2000 });
   if (await toque(p, 'Lembretes e e-mails do agendamento', { espera: 1500 })) {

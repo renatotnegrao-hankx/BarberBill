@@ -55,7 +55,7 @@ Future<void> editarItem(BuildContext context, [Doc? d]) async {
           TextField(
             controller: venda,
             keyboardType: tecladoValor,
-            decoration: rotulo('Preço de venda (opcional)', prefixo: r'R$ ', ajuda: 'Preencha para vender na O.S. e no caixa (cerveja, salgadinho...)'),
+            decoration: rotulo('Preço de venda (opcional)', prefixo: r'R$ ', ajuda: 'Preencha para vender na comanda e no caixa (cerveja, salgadinho...)'),
           ),
           if (d == null) ...[
             espaco,
@@ -455,9 +455,9 @@ class _Movimentacoes extends StatelessWidget {
               final origem = switch (str(m['origem'])) {
                 'nf' => 'Nota fiscal ${str(m['nfNumero'])}',
                 'manual' => 'Entrada manual',
-                'venda' => m['osNumero'] != null ? 'Venda na O.S. ${m['osNumero']}' : 'Venda no caixa',
-                'estorno' => 'Estorno da O.S. ${m['osNumero'] ?? ''}',
-                'consumo' when m['osNumero'] != null => 'Usado no serviço (O.S. ${m['osNumero']})',
+                'venda' => m['osNumero'] != null ? 'Venda na comanda ${m['osNumero']}' : 'Venda no caixa',
+                'estorno' => 'Estorno da comanda ${m['osNumero'] ?? ''}',
+                'consumo' when m['osNumero'] != null => 'Usado no serviço (Comanda ${m['osNumero']})',
                 _ => 'Baixa de consumo',
               };
               return ListTile(

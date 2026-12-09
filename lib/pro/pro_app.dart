@@ -227,7 +227,7 @@ class _CriarBarbeariaPageState extends State<CriarBarbeariaPage> {
   }
 }
 
-/// App da barbearia: Início, O.S., Agenda (centro), Caixa e Menu.
+/// App da barbearia: Início, Comanda, Agenda (centro), Caixa e Menu.
 
 /// Faixa amarela no topo enquanto a conta é de demonstração.
 class _FaixaDemo extends StatelessWidget {
@@ -330,16 +330,15 @@ class _ProShellState extends State<ProShell> {
             semBarra: true,
             assinatura: _assinatura,
             irPara: (i) {
-              final alvo = switch (i) { 1 => 'Agendas', 2 => 'O.S.', 3 => 'Caixa', _ => 'Empresa' };
+              final alvo = switch (i) { 1 => 'Agendas', 2 => 'Comandas', 3 => 'Caixa', _ => 'Empresa' };
               setState(() => _secao = secoes.indexWhere((x) => x.$2 == alvo));
             },
           )),
       (null, 'Agendas', Icons.calendar_month, () => AgendaInicialPage(assinatura: _assinatura)),
-      (null, 'O.S.', Icons.receipt_long_outlined, () => const ComandasPage()),
+      (null, 'Comandas', Icons.receipt_long_outlined, () => const ComandasPage()),
       (null, 'Caixa', Icons.attach_money, () => const CaixaPage()),
-      (null, 'Venda de consumíveis', Icons.local_bar_outlined, () => const VendaConsumiveisPage()),
       (null, 'Lembretes', Icons.notifications_none, () => const LembretesPage()),
-      (null, 'Chat', Icons.chat_bubble_outline, () => const ChatListaAdminPage()),
+      (null, 'Atendimento', Icons.chat_bubble_outline, () => const ChatListaAdminPage()),
       ('GESTÃO', 'Barbeiros', Icons.groups_outlined, () => const EquipePage()),
       (null, 'Clientes', Icons.people_outline, () => const ClientesPage()),
       (null, 'Recorrência de clientes', Icons.insights_outlined, () => const RecorrenciaPage()),
@@ -361,7 +360,7 @@ class _ProShellState extends State<ProShell> {
     ];
     if (_secao >= secoes.length) _secao = 0;
     final atual = secoes[_secao];
-    final temBarraPropria = atual.$2 == 'O.S.' || atual.$2 == 'Caixa' || atual.$2 == 'Venda de consumíveis';
+    final temBarraPropria = atual.$2 == 'Comandas' || atual.$2 == 'Caixa';
     final compacto = MediaQuery.sizeOf(context).width < 1100;
     final fundoMenu = corMenuLateral;
     const textoMenu = Color(0xFFC6D3E4);
@@ -498,7 +497,7 @@ class _ProShellState extends State<ProShell> {
                       if (mounted) Navigator.push(context, MaterialPageRoute(builder: (_) => ComandaPage(id: id)));
                     },
                     icon: const Icon(Icons.receipt_long, size: 18),
-                    label: const Text('Nova O.S.'),
+                    label: const Text('Nova comanda'),
                   ),
                   const SizedBox(width: 10),
                   FilledButton.icon(
@@ -622,7 +621,7 @@ class _BarraInferior extends StatelessWidget {
           child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
             _item(0, Icons.home_outlined, 'Início'),
             _item(1, Icons.calendar_month, 'Agenda'),
-            _item(2, Icons.receipt_long_outlined, 'O.S.'),
+            _item(2, Icons.receipt_long_outlined, 'Comandas'),
             _item(3, Icons.attach_money, 'Caixa'),
             _item(4, Icons.menu, 'Menu'),
           ]),
@@ -725,9 +724,8 @@ class InicioProPage extends StatelessWidget {
       ('Novo agendamento', Icons.add, _azul, () => Navigator.push(context, MaterialPageRoute(builder: (_) => NovoAgendamentoProPage(dia: hoje)))),
       ('Clientes', Icons.people_outline, _azul, () => abrirTelaAzul(context, 'Clientes', const ClientesPage())),
       ('Agenda', Icons.calendar_month, _azul, () => irPara(1)),
-      ('O.S.', Icons.receipt_long, _azul, () => irPara(2)),
+      ('Comandas', Icons.receipt_long, _azul, () => irPara(2)),
       ('Caixa', Icons.attach_money, _azul, () => irPara(3)),
-      ('Venda de consumíveis', Icons.local_bar_outlined, _azul, () => Navigator.push(context, MaterialPageRoute(builder: (_) => const VendaConsumiveisPage()))),
       ('Estoque', Icons.inventory_2_outlined, _azul, () => abrirTelaAzul(context, 'Estoque', const EstoquePage())),
       ('Contas a receber', Icons.download_for_offline_outlined, _verde, () => abrirTelaAzul(context, 'Contas a receber', const FinanceiroPage(inicial: 0))),
       ('Contas a pagar', Icons.credit_card, _vermelho, () => abrirTelaAzul(context, 'Contas a pagar', const FinanceiroPage(inicial: 1))),
@@ -773,6 +771,8 @@ class InicioProPage extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(data[0].toUpperCase() + data.substring(1), style: TextStyle(color: textoSuave)),
             Text('$saudacao${nome.isEmpty ? '' : ', $nome'}!', style: TextStyle(fontSize: largo ? 28 : 26, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 6),
+            SeloAberto(cfg: ConfigScope.of(context)),
           ]),
         );
         // Agendamentos de clientes esperando "aceitar/recusar" (de todos os barbeiros).
@@ -1172,7 +1172,7 @@ class _MenuProPageState extends State<MenuProPage> {
         CartaoMenu(cor: const Color(0xFF0F9D9A), icone: Icons.chair_outlined, titulo: 'Aluguel de Espaços', subtitulo: 'Anuncie cadeiras e salas e aprove pedidos', onTap: () => abrir('Aluguel de Espaços', const DonoCadeirasPage())),
         const _TituloMenu('Atendimento'),
         CartaoMenu(cor: const Color(0xFF25A55A), icone: Icons.notifications_none, titulo: 'Lembretes', subtitulo: 'Confirme os horários pelo WhatsApp', onTap: () => abrir('Lembretes', const LembretesPage())),
-        CartaoMenu(cor: const Color(0xFF0E7C86), icone: Icons.chat_bubble_outline, titulo: 'Chat com clientes', subtitulo: 'Mensagens enviadas pelo app do cliente', onTap: () => abrir('Chat com clientes', const ChatListaAdminPage())),
+        CartaoMenu(cor: const Color(0xFF0E7C86), icone: Icons.chat_bubble_outline, titulo: 'Atendimento', subtitulo: 'Mensagens dos clientes pelo app', onTap: () => abrir('Atendimento', const ChatListaAdminPage())),
         const _TituloMenu('Ajustes'),
         CartaoMenu(cor: const Color(0xFF2E5A2F), icone: Icons.schedule, titulo: 'Horário de trabalho', subtitulo: 'Jornada de cada barbeiro', onTap: () => abrir('Horário de trabalho', const JornadaPage())),
         CartaoMenu(cor: const Color(0xFF3F3F46), icone: Icons.block, titulo: 'Bloquear agenda', subtitulo: 'Folga, férias ou compromisso', onTap: () => abrir('Bloquear agenda', const BloqueioAgendaPage())),

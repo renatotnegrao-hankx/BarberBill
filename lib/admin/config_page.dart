@@ -232,7 +232,7 @@ class _ConfigPageState extends State<ConfigPage> {
       const SizedBox(height: 20),
       const Text('Pix da barbearia', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
       const SizedBox(height: 4),
-      Text('Ao fechar uma O.S. com Pix, o app mostra o QR code com o valor para o cliente pagar.',
+      Text('Ao fechar uma comanda com Pix, o app mostra o QR code com o valor para o cliente pagar.',
           style: TextStyle(color: textoSuave, fontSize: 13)),
       espaco,
       TextField(controller: _chavePix, decoration: rotulo('Chave Pix', ajuda: 'CPF, CNPJ, celular, e-mail ou chave aleatória')),

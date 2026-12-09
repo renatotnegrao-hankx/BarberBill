@@ -6,7 +6,6 @@ import 'package:geolocator/geolocator.dart';
 import 'package:flutter/material.dart';
 import 'package:table_calendar/table_calendar.dart';
 
-import '../admin/servicos_page.dart' show resumoPacote;
 import '../auth/login_page.dart';
 import '../chat/chat_pages.dart';
 import '../core/conta.dart';
@@ -16,6 +15,7 @@ import 'lembretes.dart';
 import '../core/pagamento_app.dart';
 import '../core/pendentes.dart' show aguardandoResposta;
 import '../core/config.dart';
+import '../core/pacotes_service.dart';
 import '../core/localizacao.dart';
 import '../core/perfil.dart' show BotaoTema, BotaoTrocarPerfilDestaque, ItemTema, sairDaConta;
 import '../core/seletor_horario.dart';
@@ -374,8 +374,6 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
       );
 
   Widget _item(AppConfig b, bool fav) {
-    final hoje = DateTime.now().weekday;
-    final abreHoje = b.dias.contains(hoje);
     final km = _km(b);
     return Card(
       margin: const EdgeInsets.fromLTRB(12, 6, 12, 6),
@@ -394,8 +392,7 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
                   Text(b.nome, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16.5)),
                   const SizedBox(height: 3),
                   Wrap(spacing: 8, runSpacing: 2, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                    Text(abreHoje ? '● Aberta hoje ${b.abre}–${b.fecha}' : '● Fechada hoje',
-                        style: TextStyle(color: abreHoje ? verdeOk : vermelho, fontSize: 12.5, fontWeight: FontWeight.w700)),
+                    SeloAberto(cfg: b),
                     if (km != null) Text('📍 ${fmtDistancia(km)}', style: TextStyle(color: textoMedio, fontSize: 12.5)),
                   ]),
                   if (b.endereco.isNotEmpty)
@@ -612,7 +609,7 @@ class BarraCliente extends StatelessWidget {
           NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Início'),
           NavigationDestination(icon: Icon(Icons.calendar_month_outlined), selectedIcon: Icon(Icons.calendar_month), label: 'Agendar'),
           NavigationDestination(icon: Icon(Icons.event_note_outlined), selectedIcon: Icon(Icons.event_note), label: 'Horários'),
-          NavigationDestination(icon: Icon(Icons.chat_bubble_outline), selectedIcon: Icon(Icons.chat_bubble), label: 'Chat'),
+          NavigationDestination(icon: Icon(Icons.chat_bubble_outline), selectedIcon: Icon(Icons.chat_bubble), label: 'Atendimento'),
           NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Perfil'),
         ],
       );
@@ -702,33 +699,7 @@ class _Inicio extends StatelessWidget {
           FilledButton.icon(onPressed: () => irPara(1), icon: const Icon(Icons.calendar_month), label: const Text('Agendar horário')),
         ]),
       ),
-      const Secao('Pacotes'),
-      StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-        stream: col('pacotes').snapshots(),
-        builder: (c, s) {
-          final docs = (s.data?.docs ?? <Doc>[]).where((d) => d.data()['ativo'] != false).toList();
-          if (docs.isEmpty) return const Padding(padding: EdgeInsets.all(16), child: Text('Nenhum pacote no momento.'));
-          return Column(children: [
-            for (final d in docs)
-              ListTile(
-                title: Text(str(d.data()['nome']), style: const TextStyle(fontWeight: FontWeight.w700)),
-                subtitle: Text(resumoPacote(d.data())),
-                isThreeLine: true,
-                trailing: Text(brl(toDouble(d.data()['preco'])), style: const TextStyle(fontWeight: FontWeight.w800)),
-                onTap: () async {
-                  if (!await confirmar(context, 'Enviar à barbearia seu interesse no pacote "${d.data()['nome']}"?', ok: 'Enviar')) return;
-                  await enviarMensagem(
-                    clienteUid: uid,
-                    clienteNome: nome,
-                    souAdmin: false,
-                    texto: 'Olá! Tenho interesse no pacote "${d.data()['nome']}" (${brl(toDouble(d.data()['preco']))}).',
-                  );
-                  if (context.mounted) aviso(context, 'Pedido enviado no chat.');
-                },
-              ),
-          ]);
-        },
-      ),
+      VitrinePacotes(uid: uid, nome: nome),
       const Secao('Serviços e preços — toque para agendar'),
       StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: col('servicos').orderBy('nome').snapshots(),
@@ -1368,3 +1339,125 @@ class AvisosRespostas extends StatelessWidget {
 
 /// Login anônimo (demonstração) não recebe notificações.
 bool get emDemonstracaoCliente => auth.currentUser?.isAnonymous == true;
+
+/// Pacotes à venda, em destaque logo no início da barbearia (celular, tablet e computador):
+/// o que vem no pacote, preço, quanto economiza em relação aos serviços avulsos e validade.
+/// "Quero este pacote" avisa a barbearia pelo Atendimento; a compra é concluída na barbearia.
+/// Mostra também os créditos que o cliente já tem.
+class VitrinePacotes extends StatelessWidget {
+  final String uid;
+  final String nome;
+  const VitrinePacotes({super.key, required this.uid, required this.nome});
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: col('pacotes').snapshots(),
+      builder: (c, sp) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: col('servicos').snapshots(),
+        builder: (c, ss) {
+          final pacotes = (sp.data?.docs ?? <Doc>[]).where((d) => d.data()['ativo'] != false).toList()
+            ..sort((a, b) => toDouble(a.data()['preco']).compareTo(toDouble(b.data()['preco'])));
+          final precos = {for (final d in ss.data?.docs ?? <Doc>[]) d.id: toDouble(d.data()['preco'])};
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            _MeusCreditos(uid: uid),
+            if (pacotes.isNotEmpty) ...[
+              const Secao('Pacotes à venda'),
+              SizedBox(
+                height: 236,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  itemCount: pacotes.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 10),
+                  itemBuilder: (c, i) => _cartao(context, pacotes[i], precos),
+                ),
+              ),
+            ],
+          ]);
+        },
+      ),
+    );
+  }
+
+  Widget _cartao(BuildContext context, Doc d, Map<String, double> precos) {
+    final m = d.data();
+    final preco = toDouble(m['preco']);
+    final itens = ((m['itens'] as List?) ?? []).whereType<Map>().toList();
+    final avulso = itens.fold<double>(0, (a, e) => a + toInt(e['qtd']) * (precos[str(e['servicoId'])] ?? 0));
+    final economia = avulso - preco;
+    final dias = toInt(m['validadeDias']);
+    final cor = Theme.of(context).colorScheme.primary;
+    return SizedBox(
+      width: 250,
+      child: Card(
+        margin: const EdgeInsets.symmetric(vertical: 4),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: cor.withAlpha(90))),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Icon(Icons.card_giftcard, color: cor),
+              const SizedBox(width: 8),
+              Expanded(child: Text(str(m['nome']), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5))),
+            ]),
+            const SizedBox(height: 6),
+            Text(itens.map((e) => '${toInt(e['qtd'])}x ${e['nome']}').join(' + '), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: textoMedio, fontSize: 13)),
+            if (dias > 0) Text('Validade: $dias dias', style: TextStyle(color: textoSuave, fontSize: 12.5)),
+            const Spacer(),
+            if (economia > 0.009)
+              Text('De ${brl(avulso)} • economize ${brl(economia)}', style: const TextStyle(color: Color(0xFF1E9E4A), fontWeight: FontWeight.w700, fontSize: 12.5)),
+            Text(brl(preco), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 22)),
+            const SizedBox(height: 6),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: () async {
+                  if (!await confirmar(context, 'Avisar a barbearia que você quer o pacote "${m['nome']}" (${brl(preco)})?\n\nO pagamento é feito na barbearia, e os créditos aparecem aqui no app.', ok: 'Avisar')) return;
+                  await enviarMensagem(
+                    clienteUid: uid,
+                    clienteNome: nome,
+                    souAdmin: false,
+                    texto: 'Olá! Quero comprar o pacote "${m['nome']}" (${brl(preco)}).',
+                  );
+                  if (context.mounted) aviso(context, 'Pedido enviado pelo Atendimento.');
+                },
+                child: const Text('Quero este pacote'),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// Créditos de pacotes do cliente nesta barbearia (saldo por serviço e validade).
+class _MeusCreditos extends StatelessWidget {
+  final String uid;
+  const _MeusCreditos({required this.uid});
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: PacotesService.vendas.where('clienteUid', isEqualTo: uid).snapshots(),
+      builder: (c, s) {
+        final meus = (s.data?.docs ?? <Doc>[]).where((d) => PacotesService.utilizavel(d.data())).toList();
+        if (meus.isEmpty) return const SizedBox();
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const Secao('Seus créditos'),
+          for (final d in meus)
+            Card(
+              margin: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+              child: ListTile(
+                leading: const Icon(Icons.confirmation_number_outlined, color: Color(0xFF1E9E4A)),
+                title: Text('${d.data()['pacoteNome']} — ${PacotesService.saldo(d.data())} de ${PacotesService.creditosTotais(d.data())}',
+                    style: const TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: Text(PacotesService.resumoSaldo(d.data()) +
+                    (toDate(d.data()['validadeAte']) != null ? '\nVale até ${fmtData(toDate(d.data()['validadeAte'])!)}' : '')),
+              ),
+            ),
+        ]);
+      },
+    );
+  }
+}

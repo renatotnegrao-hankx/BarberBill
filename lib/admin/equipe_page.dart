@@ -57,7 +57,7 @@ class _Profissionais extends StatelessWidget {
     if (!await confirmar(
         context,
         'Excluir o barbeiro "$nome"?\n\nEle perde o acesso ao app desta barbearia. '
-        'Atendimentos, O.S. e comissões já feitos continuam no histórico.',
+        'Atendimentos, comandas e comissões já feitos continuam no histórico.',
         ok: 'Excluir')) {
       return;
     }

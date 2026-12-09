@@ -271,7 +271,7 @@ class _FinanceiroHankxPageState extends State<FinanceiroHankxPage> with SingleTi
           padding: const EdgeInsets.only(top: 6),
           child: Text(
             origem == 'comanda'
-                ? 'Lançamento gerado pela O.S. Para desfazer, estorne a O.S. (o histórico é preservado).'
+                ? 'Lançamento gerado pela comanda. Para desfazer, estorne a comanda (o histórico é preservado).'
                 : 'Lançamento automático: não pode ser alterado aqui.',
             style: TextStyle(color: textoSuave, fontSize: 13),
           ),

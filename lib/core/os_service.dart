@@ -3,11 +3,11 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'pacotes_service.dart';
 import 'util.dart';
 
-/// Regras das Ordens de Serviço (O.S.).
+/// Regras das Ordens de Serviço (Comanda).
 ///
-/// Uma O.S. aberta recebe serviços e produtos ("Lançar consumo"). Ao fechar, numa única transação:
-/// - a O.S. passa para "fechada" (uma O.S. fechada nunca é fechada de novo);
-/// - entra UMA movimentação no caixa (lançamento "os_<id>", ligado à O.S.);
+/// Uma comanda aberta recebe serviços e produtos ("Lançar consumo"). Ao fechar, numa única transação:
+/// - a comanda passa para "fechada" (uma comanda fechada nunca é fechada de novo);
+/// - entra UMA movimentação no caixa (lançamento "os_<id>", ligado à comanda);
 /// - sai do estoque cada produto vendido e cada material ligado ao serviço (movimentos "os_<id>_...");
 /// - gera a comissão de cada barbeiro (comissões "os_<id>_...");
 /// - pacotes: cria os créditos do pacote vendido e consome os créditos usados (veja pacotes_service.dart).
@@ -32,12 +32,12 @@ class OsService {
   static List<Map<String, dynamic>> itensDe(Map<String, dynamic> c) {
     final l = ((c['itens'] as List?) ?? []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
     for (var i = 0; i < l.length; i++) {
-      l[i]['k'] ??= 'i$i'; // O.S. antigas não tinham chave por item
+      l[i]['k'] ??= 'i$i'; // Comandas antigas não tinham chave por item
     }
     return l;
   }
 
-  /// Item pago com crédito de pacote (cobrado R$ 0 na O.S.).
+  /// Item pago com crédito de pacote (cobrado R$ 0 na comanda).
   static bool usaCredito(Map i) => str(i['pacoteVendaId']).isNotEmpty;
 
   /// Base da comissão: o valor do item ou, se pago com crédito, o valor proporcional do crédito.
@@ -49,14 +49,14 @@ class OsService {
 
   static String usuarioAtual() => str(auth.currentUser?.email).isNotEmpty ? auth.currentUser!.email! : str(auth.currentUser?.uid);
 
-  /// Inclui ou altera um item da O.S. (só enquanto estiver aberta).
+  /// Inclui ou altera um item da comanda (só enquanto estiver aberta).
   static Future<void> salvarItem(String comandaId, Map<String, dynamic> item) async {
     final ref = col('comandas').doc(comandaId);
     await db.runTransaction((t) async {
       final s = await t.get(ref);
       final c = s.data();
-      if (c == null) throw Exception('O.S. não encontrada.');
-      if (c['status'] != 'aberta') throw Exception('Esta O.S. já foi fechada e não pode ser alterada.');
+      if (c == null) throw Exception('Comanda não encontrada.');
+      if (c['status'] != 'aberta') throw Exception('Esta comanda já foi fechada e não pode ser alterada.');
       final itens = itensDe(c);
       item['k'] ??= DateTime.now().microsecondsSinceEpoch;
       final pos = itens.indexWhere((i) => i['k'] == item['k']);
@@ -69,19 +69,19 @@ class OsService {
     });
   }
 
-  /// Remove um item da O.S. aberta.
+  /// Remove um item da comanda aberta.
   static Future<void> removerItem(String comandaId, dynamic k) async {
     final ref = col('comandas').doc(comandaId);
     await db.runTransaction((t) async {
       final s = await t.get(ref);
       final c = s.data();
-      if (c == null || c['status'] != 'aberta') throw Exception('Esta O.S. já foi fechada e não pode ser alterada.');
+      if (c == null || c['status'] != 'aberta') throw Exception('Esta comanda já foi fechada e não pode ser alterada.');
       final itens = itensDe(c)..removeWhere((i) => i['k'] == k);
       t.update(ref, {'itens': itens, 'subtotal': subtotal({'itens': itens}), 'total': total({'itens': itens})});
     });
   }
 
-  /// Fecha a O.S.: caixa, estoque e comissões numa única transação. Devolve o total.
+  /// Fecha a comanda: caixa, estoque e comissões numa única transação. Devolve o total.
   static Future<double> fechar(String comandaId, {required String formaPagamento}) async {
     // Catálogo (fora da transação): % de comissão dos barbeiros e materiais de cada serviço.
     final profs = {for (final d in (await col('profissionais').get()).docs) d.id: d.data()};
@@ -91,13 +91,13 @@ class OsService {
     return db.runTransaction<double>((t) async {
       final s = await t.get(ref);
       final c = s.data();
-      if (c == null) throw Exception('O.S. não encontrada.');
-      if (c['status'] != 'aberta') throw Exception('Esta O.S. já foi fechada (lançada no caixa em ${fmtDataHora(toDate(c['fechadaEm']) ?? DateTime.now())}).');
+      if (c == null) throw Exception('Comanda não encontrada.');
+      if (c['status'] != 'aberta') throw Exception('Esta comanda já foi fechada (lançada no caixa em ${fmtDataHora(toDate(c['fechadaEm']) ?? DateTime.now())}).');
       final itens = itensDe(c);
       if (itens.isEmpty) throw Exception('Lance pelo menos um serviço ou produto.');
       final lancRef = col('lancamentos').doc('os_$comandaId');
       final jaLancado = await t.get(lancRef);
-      if (jaLancado.exists) throw Exception('Esta O.S. já está no caixa.');
+      if (jaLancado.exists) throw Exception('Esta comanda já está no caixa.');
 
       // Pacotes: todas as leituras antes das gravações (regra das transações).
       final vendasUsadas = <String, Map<String, dynamic>>{};
@@ -146,7 +146,7 @@ class OsService {
 
       t.set(lancRef, {
         'tipo': 'receber',
-        'descricao': 'O.S. nº $numero — $cliente',
+        'descricao': 'Comanda nº $numero — $cliente',
         'categoria': temServico
             ? 'Serviços'
             : (temPacote ? 'Venda de pacotes' : (temProduto ? 'Venda de produtos' : (soCredito ? 'Serviços (crédito de pacote)' : 'Outras receitas'))),
@@ -202,7 +202,7 @@ class OsService {
             t.set(col('comissoes').doc('os_${comandaId}_${i['k']}'), {
               'profissionalId': profId,
               'profissionalNome': str(i['profissionalNome']),
-              'descricao': '${str(i['nome'])} — $cliente (O.S. $numero)',
+              'descricao': '${str(i['nome'])} — $cliente (Comanda $numero)',
               'valorBase': base,
               'pct': pct,
               'valor': com,
@@ -327,7 +327,7 @@ class OsService {
           'comandaId': comandaId,
           'osNumero': numero,
           'usuario': usuario,
-          'obs': e.value.$3 == 'consumo' ? 'Material usado no serviço (O.S. $numero)' : 'Venda na O.S. $numero',
+          'obs': e.value.$3 == 'consumo' ? 'Material usado no serviço (Comanda $numero)' : 'Venda na comanda $numero',
         });
       }
 
@@ -364,7 +364,7 @@ class OsService {
     });
   }
 
-  /// Estorna uma O.S. fechada: gera um lançamento de ajuste (saída) no caixa, devolve os itens ao estoque
+  /// Estorna uma comanda fechada: gera um lançamento de ajuste (saída) no caixa, devolve os itens ao estoque
   /// e cria comissões negativas. O lançamento original continua no histórico, marcado como estornado.
   static Future<void> estornar(String comandaId, {required String motivo}) async {
     final ref = col('comandas').doc(comandaId);
@@ -375,12 +375,12 @@ class OsService {
     await db.runTransaction((t) async {
       final s = await t.get(ref);
       final c = s.data();
-      if (c == null) throw Exception('O.S. não encontrada.');
-      if (c['status'] != 'fechada') throw Exception('Só dá para estornar uma O.S. fechada.');
+      if (c == null) throw Exception('Comanda não encontrada.');
+      if (c['status'] != 'fechada') throw Exception('Só dá para estornar uma comanda fechada.');
       final lancRef = col('lancamentos').doc(str(c['lancamentoId']).isEmpty ? 'os_$comandaId' : str(c['lancamentoId']));
       final ajusteRef = col('lancamentos').doc('estorno_os_$comandaId');
-      if ((await t.get(ajusteRef)).exists) throw Exception('Esta O.S. já foi estornada.');
-      // Pacotes (leituras antes das gravações): créditos usados nesta O.S. e pacotes vendidos nela.
+      if ((await t.get(ajusteRef)).exists) throw Exception('Esta comanda já foi estornada.');
+      // Pacotes (leituras antes das gravações): créditos usados nesta comanda e pacotes vendidos nela.
       final consumos = movsPacote.where((m) => m.data()['tipo'] == 'consumo').toList();
       final vendasDaOs = movsPacote.where((m) => m.data()['tipo'] == 'venda').toList();
       final vendas = <String, Map<String, dynamic>>{};
@@ -391,15 +391,15 @@ class OsService {
       for (final m in vendasDaOs) {
         final v = vendas[str(m.data()['vendaId'])];
         if (v != null && PacotesService.creditosUsados(v) > 0) {
-          throw Exception('O pacote "${v['pacoteNome']}" vendido nesta O.S. já teve créditos usados. '
-              'Estorne antes as O.S. em que esses créditos foram usados.');
+          throw Exception('O pacote "${v['pacoteNome']}" vendido nesta comanda já teve créditos usados. '
+              'Estorne antes as comandas em que esses créditos foram usados.');
         }
       }
       final agora = Timestamp.now();
       final tot = toDouble(c['total']);
       t.set(ajusteRef, {
         'tipo': 'pagar',
-        'descricao': 'Estorno da O.S. nº ${c['numero']} — ${str(c['clienteNome'])}',
+        'descricao': 'Estorno da comanda nº ${c['numero']} — ${str(c['clienteNome'])}',
         'categoria': 'Estornos',
         'cliente': str(c['clienteNome']),
         'osNumero': c['numero'],
@@ -430,7 +430,7 @@ class OsService {
           'comandaId': comandaId,
           'osNumero': c['numero'],
           'usuario': usuario,
-          'obs': 'Devolução por estorno da O.S. ${c['numero']}',
+          'obs': 'Devolução por estorno da comanda ${c['numero']}',
         });
       }
       for (final cm in coms.where((x) => toDouble(x.data()['valor']) > 0)) {
@@ -444,7 +444,7 @@ class OsService {
           'estornoDe': cm.id,
         });
       }
-      // devolve os créditos usados nesta O.S. (o consumo original fica no histórico)
+      // devolve os créditos usados nesta comanda (o consumo original fica no histórico)
       final devolver = <String, Map<String, int>>{};
       for (final m in consumos) {
         final d = devolver.putIfAbsent(str(m.data()['vendaId']), () => {});
@@ -476,7 +476,7 @@ class OsService {
           'atualizadoEm': agora,
         });
       }
-      // pacote vendido nesta O.S.: a venda é cancelada (o valor já sai do caixa pelo estorno acima)
+      // pacote vendido nesta comanda: a venda é cancelada (o valor já sai do caixa pelo estorno acima)
       for (final m in vendasDaOs) {
         final id = str(m.data()['vendaId']);
         if (!vendas.containsKey(id)) continue;

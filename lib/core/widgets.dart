@@ -458,6 +458,7 @@ class CapaPerfil extends StatelessWidget {
             ),
           ),
         ),
+        Positioned(left: 12, top: 12, child: SeloAberto(cfg: cfg, sobreFoto: true)),
         if (onTrocarCapa != null)
           Positioned(
             right: 10,
@@ -533,3 +534,73 @@ double fundoSeguro(BuildContext context) => MediaQuery.viewPaddingOf(context).bo
 
 /// Padding padrão das telas de formulário com o fundo seguro.
 EdgeInsets paddingFormulario(BuildContext context) => EdgeInsets.fromLTRB(16, 16, 16, 16 + fundoSeguro(context));
+
+/// A barbearia está atendendo agora? Dia da semana marcado e hora entre "abre" e "fecha"
+/// (Empresa › horário). Se fechar depois da meia-noite (ex.: 18:00–02:00), a madrugada conta como o dia anterior.
+bool abertoAgora(AppConfig c, [DateTime? agora]) {
+  final a = agora ?? DateTime.now();
+  final abre = hhmmParaMin(c.abre), fecha = hhmmParaMin(c.fecha);
+  final m = a.hour * 60 + a.minute;
+  if (fecha > abre) return c.dias.contains(a.weekday) && m >= abre && m < fecha;
+  if (fecha == abre) return c.dias.contains(a.weekday);
+  // vira a meia-noite
+  final ontem = a.weekday == 1 ? 7 : a.weekday - 1;
+  return (c.dias.contains(a.weekday) && m >= abre) || (c.dias.contains(ontem) && m < fecha);
+}
+
+/// Selo "Aberto agora" (verde) ou "Fechado agora" (vermelho), atualizado a cada minuto.
+class SeloAberto extends StatefulWidget {
+  final AppConfig cfg;
+  final bool comHorario; // mostra também o horário de hoje
+  final bool sobreFoto; // em cima da capa: fundo cheio para dar leitura
+  const SeloAberto({super.key, required this.cfg, this.comHorario = true, this.sobreFoto = false});
+  @override
+  State<SeloAberto> createState() => _SeloAbertoState();
+}
+
+class _SeloAbertoState extends State<SeloAberto> {
+  Timer? _t;
+  @override
+  void initState() {
+    super.initState();
+    _t = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _t?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.cfg;
+    final aberto = abertoAgora(c);
+    final cor = aberto ? const Color(0xFF1E9E4A) : const Color(0xFFD93025);
+    final hoje = c.dias.contains(DateTime.now().weekday);
+    final texto = aberto ? 'Aberto agora' : 'Fechado agora';
+    final extra = !widget.comHorario ? '' : (hoje ? ' · ${aberto ? 'até' : 'hoje'} ${aberto ? c.fecha : '${c.abre}–${c.fecha}'}' : ' · não abre hoje');
+    return Semantics(
+      label: '$texto$extra',
+      child: ExcludeSemantics(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+            color: widget.sobreFoto ? cor : cor.withAlpha(28),
+            borderRadius: BorderRadius.circular(20),
+            border: widget.sobreFoto ? null : Border.all(color: cor.withAlpha(110)),
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.circle, size: 9, color: widget.sobreFoto ? Colors.white : cor),
+            const SizedBox(width: 6),
+            Text(texto, style: TextStyle(color: widget.sobreFoto ? Colors.white : cor, fontWeight: FontWeight.w800, fontSize: 12.5)),
+            if (extra.isNotEmpty)
+              Text(extra, style: TextStyle(color: widget.sobreFoto ? Colors.white : cor, fontWeight: FontWeight.w500, fontSize: 12.5)),
+          ]),
+        ),
+      ),
+    );
+  }
+}

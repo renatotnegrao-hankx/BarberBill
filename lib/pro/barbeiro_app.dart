@@ -213,7 +213,7 @@ class MinhasComissoesPage extends StatelessWidget {
         final doMes = docs
             .where((d) => !(toDate(d.data()['data'])?.isBefore(ini) ?? true))
             .fold<double>(0, (a, d) => a + toDouble(d.data()['valor']));
-        if (docs.isEmpty) return const Vazio('Suas comissões aparecem aqui quando a barbearia fechar as O.S. dos seus atendimentos.', icone: Icons.payments);
+        if (docs.isEmpty) return const Vazio('Suas comissões aparecem aqui quando a barbearia fechar as comandas dos seus atendimentos.', icone: Icons.payments);
         return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
           Row(children: [
             Expanded(child: Indicador(titulo: 'A receber', valor: brl(aReceber), icone: Icons.savings_outlined, cor: verdeOk)),

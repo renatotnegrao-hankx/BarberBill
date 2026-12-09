@@ -120,7 +120,7 @@ class _ClientesPageState extends State<ClientesPage> {
             ),
           if (m['manual'] != true) ListTile(
             leading: const Icon(Icons.chat_bubble_outline),
-            title: const Text('Conversar pelo chat do app'),
+            title: const Text('Conversar pelo Atendimento do app'),
             onTap: () {
               Navigator.pop(c);
               Navigator.push(context, MaterialPageRoute(builder: (_) => ChatPage(clienteUid: d.id, titulo: str(m['nome']), souAdmin: true)));
@@ -265,7 +265,7 @@ class _PacotesCliente extends StatelessWidget {
       builder: (c, s) {
         if (s.hasError) return ErroTela(s.error);
         if (!s.hasData) return const Center(child: CircularProgressIndicator());
-        if (s.data!.isEmpty) return const Vazio('Este cliente ainda não comprou pacotes. Venda pela O.S. (Lançar consumo › Vender pacote).', icone: Icons.card_giftcard);
+        if (s.data!.isEmpty) return const Vazio('Este cliente ainda não comprou pacotes. Venda pela comanda (Lançar consumo › Vender pacote).', icone: Icons.card_giftcard);
         return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
           for (final d in s.data!)
             Card(
@@ -274,7 +274,7 @@ class _PacotesCliente extends StatelessWidget {
                 title: Text('${d.data()['pacoteNome']} — ${PacotesService.saldo(d.data())} de ${PacotesService.creditosTotais(d.data())} crédito(s)',
                     style: const TextStyle(fontWeight: FontWeight.w700)),
                 subtitle: Text('${PacotesService.resumoSaldo(d.data())}\n'
-                    'Comprado em ${fmtData(toDate(d.data()['vendidoEm'])!)} por ${brl(toDouble(d.data()['valorVenda']))} (O.S. ${d.data()['osNumero']})'
+                    'Comprado em ${fmtData(toDate(d.data()['vendidoEm'])!)} por ${brl(toDouble(d.data()['valorVenda']))} (Comanda ${d.data()['osNumero']})'
                     '${toDate(d.data()['validadeAte']) != null ? ' • ${PacotesService.vencido(d.data()) ? 'venceu' : 'vale até'} ${fmtData(toDate(d.data()['validadeAte'])!)}' : ''}'
                     '${d.data()['status'] == 'estornado' ? ' • ESTORNADO' : (d.data()['status'] == 'esgotado' ? ' • todos os créditos usados' : '')}'),
                 isThreeLine: true,

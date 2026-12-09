@@ -4,19 +4,19 @@ import 'util.dart';
 
 /// Pacotes por créditos.
 ///
-/// VENDA (na O.S., item tipo "pacote"): ao fechar a O.S., o valor entra no caixa da barbearia e nasce
+/// VENDA (na comanda, item tipo "pacote"): ao fechar a comanda, o valor entra no caixa da barbearia e nasce
 /// `pacotes_vendidos/os_<comanda>_<item>` com os créditos de cada serviço do pacote. O valor de cada crédito
 /// fica gravado na venda (não muda se o pacote for editado depois):
 ///   valor do crédito do serviço = preço de venda × (preço avulso do serviço ÷ soma dos preços avulsos do pacote)
 ///   (pacote com um só serviço: preço de venda ÷ quantidade de créditos).
 ///
-/// USO (na O.S., serviço "com crédito de pacote", valor cobrado R$ 0): o crédito só é consumido ao FECHAR a O.S.
+/// USO (na comanda, serviço "com crédito de pacote", valor cobrado R$ 0): o crédito só é consumido ao FECHAR a comanda
 /// (atendimento concluído), numa transação que confere o saldo. Nesse momento:
 ///   comissão do barbeiro = valor do crédito × % de comissão para pacotes do barbeiro;
 ///   valor da barbearia   = valor do crédito − comissão.
 /// O consumo fica em `pacote_movs/os_<comanda>_<item>` (id fixo: não consome duas vezes) e a comissão em
 /// `comissoes/os_<comanda>_<item>` (origem "pacote"), com o % e os valores do momento.
-/// Cancelar a O.S. (ou tirar o item) antes de fechar não consome nada. Estornar uma O.S. fechada devolve
+/// Cancelar a comanda (ou tirar o item) antes de fechar não consome nada. Estornar uma comanda fechada devolve
 /// os créditos e lança comissões negativas, mantendo o histórico original.
 class PacotesService {
   static CollectionReference<Map<String, dynamic>> get vendas => col('pacotes_vendidos');

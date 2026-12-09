@@ -6,7 +6,7 @@ import '../core/util.dart';
 import '../core/widgets.dart';
 
 /// Produtos da barbearia (mesma base do estoque: estoque_itens).
-/// Produto "à venda" = tem preço de venda; aparece na O.S. e no caixa.
+/// Produto "à venda" = tem preço de venda; aparece na comanda e no caixa.
 class ProdutosPage extends StatefulWidget {
   const ProdutosPage({super.key});
   @override

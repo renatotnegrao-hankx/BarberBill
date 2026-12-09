@@ -67,7 +67,7 @@ class LinhaLancamento extends StatelessWidget {
   }
 }
 
-/// Todos os detalhes de uma movimentação: cliente, barbeiro, O.S., itens, descontos, forma e situação.
+/// Todos os detalhes de uma movimentação: cliente, barbeiro, Comanda, itens, descontos, forma e situação.
 Future<void> detalheLancamento(BuildContext context, Doc doc, {List<Widget> acoes = const []}) {
   final m = doc.data();
   final itens = ((m['itens'] as List?) ?? []).whereType<Map>().toList();
@@ -96,7 +96,7 @@ Future<void> detalheLancamento(BuildContext context, Doc doc, {List<Widget> acoe
           const SizedBox(height: 8),
           linha('Tipo', entrada ? 'Entrada (a receber)' : 'Saída (a pagar)'),
           if (str(m['categoria']).isNotEmpty) linha('Categoria', str(m['categoria'])),
-          if (m['osNumero'] != null) linha('O.S.', 'nº ${m['osNumero']}'),
+          if (m['osNumero'] != null) linha('Comanda', 'nº ${m['osNumero']}'),
           if (str(m['cliente']).isNotEmpty) linha('Cliente', str(m['cliente'])),
           if (str(m['fornecedor']).isNotEmpty) linha('Fornecedor', str(m['fornecedor'])),
           if (str(m['profissionalNome']).isNotEmpty) linha('Barbeiro', str(m['profissionalNome'])),

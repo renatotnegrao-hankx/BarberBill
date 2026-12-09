@@ -11,7 +11,7 @@ import 'util.dart';
 
 /// Modo demonstração: cria uma conta anônima com uma barbearia de exemplo
 /// já preenchida (barbeiros, serviços, pacotes, estoque, clientes, agenda,
-/// O.S. fechadas, caixa, comissões e contas a pagar) para mostrar o app a clientes.
+/// Comanda fechadas, caixa, comissões e contas a pagar) para mostrar o app a clientes.
 ///
 /// No Firebase, ative em Authentication > Sign-in method > "Anônimo".
 bool get emDemonstracao => auth.currentUser?.isAnonymous == true;
@@ -306,7 +306,7 @@ Future<int> _popular(DocumentReference<Map<String, dynamic>> bref, String uid) a
     for (final t in travasDe(profIds[3], bIni, bFim)) (c('travas').doc(t), {'agendamentoId': br.id, 'profissionalId': profIds[3], 'clienteUid': null}),
   ]);
 
-  // ---------- Histórico dos últimos 30 dias: O.S. fechadas, caixa e comissões ----------
+  // ---------- Histórico dos últimos 30 dias: Comanda fechadas, caixa e comissões ----------
   const formas = ['Pix', 'Pix', 'Cartão de crédito', 'Cartão de débito', 'Dinheiro'];
   const consumiveis = ['Cerveja long neck', 'Refrigerante lata', 'Café expresso (cápsula)', 'Salgadinho', 'Água mineral', 'Pomada modeladora'];
   var numero = 1001;
@@ -359,7 +359,7 @@ Future<int> _popular(DocumentReference<Map<String, dynamic>> bref, String uid) a
       });
       w.set(lancRef, {
         'tipo': 'receber',
-        'descricao': 'O.S. nº $numero — $cli',
+        'descricao': 'Comanda nº $numero — $cli',
         'categoria': 'Serviços',
         'cliente': cli,
         'valor': total,
@@ -396,7 +396,7 @@ Future<int> _popular(DocumentReference<Map<String, dynamic>> bref, String uid) a
       });
       numero++;
     }
-    // Vendas de consumíveis direto no caixa (sem O.S.)
+    // Vendas de consumíveis direto no caixa (sem comanda)
     if (rnd.nextDouble() < 0.6) {
       final nomeProd = consumiveis[rnd.nextInt(4)];
       final it = itens.firstWhere((e) => e.$1 == nomeProd);

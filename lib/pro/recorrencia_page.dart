@@ -264,7 +264,7 @@ class _RecorrenciaPageState extends State<RecorrenciaPage> {
             if (visitas.isEmpty)
               const Padding(
                 padding: EdgeInsets.all(16),
-                child: Text('Os números aparecem conforme os atendimentos forem concluídos (O.S. fechada ou horário marcado como concluído).'),
+                child: Text('Os números aparecem conforme os atendimentos forem concluídos (comanda fechada ou horário marcado como concluído).'),
               ),
             Wrap(spacing: 4, runSpacing: 4, children: [
               _kpi('Clientes atendidos', '${n.clientes}', Icons.people, ajuda: 'Clientes diferentes atendidos no período'),

@@ -150,7 +150,7 @@ class _AssinaturaProPageState extends State<AssinaturaProPage> {
       _AvisoLimite(plano: escolhido),
       _DetalhesAssinatura(cfg: cfg),
       for (final t in const [
-        'Todas as funções de gestão: agenda, O.S., caixa, estoque, financeiro e comissões',
+        'Todas as funções de gestão: agenda, comandas, caixa, estoque, financeiro e comissões',
         'O limite do plano conta barbeiros ativos (a mesma pessoa conta uma vez)',
         'App BarberBills grátis para seus clientes agendarem',
         'Barbeiros com plano próprio (R\$ 9,90) não pagam nada a mais para a barbearia',

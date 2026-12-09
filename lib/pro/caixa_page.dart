@@ -201,7 +201,7 @@ class _CaixaPageState extends State<CaixaPage> {
                   child: s.hasError
                       ? ErroTela(s.error)
                       : todos.isEmpty
-                          ? const Vazio('Nenhuma movimentação neste dia. As O.S. fechadas aparecem aqui.', icone: Icons.point_of_sale)
+                          ? const Vazio('Nenhuma movimentação neste dia. As comandas fechadas aparecem aqui.', icone: Icons.point_of_sale)
                           : ListView(children: [for (final d in todos) LinhaLancamento(doc: d)]),
                 ),
                 Padding(
@@ -210,7 +210,7 @@ class _CaixaPageState extends State<CaixaPage> {
                     _botaoRedondo(Icons.description_outlined, superficie2, const Color(0xFF6EA8FE), 'Relatório',
                         () => abrirTela(context, 'Relatório do contador', const FaturamentoPage())),
                     if (!fechado)
-                      _botaoRedondo(Icons.local_bar_outlined, tintAmarelo, const Color(0xFFB5651D), 'Venda de consumíveis',
+                      _botaoRedondo(Icons.local_bar_outlined, tintAmarelo, const Color(0xFFB5651D), 'Vender produto',
                           () => Navigator.push(context, MaterialPageRoute(builder: (_) => const VendaConsumiveisPage()))),
                     if (!fechado) _botaoRedondo(Icons.add, tintVerde, verdeOk, 'Entrada', () => _movimento(true)),
                     if (!fechado) _botaoRedondo(Icons.remove, tintVermelho, vermelho, 'Saída', () => _movimento(false)),
@@ -421,7 +421,7 @@ class _VendaConsumiveisPageState extends State<VendaConsumiveisPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Venda de consumíveis')),
+      appBar: AppBar(title: const Text('Vender produto')),
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: col('estoque_itens').orderBy('nome').snapshots(),
         builder: (c, s) {

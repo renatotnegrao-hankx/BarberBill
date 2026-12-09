@@ -26,7 +26,7 @@ String statusPagamento(Map<String, dynamic> ag) {
 
 bool agendamentoPago(Map<String, dynamic> ag) => statusPagamento(ag) == 'aprovado';
 
-/// Texto curto para a agenda, a O.S. e o cliente (null = nada a mostrar).
+/// Texto curto para a agenda, a comanda e o cliente (null = nada a mostrar).
 String? rotuloPagamento(Map<String, dynamic> ag) {
   switch (statusPagamento(ag)) {
     case 'aprovado':

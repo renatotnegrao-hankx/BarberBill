@@ -76,7 +76,7 @@ class _AgendaProPageState extends State<AgendaProPage> {
           if (!bloqueio && m['status'] == 'agendado' && !souBarbeiroApp)
             ListTile(
               leading: Icon(Icons.receipt_long, color: azulAcao),
-              title: Text(str(m['comandaId']).isEmpty ? 'Abrir O.S.' : 'Ver O.S.'),
+              title: Text(str(m['comandaId']).isEmpty ? 'Abrir comanda' : 'Ver comanda'),
               onTap: () async {
                 Navigator.pop(c);
                 var cid = str(m['comandaId']);

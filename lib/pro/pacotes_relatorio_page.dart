@@ -175,7 +175,7 @@ class _PacotesRelatorioPageState extends State<PacotesRelatorioPage> {
                 },
                 subtitulo: [
                   fmtDataHora(toDate(m['data'])!),
-                  if (m['osNumero'] != null) 'O.S. ${m['osNumero']}',
+                  if (m['osNumero'] != null) 'Comanda ${m['osNumero']}',
                   if (str(m['profissionalNome']).isNotEmpty) str(m['profissionalNome']),
                   '${toInt(m['creditos'])} crédito(s)',
                   if (str(m['tipo']) == 'consumo' || str(m['tipo']) == 'estorno')

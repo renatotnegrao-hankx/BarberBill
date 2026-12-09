@@ -56,7 +56,7 @@ bool ocupaHorario(Map<String, dynamic> m) => !const ['cancelado', 'faltou', 'rec
       StatusAg.bloqueio => (linhaCor, textoSuave, 'Bloqueado'),
     };
 
-/// Ações de um agendamento: O.S., remarcar, cancelar e conversar (o barbeiro não abre O.S. nem chat).
+/// Ações de um agendamento: Comanda, remarcar, cancelar e conversar (o barbeiro não abre comanda nem chat).
 Future<void> acoesAgendamento(BuildContext context, Doc d) async {
   final m = d.data();
   final bloqueio = m['tipo'] == 'bloqueio';
@@ -120,7 +120,7 @@ Future<void> acoesAgendamento(BuildContext context, Doc d) async {
         if (!bloqueio && (m['status'] == 'agendado' || m['status'] == 'em_atendimento') && !souBarbeiroApp)
           ListTile(
             leading: Icon(Icons.receipt_long, color: douradoTexto),
-            title: Text(str(m['comandaId']).isEmpty ? 'Abrir O.S.' : 'Ver O.S.'),
+            title: Text(str(m['comandaId']).isEmpty ? 'Abrir comanda' : 'Ver comanda'),
             onTap: () async {
               Navigator.pop(c);
               var cid = str(m['comandaId']);

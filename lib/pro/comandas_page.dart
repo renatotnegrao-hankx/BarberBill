@@ -10,7 +10,7 @@ import '../core/pagamento_app.dart';
 import '../core/util.dart';
 import '../core/widgets.dart';
 
-/// Total da O.S. (com descontos).
+/// Total da comanda (com descontos).
 double totalComanda(Map<String, dynamic> c) => OsService.total(c);
 
 const _statusOs = {
@@ -47,13 +47,13 @@ class _ComandasPageState extends State<ComandasPage> {
   Widget build(BuildContext context) {
     final hoje = inicioDia(DateTime.now());
     return Scaffold(
-      appBar: AppBar(title: const Text('Ordens de serviço (O.S.)')),
+      appBar: AppBar(title: const Text('Comandas')),
       floatingActionButton: FloatingActionButton.extended(
         heroTag: 'novaComanda',
         shape: const StadiumBorder(),
         onPressed: () => _nova(context),
         icon: const Icon(Icons.add),
-        label: const Text('Nova O.S.'),
+        label: const Text('Nova comanda'),
       ),
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: col('comandas').where('criadaEm', isGreaterThanOrEqualTo: Timestamp.fromDate(hoje.subtract(const Duration(days: 30)))).snapshots(),
@@ -75,7 +75,7 @@ class _ComandasPageState extends State<ComandasPage> {
             final quando = toDate(aberta ? m['criadaEm'] : m['fechadaEm']);
             return LinhaBorda(
               cor: (_statusOs[str(m['status'])] ?? ('', Colors.grey)).$2,
-              titulo: 'O.S. nº ${m['numero']} — ${str(m['clienteNome'])}',
+              titulo: 'Comanda nº ${m['numero']} — ${str(m['clienteNome'])}',
               subtitulo: [
                 if (str(m['profissionalNome']).isNotEmpty) str(m['profissionalNome']),
                 '${OsService.itensDe(m).length} item(ns)',
@@ -100,10 +100,10 @@ class _ComandasPageState extends State<ComandasPage> {
               ),
             ),
             const Secao('Abertas'),
-            if (abertas.isEmpty) Padding(padding: const EdgeInsets.all(16), child: Text('Nenhuma O.S. aberta.', style: TextStyle(color: textoSuave))),
+            if (abertas.isEmpty) Padding(padding: const EdgeInsets.all(16), child: Text('Nenhuma comanda aberta.', style: TextStyle(color: textoSuave))),
             for (final d in abertas) linha(d),
             const Secao('Fechadas (últimos 30 dias)'),
-            if (outras.isEmpty) Padding(padding: const EdgeInsets.all(16), child: Text('Nenhuma O.S. fechada.', style: TextStyle(color: textoSuave))),
+            if (outras.isEmpty) Padding(padding: const EdgeInsets.all(16), child: Text('Nenhuma comanda fechada.', style: TextStyle(color: textoSuave))),
             for (final d in outras) linha(d),
           ]);
         },
@@ -113,7 +113,7 @@ class _ComandasPageState extends State<ComandasPage> {
 }
 
 /// Ordem de serviço: cliente, barbeiro, itens consumidos, totais e os dois botões principais
-/// ("Lançar consumo" e "Fechar O.S.").
+/// ("Lançar consumo" e "Fechar comanda").
 class ComandaPage extends StatefulWidget {
   final String id;
   const ComandaPage({super.key, required this.id});
@@ -181,7 +181,7 @@ class _ComandaPageState extends State<ComandaPage> {
           ListTile(
               leading: const Icon(Icons.confirmation_number_outlined, color: Color(0xFF2FAE5D)),
               title: const Text('Serviço com crédito de pacote'),
-              subtitle: const Text('Cliente já tem pacote: usa um crédito (R\$ 0 na O.S.)'),
+              subtitle: const Text('Cliente já tem pacote: usa um crédito (R\$ 0 na comanda)'),
               onTap: () => Navigator.pop(ctx, 'credito')),
           ListTile(
               leading: const Icon(Icons.card_giftcard, color: Color(0xFFE69A1C)),
@@ -226,7 +226,7 @@ class _ComandaPageState extends State<ComandaPage> {
     await _editarItem(base, novo: true, avulso: tipo == 'avulso');
   }
 
-  /// Vender pacote: escolhe o pacote e o cliente (cadastro). Os créditos nascem ao fechar a O.S.
+  /// Vender pacote: escolhe o pacote e o cliente (cadastro). Os créditos nascem ao fechar a comanda
   Future<void> _venderPacote(Map<String, dynamic> c) async {
     final pacotes = (await col('pacotes').orderBy('nome').get()).docs.where((d) => d.data()['ativo'] != false).toList();
     if (!mounted) return;
@@ -242,7 +242,7 @@ class _ComandaPageState extends State<ComandaPage> {
         context,
         'Vender "${pac.data()['nome']}" para ${cli.$2} por ${brl(preco)}?\n'
         '$creditos crédito(s): ${itensPac.map((i) => '${i['qtd']}× ${i['nome']} (${brl(toDouble(i['valorCredito']))} cada)').join(', ')}.\n'
-        'O valor entra no caixa da barbearia ao fechar a O.S., e os créditos ficam no cadastro do cliente.',
+        'O valor entra no caixa da barbearia ao fechar a comanda, e os créditos ficam no cadastro do cliente.',
         ok: 'Lançar venda');
     if (!ok) return;
     await _seguro(() => OsService.salvarItem(widget.id, {
@@ -259,7 +259,7 @@ class _ComandaPageState extends State<ComandaPage> {
           'qtd': 1,
           'desconto': 0.0,
         }));
-    // se a O.S. ainda está "Sem cadastro", passa a ser do cliente escolhido
+    // se a comanda ainda está "Sem cadastro", passa a ser do cliente escolhido
     if (str(c['clienteNome']).isEmpty || c['clienteNome'] == 'Sem cadastro') await _ref.update({'clienteNome': cli.$2});
   }
 
@@ -313,12 +313,12 @@ class _ComandaPageState extends State<ComandaPage> {
     );
   }
 
-  /// Usar crédito de pacote: lista os pacotes com saldo (os do cliente da O.S. primeiro).
+  /// Usar crédito de pacote: lista os pacotes com saldo (os do cliente da comanda primeiro).
   Future<void> _usarCredito(Map<String, dynamic> c) async {
     final vendas = (await PacotesService.vendas.where('status', isEqualTo: 'ativo').get()).docs.where((d) => PacotesService.utilizavel(d.data())).toList();
     if (!mounted) return;
     if (vendas.isEmpty) return aviso(context, 'Nenhum cliente com crédito de pacote disponível.');
-    // créditos já lançados nesta O.S. (ainda não consumidos) contam no saldo
+    // créditos já lançados nesta comanda (ainda não consumidos) contam no saldo
     final lancados = <String, int>{};
     for (final i in OsService.itensDe(c).where(OsService.usaCredito)) {
       final k = '${i['pacoteVendaId']}|${i['servicoId']}';
@@ -336,7 +336,7 @@ class _ComandaPageState extends State<ComandaPage> {
         if (resta > 0) opcoes.add((v, it, resta));
       }
     }
-    if (opcoes.isEmpty) return aviso(context, 'Os créditos disponíveis já foram lançados nesta O.S.');
+    if (opcoes.isEmpty) return aviso(context, 'Os créditos disponíveis já foram lançados nesta comanda.');
     var busca = '';
     final esc = await showModalBottomSheet<(Doc, Map<String, dynamic>, int)>(
       context: context,
@@ -413,8 +413,8 @@ class _ComandaPageState extends State<ComandaPage> {
   /// Quantidade, preço unitário, desconto e barbeiro do item; mostra o subtotal na hora.
   Future<void> _editarItem(Map<String, dynamic> item, {bool novo = false, bool avulso = false}) async {
     if (item['tipo'] == 'pacote') {
-      // venda de pacote: só dá para tirar da O.S. (o preço é o do pacote)
-      if (await confirmar(context, 'Tirar "${item['nome']}" desta O.S.?', ok: 'Tirar')) {
+      // venda de pacote: só dá para tirar da comanda (o preço é o do pacote)
+      if (await confirmar(context, 'Tirar "${item['nome']}" desta comanda?', ok: 'Tirar')) {
         await _seguro(() => OsService.removerItem(widget.id, item['k']));
       }
       return;
@@ -446,7 +446,7 @@ class _ComandaPageState extends State<ComandaPage> {
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(color: tintVerde, borderRadius: BorderRadius.circular(10)),
                   child: Text('Pago com 1 crédito do pacote "${item['pacoteNome']}" (valor do crédito ${brl(toDouble(item['valorCredito']))}). '
-                      'Cobrado R\$ 0,00 na O.S. O crédito só é usado quando a O.S. for fechada.'),
+                      'Cobrado R\$ 0,00 na comanda. O crédito só é usado quando a comanda for fechada.'),
                 )
               else ...[
                 Row(children: [
@@ -508,7 +508,7 @@ class _ComandaPageState extends State<ComandaPage> {
     await _seguro(() => OsService.salvarItem(widget.id, novoItem));
   }
 
-  /// Botão 2 — Fechar O.S.
+  /// Botão 2 — Fechar comanda
   Future<void> _fechar(Map<String, dynamic> c) async {
     if (OsService.itensDe(c).isEmpty) return aviso(context, 'Lance pelo menos um serviço ou produto antes de fechar.');
     String forma = formasPagamento.contains(str(c['formaPagamento'])) ? str(c['formaPagamento']) : 'Pix';
@@ -530,7 +530,7 @@ class _ComandaPageState extends State<ComandaPage> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setS) => AlertDialog(
-          title: Text('Fechar O.S. nº ${c['numero']}'),
+          title: Text('Fechar comanda nº ${c['numero']}'),
           content: SingleChildScrollView(
            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('Total: ${brl(total)}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
@@ -555,7 +555,7 @@ class _ComandaPageState extends State<ComandaPage> {
             if (forma == 'Pix' && codigoPix != null) ...[
               Center(child: PixQrCard(codigo: codigoPix, valor: total, chave: cfg.chavePix)),
               const SizedBox(height: 6),
-              Text('Mostre o QR code ao cliente. Feche a O.S. depois de conferir o Pix na sua conta.',
+              Text('Mostre o QR code ao cliente. Feche a comanda depois de conferir o Pix na sua conta.',
                   style: TextStyle(color: textoSuave, fontSize: 13)),
               espaco,
             ],
@@ -571,13 +571,13 @@ class _ComandaPageState extends State<ComandaPage> {
               espaco,
             ],
             Text('Ao fechar, o valor entra no caixa, os produtos saem do estoque e as comissões são lançadas. '
-                'Depois de fechada, a O.S. não pode ser alterada (só estornada).',
+                'Depois de fechada, a comanda não pode ser alterada (só estornada).',
                 style: TextStyle(color: textoSuave, fontSize: 13)),
            ]),
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Voltar')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Fechar O.S.')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Fechar comanda')),
           ],
         ),
       ),
@@ -587,7 +587,7 @@ class _ComandaPageState extends State<ComandaPage> {
     try {
       final lancado = await OsService.fechar(widget.id, formaPagamento: forma);
       if (!mounted) return;
-      aviso(context, 'O.S. fechada: ${brl(lancado)} lançado no caixa.');
+      aviso(context, 'Comanda fechada: ${brl(lancado)} lançado no caixa.');
     } catch (e) {
       if (mounted) aviso(context, e.toString().replaceFirst('Exception: ', ''));
     } finally {
@@ -600,7 +600,7 @@ class _ComandaPageState extends State<ComandaPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Estornar O.S. nº ${c['numero']}?'),
+        title: Text('Estornar comanda nº ${c['numero']}?'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           Text('Será lançada uma saída de ${brl(toDouble(c['total']))} no caixa, os produtos voltam ao estoque e as comissões são descontadas. '
               'O lançamento original continua no histórico.'),
@@ -616,7 +616,7 @@ class _ComandaPageState extends State<ComandaPage> {
     if (ok != true) return;
     await _seguro(() async {
       await OsService.estornar(widget.id, motivo: motivo.text.trim());
-      if (mounted) aviso(context, 'O.S. estornada.');
+      if (mounted) aviso(context, 'Comanda estornada.');
     });
   }
 
@@ -641,14 +641,14 @@ class _ComandaPageState extends State<ComandaPage> {
         final aberta = c?['status'] == 'aberta';
         return Scaffold(
           appBar: AppBar(
-            title: Text(c == null ? 'O.S.' : 'O.S. nº ${c['numero']}'),
+            title: Text(c == null ? 'Comandas' : 'Comanda nº ${c['numero']}'),
             actions: [
               if (aberta && OsService.itensDe(c!).isEmpty)
                 IconButton(
-                  tooltip: 'Excluir O.S. vazia',
+                  tooltip: 'Excluir comanda vazia',
                   icon: const Icon(Icons.delete_outline, color: vermelho),
                   onPressed: () async {
-                    if (await confirmar(context, 'Excluir esta O.S.?', ok: 'Excluir')) {
+                    if (await confirmar(context, 'Excluir esta comanda?', ok: 'Excluir')) {
                       final ag = str(c['agendamentoId']);
                       await _ref.delete();
                       if (ag.isNotEmpty) await col('agendamentos').doc(ag).update({'comandaId': null});
@@ -659,7 +659,7 @@ class _ComandaPageState extends State<ComandaPage> {
             ],
           ),
           body: c == null
-              ? (s.hasData ? const Vazio('O.S. não encontrada.') : const Center(child: CircularProgressIndicator()))
+              ? (s.hasData ? const Vazio('Comanda não encontrada.') : const Center(child: CircularProgressIndicator()))
               : _corpo(c, aberta),
         );
       },
@@ -721,7 +721,7 @@ class _ComandaPageState extends State<ComandaPage> {
                 decoration: BoxDecoration(color: superficie, borderRadius: BorderRadius.circular(14), border: Border.all(color: linhaCor)),
                 child: Column(children: [
                   Row(children: [
-                    Expanded(child: Text('O.S. nº ${c['numero']}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18))),
+                    Expanded(child: Text('Comanda nº ${c['numero']}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18))),
                     seloStatusOs(str(c['status'])),
                   ]),
                   const SizedBox(height: 4),
@@ -779,7 +779,7 @@ class _ComandaPageState extends State<ComandaPage> {
                         style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
                         onPressed: _salvando ? null : () => _fechar(c),
                         icon: const Icon(Icons.lock_outline),
-                        label: const Text('Fechar O.S.'),
+                        label: const Text('Fechar comanda'),
                       ),
                     ),
                   ])
@@ -790,7 +790,7 @@ class _ComandaPageState extends State<ComandaPage> {
                       style: OutlinedButton.styleFrom(foregroundColor: vermelho),
                       onPressed: () => _estornar(c),
                       icon: const Icon(Icons.undo),
-                      label: const Text('Estornar O.S.'),
+                      label: const Text('Estornar comanda'),
                     ),
                   ),
               ]),

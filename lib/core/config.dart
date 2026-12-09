@@ -161,7 +161,7 @@ class AppConfig {
   final String endereco;
   final String cnpj;
   final String razaoSocial;
-  final String chavePix; // chave Pix da barbearia (QR code ao fechar O.S.)
+  final String chavePix; // chave Pix da barbearia (QR code ao fechar comanda)
   final String pixNome; // nome do recebedor no Pix
   final String pixCidade; // cidade do recebedor no Pix
   final String pagamentoApp; // pagamento antecipado pelo app: desligado | opcional | obrigatorio
