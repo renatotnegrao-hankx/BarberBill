@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../core/agenda_service.dart';
 import '../core/config.dart';
 import '../core/os_service.dart';
+import '../core/pacotes_service.dart';
 import '../core/pix_qr.dart';
 import '../core/pagamento_app.dart';
 import '../core/util.dart';
@@ -177,6 +178,16 @@ class _ComandaPageState extends State<ComandaPage> {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           const ListTile(title: Text('Lançar consumo', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17))),
           ListTile(leading: const Icon(Icons.content_cut, color: Color(0xFFC38BD8)), title: const Text('Serviço'), onTap: () => Navigator.pop(ctx, 'servico')),
+          ListTile(
+              leading: const Icon(Icons.confirmation_number_outlined, color: Color(0xFF2FAE5D)),
+              title: const Text('Serviço com crédito de pacote'),
+              subtitle: const Text('Cliente já tem pacote: usa um crédito (R\$ 0 na O.S.)'),
+              onTap: () => Navigator.pop(ctx, 'credito')),
+          ListTile(
+              leading: const Icon(Icons.card_giftcard, color: Color(0xFFE69A1C)),
+              title: const Text('Vender pacote'),
+              subtitle: const Text('Os créditos ficam no cadastro do cliente'),
+              onTap: () => Navigator.pop(ctx, 'pacote')),
           ListTile(leading: const Icon(Icons.shopping_bag_outlined, color: Color(0xFF6EA8FE)), title: const Text('Produto do estoque'), onTap: () => Navigator.pop(ctx, 'produto')),
           ListTile(leading: const Icon(Icons.volunteer_activism_outlined, color: verdeOk), title: const Text('Gorjeta'), onTap: () => Navigator.pop(ctx, 'gorjeta')),
           ListTile(leading: const Icon(Icons.edit_note), title: const Text('Item avulso (digitar)'), onTap: () => Navigator.pop(ctx, 'avulso')),
@@ -184,6 +195,8 @@ class _ComandaPageState extends State<ComandaPage> {
       ),
     );
     if (tipo == null || !mounted) return;
+    if (tipo == 'pacote') return _venderPacote(c);
+    if (tipo == 'credito') return _usarCredito(c);
     Map<String, dynamic>? base;
     if (tipo == 'servico') {
       final servs = (await col('servicos').orderBy('nome').get()).docs.where((d) => d.data()['ativo'] != false).toList();
@@ -213,6 +226,173 @@ class _ComandaPageState extends State<ComandaPage> {
     await _editarItem(base, novo: true, avulso: tipo == 'avulso');
   }
 
+  /// Vender pacote: escolhe o pacote e o cliente (cadastro). Os créditos nascem ao fechar a O.S.
+  Future<void> _venderPacote(Map<String, dynamic> c) async {
+    final pacotes = (await col('pacotes').orderBy('nome').get()).docs.where((d) => d.data()['ativo'] != false).toList();
+    if (!mounted) return;
+    if (pacotes.isEmpty) return aviso(context, 'Cadastre os pacotes em Menu › Serviços e pacotes.');
+    final pac = await _escolher(pacotes, 'Pacote', (m) => brl(toDouble(m['preco'])));
+    if (pac == null || !mounted) return;
+    final cli = await _escolherCliente(str(c['clienteNome']));
+    if (cli == null || !mounted) return;
+    final preco = toDouble(pac.data()['preco']);
+    final itensPac = PacotesService.itensComValor(pac.data(), preco);
+    final creditos = itensPac.fold<int>(0, (a, i) => a + toInt(i['qtd']));
+    final ok = await confirmar(
+        context,
+        'Vender "${pac.data()['nome']}" para ${cli.$2} por ${brl(preco)}?\n'
+        '$creditos crédito(s): ${itensPac.map((i) => '${i['qtd']}× ${i['nome']} (${brl(toDouble(i['valorCredito']))} cada)').join(', ')}.\n'
+        'O valor entra no caixa da barbearia ao fechar a O.S., e os créditos ficam no cadastro do cliente.',
+        ok: 'Lançar venda');
+    if (!ok) return;
+    await _seguro(() => OsService.salvarItem(widget.id, {
+          'tipo': 'pacote',
+          'nome': 'Pacote ${pac.data()['nome']}',
+          'pacoteId': pac.id,
+          'pacoteNome': str(pac.data()['nome']),
+          'pacoteItens': itensPac,
+          'validadeDias': toInt(pac.data()['validadeDias']),
+          'clienteVendaId': cli.$1,
+          'clienteVendaNome': cli.$2,
+          'clienteVendaTelefone': cli.$3,
+          'valor': preco,
+          'qtd': 1,
+          'desconto': 0.0,
+        }));
+    // se a O.S. ainda está "Sem cadastro", passa a ser do cliente escolhido
+    if (str(c['clienteNome']).isEmpty || c['clienteNome'] == 'Sem cadastro') await _ref.update({'clienteNome': cli.$2});
+  }
+
+  /// Escolhe um cliente do cadastro (id, nome, telefone) ou cadastra na hora.
+  Future<(String, String, String)?> _escolherCliente(String sugestao) async {
+    final docs = (await col('clientes').orderBy('nome').get()).docs;
+    if (!mounted) return null;
+    var busca = sugestao == 'Sem cadastro' ? '' : sugestao;
+    return showModalBottomSheet<(String, String, String)>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setS) {
+        final f = docs.where((d) => busca.isEmpty || str(d.data()['nome']).toLowerCase().contains(busca.toLowerCase())).take(40).toList();
+        return SafeArea(
+          child: Padding(
+            padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .8),
+              child: ListView(shrinkWrap: true, children: [
+                const ListTile(title: Text('Cliente do pacote', style: TextStyle(fontWeight: FontWeight.w700))),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: TextFormField(
+                    initialValue: busca,
+                    decoration: rotulo('Buscar ou digitar o nome').copyWith(prefixIcon: const Icon(Icons.search)),
+                    onChanged: (v) => setS(() => busca = v.trim()),
+                  ),
+                ),
+                for (final d in f)
+                  ListTile(
+                    leading: const Icon(Icons.person_outline),
+                    title: Text(str(d.data()['nome'])),
+                    subtitle: str(d.data()['telefone']).isEmpty ? null : Text(str(d.data()['telefone'])),
+                    onTap: () => Navigator.pop(ctx, (d.id, str(d.data()['nome']), str(d.data()['telefone']))),
+                  ),
+                if (busca.isNotEmpty && !docs.any((d) => str(d.data()['nome']).toLowerCase() == busca.toLowerCase()))
+                  ListTile(
+                    leading: const Icon(Icons.person_add_alt),
+                    title: Text('Cadastrar "$busca"'),
+                    onTap: () async {
+                      final r = await col('clientes').add({'nome': busca, 'telefone': '', 'criadoEm': FieldValue.serverTimestamp()});
+                      if (ctx.mounted) Navigator.pop(ctx, (r.id, busca, ''));
+                    },
+                  ),
+              ]),
+            ),
+          ),
+        );
+      }),
+    );
+  }
+
+  /// Usar crédito de pacote: lista os pacotes com saldo (os do cliente da O.S. primeiro).
+  Future<void> _usarCredito(Map<String, dynamic> c) async {
+    final vendas = (await PacotesService.vendas.where('status', isEqualTo: 'ativo').get()).docs.where((d) => PacotesService.utilizavel(d.data())).toList();
+    if (!mounted) return;
+    if (vendas.isEmpty) return aviso(context, 'Nenhum cliente com crédito de pacote disponível.');
+    // créditos já lançados nesta O.S. (ainda não consumidos) contam no saldo
+    final lancados = <String, int>{};
+    for (final i in OsService.itensDe(c).where(OsService.usaCredito)) {
+      final k = '${i['pacoteVendaId']}|${i['servicoId']}';
+      lancados[k] = (lancados[k] ?? 0) + OsService.qtdItem(i).round();
+    }
+    final nomeOs = str(c['clienteNome']).toLowerCase();
+    vendas.sort((a, b) {
+      final x = (str(a.data()['clienteNome']).toLowerCase() == nomeOs ? 0 : 1) - (str(b.data()['clienteNome']).toLowerCase() == nomeOs ? 0 : 1);
+      return x != 0 ? x : str(a.data()['clienteNome']).compareTo(str(b.data()['clienteNome']));
+    });
+    final opcoes = <(Doc, Map<String, dynamic>, int)>[];
+    for (final v in vendas) {
+      for (final it in PacotesService.itensDe(v.data())) {
+        final resta = toInt(it['qtd']) - toInt(it['usados']) - (lancados['${v.id}|${it['servicoId']}'] ?? 0);
+        if (resta > 0) opcoes.add((v, it, resta));
+      }
+    }
+    if (opcoes.isEmpty) return aviso(context, 'Os créditos disponíveis já foram lançados nesta O.S.');
+    var busca = '';
+    final esc = await showModalBottomSheet<(Doc, Map<String, dynamic>, int)>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setS) {
+        final f = opcoes.where((o) => busca.isEmpty || '${o.$1.data()['clienteNome']} ${o.$1.data()['pacoteNome']}'.toLowerCase().contains(busca.toLowerCase())).toList();
+        return SafeArea(
+          child: Padding(
+            padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .8),
+              child: ListView(shrinkWrap: true, children: [
+                const ListTile(title: Text('Crédito de pacote', style: TextStyle(fontWeight: FontWeight.w700))),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: TextField(
+                    decoration: rotulo('Buscar cliente ou pacote').copyWith(prefixIcon: const Icon(Icons.search)),
+                    onChanged: (v) => setS(() => busca = v.trim()),
+                  ),
+                ),
+                for (final o in f)
+                  ListTile(
+                    leading: const Icon(Icons.confirmation_number_outlined, color: verdeOk),
+                    title: Text('${o.$1.data()['clienteNome']} — ${o.$2['nome']}'),
+                    subtitle: Text('${o.$1.data()['pacoteNome']} • restam ${o.$3} crédito(s)'
+                        '${toDate(o.$1.data()['validadeAte']) != null ? ' • vale até ${fmtData(toDate(o.$1.data()['validadeAte'])!)}' : ''}'),
+                    trailing: Text(brl(toDouble(o.$2['valorCredito']))),
+                    onTap: () => Navigator.pop(ctx, o),
+                  ),
+              ]),
+            ),
+          ),
+        );
+      }),
+    );
+    if (esc == null || !mounted) return;
+    final (venda, it, _) = esc;
+    final item = <String, dynamic>{
+      'tipo': 'servico',
+      'nome': '${it['nome']} (pacote)',
+      'servicoId': str(it['servicoId']),
+      'servicoNome': str(it['nome']),
+      'pacoteVendaId': venda.id,
+      'pacoteNome': str(venda.data()['pacoteNome']),
+      'valorCredito': toDouble(it['valorCredito']),
+      'valor': 0.0,
+      'qtd': 1,
+      'desconto': 0.0,
+      'profissionalId': str(c['profissionalId']),
+      'profissionalNome': str(c['profissionalNome']),
+    };
+    await _editarItem(item, novo: true);
+    if (str(c['clienteNome']).isEmpty || c['clienteNome'] == 'Sem cadastro') await _ref.update({'clienteNome': str(venda.data()['clienteNome'])});
+  }
+
   Future<Doc?> _escolher(List<Doc> docs, String titulo, String Function(Map<String, dynamic>) detalhe) => showModalBottomSheet<Doc>(
         context: context,
         isScrollControlled: true,
@@ -232,6 +412,14 @@ class _ComandaPageState extends State<ComandaPage> {
 
   /// Quantidade, preço unitário, desconto e barbeiro do item; mostra o subtotal na hora.
   Future<void> _editarItem(Map<String, dynamic> item, {bool novo = false, bool avulso = false}) async {
+    if (item['tipo'] == 'pacote') {
+      // venda de pacote: só dá para tirar da O.S. (o preço é o do pacote)
+      if (await confirmar(context, 'Tirar "${item['nome']}" desta O.S.?', ok: 'Tirar')) {
+        await _seguro(() => OsService.removerItem(widget.id, item['k']));
+      }
+      return;
+    }
+    final credito = OsService.usaCredito(item);
     final profs = (item['tipo'] == 'servico' || item['tipo'] == 'gorjeta') ? await _profs() : <Doc>[];
     if (!mounted) return;
     final nome = TextEditingController(text: str(item['nome']));
@@ -253,19 +441,28 @@ class _ComandaPageState extends State<ComandaPage> {
               else
                 Align(alignment: Alignment.centerLeft, child: Text(str(item['nome']), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
               espaco,
-              Row(children: [
-                Expanded(
-                  child: TextField(controller: qtd, keyboardType: tecladoValor, decoration: rotulo('Quantidade'), onChanged: (_) => setS(() {})),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  flex: 2,
-                  child: TextField(
-                      controller: preco, keyboardType: tecladoValor, decoration: rotulo('Preço unitário', prefixo: r'R$ '), onChanged: (_) => setS(() {})),
-                ),
-              ]),
-              espaco,
-              TextField(controller: desc, keyboardType: tecladoValor, decoration: rotulo('Desconto (opcional)', prefixo: r'R$ '), onChanged: (_) => setS(() {})),
+              if (credito)
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(color: tintVerde, borderRadius: BorderRadius.circular(10)),
+                  child: Text('Pago com 1 crédito do pacote "${item['pacoteNome']}" (valor do crédito ${brl(toDouble(item['valorCredito']))}). '
+                      'Cobrado R\$ 0,00 na O.S. O crédito só é usado quando a O.S. for fechada.'),
+                )
+              else ...[
+                Row(children: [
+                  Expanded(
+                    child: TextField(controller: qtd, keyboardType: tecladoValor, decoration: rotulo('Quantidade'), onChanged: (_) => setS(() {})),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    flex: 2,
+                    child: TextField(
+                        controller: preco, keyboardType: tecladoValor, decoration: rotulo('Preço unitário', prefixo: r'R$ '), onChanged: (_) => setS(() {})),
+                  ),
+                ]),
+                espaco,
+                TextField(controller: desc, keyboardType: tecladoValor, decoration: rotulo('Desconto (opcional)', prefixo: r'R$ '), onChanged: (_) => setS(() {})),
+              ],
               if (profs.isNotEmpty) ...[
                 espaco,
                 DropdownButtonFormField<String>(
@@ -293,9 +490,9 @@ class _ComandaPageState extends State<ComandaPage> {
     );
     if (res == 'remover') return _seguro(() => OsService.removerItem(widget.id, item['k']));
     if (res != 'ok') return;
-    final q = parseNum(qtd.text);
-    final v = parseNum(preco.text);
-    if (q <= 0 || v <= 0) {
+    final q = credito ? 1.0 : parseNum(qtd.text);
+    final v = credito ? 0.0 : parseNum(preco.text);
+    if (!credito && (q <= 0 || v <= 0)) {
       if (mounted) aviso(context, 'Informe quantidade e preço maiores que zero.');
       return;
     }
@@ -303,7 +500,7 @@ class _ComandaPageState extends State<ComandaPage> {
       ..['nome'] = nome.text.trim().isEmpty ? (str(item['nome']).isEmpty ? 'Item avulso' : str(item['nome'])) : nome.text.trim()
       ..['qtd'] = q
       ..['valor'] = v
-      ..['desconto'] = parseNum(desc.text).clamp(0, q * v).toDouble();
+      ..['desconto'] = credito ? 0.0 : parseNum(desc.text).clamp(0, q * v).toDouble();
     if (profs.isNotEmpty) {
       novoItem['profissionalId'] = profId;
       novoItem['profissionalNome'] = str(profs.firstWhere((p) => p.id == profId).data()['nome']);
@@ -473,6 +670,7 @@ class _ComandaPageState extends State<ComandaPage> {
     final itens = OsService.itensDe(c);
     final servicos = itens.where((i) => i['tipo'] == 'servico' || i['tipo'] == 'gorjeta').toList();
     final produtos = itens.where((i) => i['tipo'] == 'produto').toList();
+    final pacotes = itens.where((i) => i['tipo'] == 'pacote').toList();
     final sub = aberta ? OsService.subtotal(c) : toDouble(c['subtotal'] ?? OsService.subtotal(c));
     final desc = aberta ? OsService.desconto(c) : toDouble(c['desconto'] ?? OsService.desconto(c));
     final tot = aberta ? OsService.total(c) : toDouble(c['total']);
@@ -494,7 +692,9 @@ class _ComandaPageState extends State<ComandaPage> {
                       Text(str(i['nome']), style: const TextStyle(fontWeight: FontWeight.w700)),
                       Text(
                         [
-                          '${fmtNum(OsService.qtdItem(i))} × ${brl(toDouble(i['valor']))}',
+                          if (OsService.usaCredito(i)) 'crédito do pacote ${str(i['pacoteNome'])} (vale ${brl(toDouble(i['valorCredito']))})'
+                          else if (i['tipo'] == 'pacote') 'para ${str(i['clienteVendaNome'])} • ${toInt(((i['pacoteItens'] as List?) ?? []).fold<int>(0, (a, x) => a + toInt((x as Map)['qtd'])))} crédito(s)'
+                          else '${fmtNum(OsService.qtdItem(i))} × ${brl(toDouble(i['valor']))}',
                           if (OsService.descontoItem(i) > 0) 'desconto ${brl(OsService.descontoItem(i))}',
                           if (str(i['profissionalNome']).isNotEmpty) str(i['profissionalNome']),
                         ].join(' • '),
@@ -536,6 +736,7 @@ class _ComandaPageState extends State<ComandaPage> {
               ),
               tabela('Serviços realizados', servicos),
               tabela('Produtos consumidos', produtos),
+              if (pacotes.isNotEmpty) tabela('Pacotes vendidos', pacotes),
             ]),
           ),
         ),

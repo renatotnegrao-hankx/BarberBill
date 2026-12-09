@@ -8,10 +8,19 @@ import '../core/config.dart';
 import '../core/planos.dart';
 import '../core/util.dart';
 import '../core/widgets.dart';
+import '../core/perfil.dart' show irParaSitePublico;
 import '../pro/admin_saas_page.dart' show AdminSistemaPage, souAdminSistema;
 
 /// Financeiro do dono do BarberBills (só administradores leem e gravam — veja firestore.rules).
 CollectionReference<Map<String, dynamic>> get finAdminRef => db.collection('admin_financeiro');
+
+/// Sair da área restrita: encerra a sessão e vai para a página pública do site.
+Future<void> _sair() async {
+  try {
+    await auth.signOut();
+  } catch (_) {}
+  irParaSitePublico();
+}
 
 /// Lança no financeiro do administrador (usado também pelo painel de barbearias ao registrar Pix).
 Future<void> lancarFinanceiroAdmin({
@@ -153,7 +162,7 @@ class _PainelAdminGateState extends State<PainelAdminGate> {
                 body: _cartao([
                   Text('A conta ${u.email} não tem acesso ao painel do administrador.', textAlign: TextAlign.center),
                   const SizedBox(height: 16),
-                  OutlinedButton(onPressed: () => auth.signOut(), child: const Text('Sair e entrar com outra conta')),
+                  OutlinedButton(onPressed: _sair, child: const Text('Sair')),
                 ]),
               );
             }
@@ -202,7 +211,7 @@ class _PainelAdminPageState extends State<PainelAdminPage> {
             padding: const EdgeInsets.only(top: 24),
             child: Column(children: [
               Text(str(auth.currentUser?.email), style: TextStyle(color: textoSuave, fontSize: 12)),
-              TextButton.icon(onPressed: () => auth.signOut(), icon: const Icon(Icons.logout, size: 18), label: const Text('Sair')),
+              TextButton.icon(onPressed: _sair, icon: const Icon(Icons.logout, size: 18), label: const Text('Sair')),
             ]),
           ),
           destinations: [for (final a in _abas) NavigationRailDestination(icon: Icon(a.$1), label: Text(a.$2))],

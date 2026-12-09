@@ -1,7 +1,9 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'config.dart';
+import 'navegar_stub.dart' if (dart.library.js_interop) 'navegar_web.dart';
 import 'util.dart' show auth;
 import 'widgets.dart';
 
@@ -335,6 +337,20 @@ Future<void> sairDaConta() async {
   try {
     await auth.signOut();
   } catch (_) {}
+  irParaSitePublico();
+}
+
+/// No site (navegador), depois de sair leva à página pública https://www.barberbills.com.br/.
+/// A página é trocada sem ficar no histórico, então o "voltar" não retorna para a área logada
+/// (e a sessão já foi encerrada: qualquer tela protegida pede login de novo). No app do celular não faz nada.
+/// Nos testes automáticos (?emulador=1) recarrega o próprio app com ?saiu=1, para não sair para a internet.
+void irParaSitePublico() {
+  if (!kIsWeb) return;
+  final b = Uri.base;
+  final destino = b.queryParameters['emulador'] == '1'
+      ? b.removeFragment().replace(queryParameters: {...b.queryParameters, 'saiu': '1'}).toString()
+      : 'https://www.barberbills.com.br/';
+  substituirPagina(destino);
 }
 
 /// Menu principal: aparece depois da abertura e pergunta quem é a pessoa.

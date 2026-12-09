@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../chat/chat_pages.dart';
 import '../core/config.dart';
+import '../core/pacotes_service.dart';
 import '../core/util.dart';
 import '../core/widgets.dart';
 
@@ -126,6 +127,14 @@ class _ClientesPageState extends State<ClientesPage> {
             },
           ),
           ListTile(
+            leading: const Icon(Icons.card_giftcard),
+            title: const Text('Pacotes e créditos'),
+            onTap: () {
+              Navigator.pop(c);
+              abrirTela(context, 'Pacotes de ${str(m['nome'])}', _PacotesCliente(id: d.id));
+            },
+          ),
+          ListTile(
             leading: const Icon(Icons.history),
             title: const Text('Histórico de atendimentos'),
             onTap: () {
@@ -232,6 +241,44 @@ class _Historico extends StatelessWidget {
                 _ => 'Agendado',
               }}'),
               trailing: Text(brl(toDouble(d.data()['valor']))),
+            ),
+        ]);
+      },
+    );
+  }
+}
+
+/// Pacotes do cliente: saldo de cada serviço, validade e o histórico de usos.
+class _PacotesCliente extends StatelessWidget {
+  final String id;
+  const _PacotesCliente({required this.id});
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<List<Doc>>(
+      future: () async {
+        final a = (await PacotesService.vendas.where('clienteId', isEqualTo: id).get()).docs;
+        final b = (await PacotesService.vendas.where('clienteUid', isEqualTo: id).get()).docs;
+        final m = {for (final d in [...a, ...b]) d.id: d};
+        return m.values.toList()..sort((x, y) => toDate(y.data()['vendidoEm'])!.compareTo(toDate(x.data()['vendidoEm'])!));
+      }(),
+      builder: (c, s) {
+        if (s.hasError) return ErroTela(s.error);
+        if (!s.hasData) return const Center(child: CircularProgressIndicator());
+        if (s.data!.isEmpty) return const Vazio('Este cliente ainda não comprou pacotes. Venda pela O.S. (Lançar consumo › Vender pacote).', icone: Icons.card_giftcard);
+        return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
+          for (final d in s.data!)
+            Card(
+              child: ListTile(
+                leading: Icon(Icons.card_giftcard, color: PacotesService.utilizavel(d.data()) ? verdeOk : textoSuave),
+                title: Text('${d.data()['pacoteNome']} — ${PacotesService.saldo(d.data())} de ${PacotesService.creditosTotais(d.data())} crédito(s)',
+                    style: const TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: Text('${PacotesService.resumoSaldo(d.data())}\n'
+                    'Comprado em ${fmtData(toDate(d.data()['vendidoEm'])!)} por ${brl(toDouble(d.data()['valorVenda']))} (O.S. ${d.data()['osNumero']})'
+                    '${toDate(d.data()['validadeAte']) != null ? ' • ${PacotesService.vencido(d.data()) ? 'venceu' : 'vale até'} ${fmtData(toDate(d.data()['validadeAte'])!)}' : ''}'
+                    '${d.data()['status'] == 'estornado' ? ' • ESTORNADO' : (d.data()['status'] == 'esgotado' ? ' • todos os créditos usados' : '')}'),
+                isThreeLine: true,
+              ),
             ),
         ]);
       },

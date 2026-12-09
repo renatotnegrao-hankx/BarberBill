@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import 'pacotes_service.dart';
 import 'util.dart';
 
 /// Regras das Ordens de Serviço (O.S.).
@@ -8,7 +9,8 @@ import 'util.dart';
 /// - a O.S. passa para "fechada" (uma O.S. fechada nunca é fechada de novo);
 /// - entra UMA movimentação no caixa (lançamento "os_<id>", ligado à O.S.);
 /// - sai do estoque cada produto vendido e cada material ligado ao serviço (movimentos "os_<id>_...");
-/// - gera a comissão de cada barbeiro (comissões "os_<id>_...").
+/// - gera a comissão de cada barbeiro (comissões "os_<id>_...");
+/// - pacotes: cria os créditos do pacote vendido e consome os créditos usados (veja pacotes_service.dart).
 /// Os IDs fixos impedem lançamentos em dobro mesmo se o botão for tocado duas vezes.
 class OsService {
   /// Quantidade de um item (mínimo 1).
@@ -34,6 +36,12 @@ class OsService {
     }
     return l;
   }
+
+  /// Item pago com crédito de pacote (cobrado R$ 0 na O.S.).
+  static bool usaCredito(Map i) => str(i['pacoteVendaId']).isNotEmpty;
+
+  /// Base da comissão: o valor do item ou, se pago com crédito, o valor proporcional do crédito.
+  static double baseComissao(Map i) => usaCredito(i) ? r2(toDouble(i['valorCredito']) * qtdItem(i)) : totalItem(i);
 
   static double subtotal(Map<String, dynamic> c) => r2(itensDe(c).fold<double>(0, (a, i) => a + brutoItem(i)));
   static double desconto(Map<String, dynamic> c) => r2(itensDe(c).fold<double>(0, (a, i) => a + descontoItem(i)));
@@ -91,17 +99,57 @@ class OsService {
       final jaLancado = await t.get(lancRef);
       if (jaLancado.exists) throw Exception('Esta O.S. já está no caixa.');
 
+      // Pacotes: todas as leituras antes das gravações (regra das transações).
+      final vendasUsadas = <String, Map<String, dynamic>>{};
+      for (final id in itens.where(usaCredito).map((i) => str(i['pacoteVendaId'])).toSet()) {
+        final v = await t.get(PacotesService.vendas.doc(id));
+        if (!v.exists) throw Exception('Pacote do cliente não encontrado.');
+        vendasUsadas[id] = v.data()!;
+      }
+      for (final i in itens.where(usaCredito)) {
+        if ((await t.get(PacotesService.movs.doc('os_${comandaId}_${i['k']}'))).exists) {
+          throw Exception('Este crédito de pacote já foi consumido.');
+        }
+      }
+      for (final i in itens.where((i) => i['tipo'] == 'pacote')) {
+        if ((await t.get(PacotesService.vendas.doc('os_${comandaId}_${i['k']}'))).exists) {
+          throw Exception('Este pacote já foi vendido.');
+        }
+      }
+      // Confere o saldo de cada serviço do pacote (nunca fica negativo).
+      final usoPorVenda = <String, Map<String, int>>{};
+      for (final i in itens.where(usaCredito)) {
+        final m = usoPorVenda.putIfAbsent(str(i['pacoteVendaId']), () => {});
+        m[str(i['servicoId'])] = (m[str(i['servicoId'])] ?? 0) + qtdItem(i).round();
+      }
+      for (final e in usoPorVenda.entries) {
+        final v = vendasUsadas[e.key]!;
+        if (v['status'] != 'ativo') throw Exception('O pacote "${v['pacoteNome']}" não está mais ativo.');
+        if (PacotesService.vencido(v)) throw Exception('O pacote "${v['pacoteNome']}" venceu em ${fmtData(toDate(v['validadeAte'])!)}.');
+        for (final u in e.value.entries) {
+          final it = PacotesService.itensDe(v).where((x) => x['servicoId'] == u.key).toList();
+          final resta = it.isEmpty ? 0 : toInt(it.first['qtd']) - toInt(it.first['usados']);
+          if (u.value > resta) {
+            throw Exception('Créditos insuficientes no pacote "${v['pacoteNome']}" para ${it.isEmpty ? 'este serviço' : it.first['nome']}: restam $resta.');
+          }
+        }
+      }
+
       final sub = subtotal(c), desc = desconto(c), tot = total(c);
       final agora = Timestamp.now();
       final numero = c['numero'];
       final cliente = str(c['clienteNome']);
-      final temServico = itens.any((i) => i['tipo'] == 'servico');
+      final temServico = itens.any((i) => i['tipo'] == 'servico' && !usaCredito(i));
       final temProduto = itens.any((i) => i['tipo'] == 'produto');
+      final temPacote = itens.any((i) => i['tipo'] == 'pacote');
+      final soCredito = itens.every(usaCredito);
 
       t.set(lancRef, {
         'tipo': 'receber',
         'descricao': 'O.S. nº $numero — $cliente',
-        'categoria': temServico ? 'Serviços' : (temProduto ? 'Venda de produtos' : 'Outras receitas'),
+        'categoria': temServico
+            ? 'Serviços'
+            : (temPacote ? 'Venda de pacotes' : (temProduto ? 'Venda de produtos' : (soCredito ? 'Serviços (crédito de pacote)' : 'Outras receitas'))),
         'cliente': cliente,
         'clienteUid': c['clienteUid'],
         'profissionalId': str(c['profissionalId']),
@@ -118,6 +166,8 @@ class OsService {
               'desconto': descontoItem(i),
               'total': totalItem(i),
               'profissionalNome': str(i['profissionalNome']),
+              if (usaCredito(i)) 'pacote': str(i['pacoteNome']),
+              if (usaCredito(i)) 'valorCredito': toDouble(i['valorCredito']),
             },
         ],
         'subtotal': sub,
@@ -140,22 +190,115 @@ class OsService {
         final q = qtdItem(i);
         final profId = str(i['profissionalId']);
         final valor = totalItem(i);
-        if ((tipo == 'servico' || tipo == 'gorjeta') && profId.isNotEmpty && valor > 0) {
-          final pct = tipo == 'gorjeta' ? 100.0 : toDouble(profs[profId]?['comissaoPct']);
+        final credito = usaCredito(i);
+        final base = baseComissao(i);
+        if ((tipo == 'servico' || tipo == 'gorjeta') && profId.isNotEmpty && base > 0) {
+          final pctPacote = profs[profId]?['comissaoPacotePct'];
+          final pct = tipo == 'gorjeta'
+              ? 100.0
+              : (credito && pctPacote != null ? toDouble(pctPacote) : toDouble(profs[profId]?['comissaoPct']));
+          final com = r2(base * pct / 100);
           if (pct > 0) {
             t.set(col('comissoes').doc('os_${comandaId}_${i['k']}'), {
               'profissionalId': profId,
               'profissionalNome': str(i['profissionalNome']),
               'descricao': '${str(i['nome'])} — $cliente (O.S. $numero)',
-              'valorBase': valor,
+              'valorBase': base,
               'pct': pct,
-              'valor': r2(valor * pct / 100),
+              'valor': com,
+              'origem': credito ? 'pacote' : tipo,
+              if (credito) 'pacoteVendaId': str(i['pacoteVendaId']),
+              if (credito) 'pacoteNome': str(i['pacoteNome']),
               'data': agora,
               'comandaId': comandaId,
               'osNumero': numero,
               'fechamentoId': null,
             });
           }
+          if (credito) {
+            // consumo do crédito: um movimento por item (id fixo), com o % e os valores do momento
+            t.set(PacotesService.movs.doc('os_${comandaId}_${i['k']}'), {
+              'tipo': 'consumo',
+              'vendaId': str(i['pacoteVendaId']),
+              'pacoteId': str(vendasUsadas[str(i['pacoteVendaId'])]?['pacoteId']),
+              'pacoteNome': str(i['pacoteNome']),
+              'clienteId': str(vendasUsadas[str(i['pacoteVendaId'])]?['clienteId']),
+              'clienteNome': str(vendasUsadas[str(i['pacoteVendaId'])]?['clienteNome']),
+              'servicoId': str(i['servicoId']),
+              'servicoNome': str(i['servicoNome']).isEmpty ? str(i['nome']) : str(i['servicoNome']),
+              'creditos': qtdItem(i).round(),
+              'valorCredito': toDouble(i['valorCredito']),
+              'valorConsumido': base,
+              'profissionalId': profId,
+              'profissionalNome': str(i['profissionalNome']),
+              'pctComissao': pct,
+              'comissao': pct > 0 ? com : 0.0,
+              'valorBarbearia': r2(base - (pct > 0 ? com : 0.0)),
+              'comandaId': comandaId,
+              'osNumero': numero,
+              'data': agora,
+              'usuario': usuario,
+            });
+          }
+        } else if (credito) {
+          t.set(PacotesService.movs.doc('os_${comandaId}_${i['k']}'), {
+            'tipo': 'consumo',
+            'vendaId': str(i['pacoteVendaId']),
+            'pacoteNome': str(i['pacoteNome']),
+            'clienteNome': str(vendasUsadas[str(i['pacoteVendaId'])]?['clienteNome']),
+            'servicoId': str(i['servicoId']),
+            'servicoNome': str(i['nome']),
+            'creditos': qtdItem(i).round(),
+            'valorCredito': toDouble(i['valorCredito']),
+            'valorConsumido': base,
+            'profissionalId': profId,
+            'profissionalNome': str(i['profissionalNome']),
+            'pctComissao': 0.0,
+            'comissao': 0.0,
+            'valorBarbearia': base,
+            'comandaId': comandaId,
+            'osNumero': numero,
+            'data': agora,
+            'usuario': usuario,
+          });
+        }
+        if (tipo == 'pacote') {
+          // venda do pacote: nasce o saldo de créditos do cliente (valor já entrou no caixa acima)
+          final vRef = PacotesService.vendas.doc('os_${comandaId}_${i['k']}');
+          final dias = toInt(i['validadeDias']);
+          final pItens = ((i['pacoteItens'] as List?) ?? []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+          t.set(vRef, {
+            'pacoteId': str(i['pacoteId']),
+            'pacoteNome': str(i['pacoteNome']).isEmpty ? str(i['nome']) : str(i['pacoteNome']),
+            'clienteId': str(i['clienteVendaId']),
+            'clienteNome': str(i['clienteVendaNome']).isEmpty ? cliente : str(i['clienteVendaNome']),
+            'clienteTelefone': str(i['clienteVendaTelefone']),
+            'clienteUid': c['clienteUid'],
+            'valorVenda': valor,
+            'itens': pItens,
+            'creditosTotal': pItens.fold<int>(0, (a, x) => a + toInt(x['qtd'])),
+            'status': 'ativo',
+            'validadeAte': dias > 0 ? Timestamp.fromDate(DateTime.now().add(Duration(days: dias))) : null,
+            'vendidoEm': agora,
+            'comandaId': comandaId,
+            'osNumero': numero,
+            'lancamentoId': lancRef.id,
+            'usuario': usuario,
+          });
+          t.set(PacotesService.movs.doc('venda_${vRef.id}'), {
+            'tipo': 'venda',
+            'vendaId': vRef.id,
+            'pacoteId': str(i['pacoteId']),
+            'pacoteNome': str(i['pacoteNome']).isEmpty ? str(i['nome']) : str(i['pacoteNome']),
+            'clienteId': str(i['clienteVendaId']),
+            'clienteNome': str(i['clienteVendaNome']).isEmpty ? cliente : str(i['clienteVendaNome']),
+            'creditos': pItens.fold<int>(0, (a, x) => a + toInt(x['qtd'])),
+            'valorVenda': valor,
+            'comandaId': comandaId,
+            'osNumero': numero,
+            'data': agora,
+            'usuario': usuario,
+          });
         }
         if (tipo == 'servico') {
           for (final cons in ((servs[str(i['servicoId'])]?['consumos'] as List?) ?? const []).whereType<Map>()) {
@@ -188,6 +331,21 @@ class OsService {
         });
       }
 
+      for (final e in usoPorVenda.entries) {
+        final novos = [
+          for (final it in PacotesService.itensDe(vendasUsadas[e.key]!))
+            {...it, 'usados': toInt(it['usados']) + (e.value[str(it['servicoId'])] ?? 0)},
+        ];
+        final usados = novos.fold<int>(0, (a, x) => a + toInt(x['usados']));
+        final total = novos.fold<int>(0, (a, x) => a + toInt(x['qtd']));
+        t.update(PacotesService.vendas.doc(e.key), {
+          'itens': novos,
+          'creditosUsados': usados,
+          if (usados >= total) 'status': 'esgotado',
+          'atualizadoEm': agora,
+        });
+      }
+
       t.update(ref, {
         'status': 'fechada',
         'subtotal': sub,
@@ -213,6 +371,7 @@ class OsService {
     final usuario = usuarioAtual();
     final movs = (await col('estoque_movs').where('comandaId', isEqualTo: comandaId).get()).docs;
     final coms = (await col('comissoes').where('comandaId', isEqualTo: comandaId).get()).docs;
+    final movsPacote = (await PacotesService.movs.where('comandaId', isEqualTo: comandaId).get()).docs;
     await db.runTransaction((t) async {
       final s = await t.get(ref);
       final c = s.data();
@@ -221,6 +380,21 @@ class OsService {
       final lancRef = col('lancamentos').doc(str(c['lancamentoId']).isEmpty ? 'os_$comandaId' : str(c['lancamentoId']));
       final ajusteRef = col('lancamentos').doc('estorno_os_$comandaId');
       if ((await t.get(ajusteRef)).exists) throw Exception('Esta O.S. já foi estornada.');
+      // Pacotes (leituras antes das gravações): créditos usados nesta O.S. e pacotes vendidos nela.
+      final consumos = movsPacote.where((m) => m.data()['tipo'] == 'consumo').toList();
+      final vendasDaOs = movsPacote.where((m) => m.data()['tipo'] == 'venda').toList();
+      final vendas = <String, Map<String, dynamic>>{};
+      for (final id in {...consumos.map((m) => str(m.data()['vendaId'])), ...vendasDaOs.map((m) => str(m.data()['vendaId']))}) {
+        final v = await t.get(PacotesService.vendas.doc(id));
+        if (v.exists) vendas[id] = v.data()!;
+      }
+      for (final m in vendasDaOs) {
+        final v = vendas[str(m.data()['vendaId'])];
+        if (v != null && PacotesService.creditosUsados(v) > 0) {
+          throw Exception('O pacote "${v['pacoteNome']}" vendido nesta O.S. já teve créditos usados. '
+              'Estorne antes as O.S. em que esses créditos foram usados.');
+        }
+      }
       final agora = Timestamp.now();
       final tot = toDouble(c['total']);
       t.set(ajusteRef, {
@@ -268,6 +442,54 @@ class OsService {
           'data': agora,
           'fechamentoId': null,
           'estornoDe': cm.id,
+        });
+      }
+      // devolve os créditos usados nesta O.S. (o consumo original fica no histórico)
+      final devolver = <String, Map<String, int>>{};
+      for (final m in consumos) {
+        final d = devolver.putIfAbsent(str(m.data()['vendaId']), () => {});
+        d[str(m.data()['servicoId'])] = (d[str(m.data()['servicoId'])] ?? 0) + toInt(m.data()['creditos']);
+        t.set(PacotesService.movs.doc('estorno_${m.id}'), {
+          ...m.data(),
+          'tipo': 'estorno',
+          'creditos': -toInt(m.data()['creditos']),
+          'valorConsumido': -toDouble(m.data()['valorConsumido']),
+          'comissao': -toDouble(m.data()['comissao']),
+          'valorBarbearia': -toDouble(m.data()['valorBarbearia']),
+          'estornoDe': m.id,
+          'motivo': motivo,
+          'data': agora,
+          'usuario': usuario,
+        });
+      }
+      for (final e in devolver.entries) {
+        final v = vendas[e.key];
+        if (v == null) continue;
+        final novos = [
+          for (final it in PacotesService.itensDe(v))
+            {...it, 'usados': (toInt(it['usados']) - (e.value[str(it['servicoId'])] ?? 0)).clamp(0, toInt(it['qtd']))},
+        ];
+        t.update(PacotesService.vendas.doc(e.key), {
+          'itens': novos,
+          'creditosUsados': novos.fold<int>(0, (a, x) => a + toInt(x['usados'])),
+          if (v['status'] == 'esgotado') 'status': 'ativo',
+          'atualizadoEm': agora,
+        });
+      }
+      // pacote vendido nesta O.S.: a venda é cancelada (o valor já sai do caixa pelo estorno acima)
+      for (final m in vendasDaOs) {
+        final id = str(m.data()['vendaId']);
+        if (!vendas.containsKey(id)) continue;
+        t.update(PacotesService.vendas.doc(id), {'status': 'estornado', 'estornadoEm': agora, 'motivoEstorno': motivo});
+        t.set(PacotesService.movs.doc('estorno_${m.id}'), {
+          ...m.data(),
+          'tipo': 'estorno_venda',
+          'creditos': -toInt(m.data()['creditos']),
+          'valorVenda': -toDouble(m.data()['valorVenda']),
+          'estornoDe': m.id,
+          'motivo': motivo,
+          'data': agora,
+          'usuario': usuario,
         });
       }
       t.update(ref, {'status': 'estornada', 'estornadaEm': agora, 'estornadaPor': usuario, 'motivoEstorno': motivo});

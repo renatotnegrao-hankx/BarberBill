@@ -336,6 +336,24 @@ await caso('Barbeiro NÃO apaga a própria conta pelo app', () => assertFails(de
 await caso('Cliente NÃO apaga a conta de outro', () => assertFails(deleteDoc(doc(cli2, 'users/u_c1'))));
 await caso('Cliente exclui a própria conta', () => assertSucceeds(deleteDoc(doc(cli1, 'users/u_c1'))));
 await caso('Apagar trava que não existe não dá erro', () => assertSucceeds(deleteDoc(doc(barb, 'barbearias/B1/travas/P1_1'))));
+// ---------- Pacotes: créditos e histórico ----------
+await caso('Venda de pacote só nasce junto com o lançamento da O.S. no caixa', () => assertFails(setDoc(doc(dono, 'barbearias/B1/pacotes_vendidos/os_OSX_1'), { comandaId: 'OSX', status: 'ativo', itens: [] })));
+await caso('Dono registra venda de pacote ao fechar a O.S.', async () => {
+  const b = writeBatch(dono);
+  b.set(doc(dono, 'barbearias/B1/lancamentos/os_OSP'), { tipo: 'receber', valor: 500, comandaId: 'OSP' });
+  b.set(doc(dono, 'barbearias/B1/pacotes_vendidos/os_OSP_1'), { comandaId: 'OSP', status: 'ativo', clienteUid: 'u_c2', itens: [{ servicoId: 'S1', qtd: 10, usados: 0, valorCredito: 50 }], creditosUsados: 0, valorVenda: 500 });
+  b.set(doc(dono, 'barbearias/B1/pacote_movs/venda_os_OSP_1'), { tipo: 'venda', comandaId: 'OSP', valorVenda: 500 });
+  await assertSucceeds(b.commit());
+});
+await caso('Valor de venda do pacote NÃO pode ser alterado', () => assertFails(updateDoc(doc(dono, 'barbearias/B1/pacotes_vendidos/os_OSP_1'), { valorVenda: 1 })));
+await caso('Consumo de crédito atualiza o saldo', () => assertSucceeds(updateDoc(doc(dono, 'barbearias/B1/pacotes_vendidos/os_OSP_1'), { itens: [{ servicoId: 'S1', qtd: 10, usados: 1, valorCredito: 50 }], creditosUsados: 1 })));
+await caso('Venda de pacote NÃO pode ser apagada', () => assertFails(deleteDoc(doc(dono, 'barbearias/B1/pacotes_vendidos/os_OSP_1'))));
+await caso('Histórico de pacote NÃO pode ser alterado', () => assertFails(updateDoc(doc(dono, 'barbearias/B1/pacote_movs/venda_os_OSP_1'), { valorVenda: 1 })));
+await caso('Histórico de pacote NÃO pode ser apagado', () => assertFails(deleteDoc(doc(dono, 'barbearias/B1/pacote_movs/venda_os_OSP_1'))));
+await caso('Cliente vê o próprio pacote', () => assertSucceeds(getDoc(doc(cli2, 'barbearias/B1/pacotes_vendidos/os_OSP_1'))));
+await caso('Outro cliente NÃO vê o pacote', () => assertFails(getDoc(doc(cli1, 'barbearias/B1/pacotes_vendidos/os_OSP_1'))));
+await caso('Cliente NÃO mexe no saldo do pacote', () => assertFails(updateDoc(doc(cli2, 'barbearias/B1/pacotes_vendidos/os_OSP_1'), { creditosUsados: 0 })));
+
 console.log(`\nRESULTADO: ${ok} aprovados, ${falhou} reprovados`);
 await env.cleanup();
 process.exit(falhou ? 1 : 0);

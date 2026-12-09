@@ -86,6 +86,7 @@ class _Profissionais extends StatelessWidget {
     final doc = TextEditingController(text: str(m['documento']));
     final pix = TextEditingController(text: str(m['pix']));
     final pct = TextEditingController(text: m['comissaoPct'] == null ? '50' : fmtNum(toDouble(m['comissaoPct'])));
+    final pctPacote = TextEditingController(text: m['comissaoPacotePct'] == null ? '' : fmtNum(toDouble(m['comissaoPacotePct'])));
     final email = TextEditingController(text: str(m['email']));
     final emailAntigo = str(m['email']);
     final nomeBarbearia = ConfigScope.of(context).nome;
@@ -135,7 +136,14 @@ class _Profissionais extends StatelessWidget {
               espaco,
               TextField(controller: pix, decoration: rotulo('Chave Pix')),
               espaco,
-              TextField(controller: pct, keyboardType: tecladoValor, decoration: rotulo('Comissão (%)', ajuda: 'Percentual sobre o valor do serviço')),
+              TextField(controller: pct, keyboardType: tecladoValor, decoration: rotulo('Comissão em serviços avulsos (%)', ajuda: 'Percentual sobre o valor do serviço pago na hora')),
+              espaco,
+              TextField(
+                controller: pctPacote,
+                keyboardType: tecladoValor,
+                decoration: rotulo('Comissão em serviços de pacote (%)',
+                    ajuda: 'Sobre o valor do crédito usado (preço do pacote ÷ créditos). Em branco = mesmo % dos avulsos.'),
+              ),
               espaco,
               TextField(
                 controller: email,
@@ -165,6 +173,7 @@ class _Profissionais extends StatelessWidget {
       'documento': doc.text.trim(),
       'pix': pix.text.trim(),
       'comissaoPct': parseNum(pct.text),
+      'comissaoPacotePct': pctPacote.text.trim().isEmpty ? null : parseNum(pctPacote.text),
       'ativo': ativo,
       'fotoB64': foto,
     };
@@ -256,7 +265,8 @@ class _Profissionais extends StatelessWidget {
                 child: ListTile(
                   leading: AvatarProf(d.data(), raio: 22),
                   title: Text(str(d.data()['nome'])),
-                  subtitle: Text('Comissão: ${fmtNum(toDouble(d.data()['comissaoPct']))}%'
+                  subtitle: Text('Comissão: ${fmtNum(toDouble(d.data()['comissaoPct']))}% avulsos • '
+                      '${d.data()['comissaoPacotePct'] == null ? 'mesmo % em pacotes' : '${fmtNum(toDouble(d.data()['comissaoPacotePct']))}% em pacotes'}'
                       '${str(d.data()['pix']).isEmpty ? '' : ' • Pix: ${d.data()['pix']}'}'
                       '${d.data()['ativo'] == false ? ' • INATIVO' : ''}'
                       '${str(d.data()['email']).isEmpty ? '' : '\nAcesso ao app: ${d.data()['email']}'}'),

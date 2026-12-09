@@ -384,6 +384,105 @@ try {
   await p.close();
 } catch (e) { confere('Fluxo da barbearia sem erros', false, e.stack); }
 
+// ================= PACOTES: venda, créditos e comissões =================
+// Pacote de 10 cortes por R$ 500 → cada crédito vale R$ 50. Rafael: 50% no avulso e 40% em serviço de pacote.
+async function fecharOsUI(p, numero) {
+  await toque(p, 'O.S.', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
+  await toque(p, `O.S. nº ${numero}`, { espera: 2500 });
+  await toque(p, 'Fechar O.S.', { exato: true, espera: 1500 });
+  await p.evaluate(() => {
+    const els = [...document.querySelectorAll('flt-semantics')].filter((e) => (e.getAttribute('aria-label') || e.innerText || '').trim() === 'Fechar O.S.');
+    const r = els[els.length - 1].getBoundingClientRect(); window.__alvo = [r.x + r.width / 2, r.y + r.height / 2];
+  });
+  const [x, y] = await p.evaluate(() => window.__alvo); await p.mouse.click(x, y); await espera(5000);
+}
+try {
+  await B.doc('BT/pacotes/PK1').set({ nome: '10 cortes', preco: 500, validadeDias: 90, ativo: true, itens: [{ servicoId: 'S1', nome: 'Corte', qtd: 10 }] });
+  await B.doc('BT/profissionais/P1').update({ comissaoPacotePct: 40 });
+  await B.doc('BT/clientes/KP').set({ nome: 'Paulo Pacote', telefone: '11988887777' });
+  const base = { status: 'aberta', profissionalId: 'P1', profissionalNome: 'Rafael', formaPagamento: 'Dinheiro', criadaEm: T(agora - H), clienteNome: 'Paulo Pacote' };
+  await B.doc('BT/comandas/OSP1').set({ ...base, numero: 3001, itens: [{ k: 1, tipo: 'pacote', nome: 'Pacote 10 cortes', pacoteId: 'PK1', pacoteNome: '10 cortes', validadeDias: 90,
+    pacoteItens: [{ servicoId: 'S1', nome: 'Corte', qtd: 10, usados: 0, valorCredito: 50 }], clienteVendaId: 'KP', clienteVendaNome: 'Paulo Pacote', clienteVendaTelefone: '11988887777', valor: 500, qtd: 1, desconto: 0 }] });
+  const p = await abrir('barbearia');
+  await entrar(p, 'dono@teste.com');
+  await espera(3000);
+  // 1) venda do pacote
+  await fecharOsUI(p, 3001);
+  const venda = await db.doc('barbearias/BT/pacotes_vendidos/os_OSP1_1').get();
+  confere('Pacote: venda registra o valor total e os créditos do cliente', venda.exists && venda.data().valorVenda === 500 && venda.data().creditosTotal === 10 && venda.data().status === 'ativo' && venda.data().clienteId === 'KP', JSON.stringify(venda.data() || {}));
+  const lv = await db.doc('barbearias/BT/lancamentos/os_OSP1').get();
+  confere('Pacote: receita da venda entra no caixa da barbearia (R$ 500)', lv.exists && lv.data().valor === 500 && lv.data().categoria === 'Venda de pacotes', JSON.stringify(lv.data() || {}));
+  const cv = await db.collection('barbearias/BT/comissoes').where('comandaId', '==', 'OSP1').get();
+  confere('Pacote: venda não gera comissão (só o uso)', cv.size === 0);
+  // 2) uso de 1 crédito (consumo parcial) + 1 corte avulso na mesma O.S.
+  const cred = { tipo: 'servico', nome: 'Corte', servicoId: 'S1', servicoNome: 'Corte', qtd: 1, desconto: 0, valor: 0, valorCredito: 50, pacoteVendaId: 'os_OSP1_1', pacoteNome: '10 cortes', profissionalId: 'P1', profissionalNome: 'Rafael' };
+  await B.doc('BT/comandas/OSP2').set({ ...base, numero: 3002, itens: [{ k: 1, ...cred }, { k: 2, tipo: 'servico', nome: 'Corte', servicoId: 'S1', qtd: 1, desconto: 0, valor: 50, profissionalId: 'P1', profissionalNome: 'Rafael' }] });
+  await espera(1500);
+  await fecharOsUI(p, 3002);
+  const v2 = (await db.doc('barbearias/BT/pacotes_vendidos/os_OSP1_1').get()).data();
+  confere('Pacote: uso parcial baixa 1 crédito (restam 9)', v2.itens[0].usados === 1 && v2.creditosUsados === 1 && v2.status === 'ativo', JSON.stringify(v2.itens));
+  const mc = (await db.doc('barbearias/BT/pacote_movs/os_OSP2_1').get()).data() || {};
+  confere('Pacote: uso ligado a cliente, pacote, serviço, barbeiro e O.S.', mc.vendaId === 'os_OSP1_1' && mc.clienteNome === 'Paulo Pacote' && mc.servicoId === 'S1' && mc.profissionalId === 'P1' && mc.osNumero === 3002, JSON.stringify(mc));
+  confere('Pacote: crédito vale R$ 50, comissão de pacote 40% = R$ 20, barbearia fica com R$ 30', mc.valorConsumido === 50 && mc.pctComissao === 40 && mc.comissao === 20 && mc.valorBarbearia === 30, JSON.stringify(mc));
+  const c2 = (await db.collection('barbearias/BT/comissoes').where('comandaId', '==', 'OSP2').get()).docs.map((d) => d.data());
+  confere('Comissão: serviço do pacote usa o % de pacote (40% → R$ 20)', c2.some((c) => c.origem === 'pacote' && c.pct === 40 && c.valor === 20), JSON.stringify(c2));
+  confere('Comissão: serviço avulso usa o % normal (50% → R$ 25)', c2.some((c) => c.origem === 'servico' && c.pct === 50 && c.valor === 25), JSON.stringify(c2));
+  const l2 = (await db.doc('barbearias/BT/lancamentos/os_OSP2').get()).data();
+  confere('Pacote: crédito não cobra de novo no caixa (só o avulso, R$ 50)', l2.valor === 50, String(l2.valor));
+  // 3) sem duplicidade: a O.S. fechada não lança de novo
+  confere('Pacote: O.S. fechada não mostra "Fechar O.S." (sem uso duplicado)', !(await rotulos(p)).includes('Fechar O.S.'));
+  // 4) saldo insuficiente: tenta usar 10 créditos quando restam 9
+  await B.doc('BT/comandas/OSP3').set({ ...base, numero: 3003, itens: [{ k: 1, ...cred, qtd: 10 }] });
+  await espera(1500);
+  await fecharOsUI(p, 3003);
+  confere('Pacote: saldo nunca fica negativo (bloqueia 10 usos com 9 créditos)', (await db.doc('barbearias/BT/comandas/OSP3').get()).data().status === 'aberta' && (await db.doc('barbearias/BT/pacotes_vendidos/os_OSP1_1').get()).data().itens[0].usados === 1);
+  confere('Pacote: avisa créditos insuficientes', await tem(p, /Créditos insuficientes/, 4));
+  await B.doc('BT/comandas/OSP3').update({ status: 'cancelada' });
+  // 5) consumo total: usa os 9 restantes → esgota
+  await B.doc('BT/comandas/OSP4').set({ ...base, numero: 3004, itens: [{ k: 1, ...cred, qtd: 9 }] });
+  await espera(1500);
+  await p.reload({ waitUntil: 'networkidle2' }); await escondeAviso(p); await espera(6000);
+  await fecharOsUI(p, 3004);
+  const v4 = (await db.doc('barbearias/BT/pacotes_vendidos/os_OSP1_1').get()).data();
+  confere('Pacote: consumo total esgota o pacote (10 de 10)', v4.itens[0].usados === 10 && v4.status === 'esgotado', JSON.stringify(v4.itens) + v4.status);
+  const m4 = (await db.doc('barbearias/BT/pacote_movs/os_OSP4_1').get()).data() || {};
+  confere('Pacote: 9 créditos = R$ 450, comissão R$ 180', m4.creditos === 9 && m4.valorConsumido === 450 && m4.comissao === 180, JSON.stringify(m4));
+  // 6) estorno de um uso concluído: devolve o crédito, comissão negativa e histórico preservado
+  await toque(p, 'Estornar O.S.', { exato: true, espera: 1500 });
+  await digitar(p, 'Motivo do estorno', 'Teste de estorno');
+  await toque(p, 'Estornar', { exato: true, ultimo: true, semRolar: true, espera: 5000 });
+  const v5 = (await db.doc('barbearias/BT/pacotes_vendidos/os_OSP1_1').get()).data();
+  confere('Estorno: devolve os créditos e o pacote volta a ficar ativo (restam 9)', v5.itens[0].usados === 1 && v5.status === 'ativo', JSON.stringify(v5.itens) + v5.status);
+  const orig = await db.doc('barbearias/BT/pacote_movs/os_OSP4_1').get();
+  const est = (await db.doc('barbearias/BT/pacote_movs/estorno_os_OSP4_1').get()).data() || {};
+  confere('Estorno: histórico original mantido e lançamento de estorno negativo', orig.exists && est.creditos === -9 && est.comissao === -180, JSON.stringify(est));
+  const c4 = (await db.collection('barbearias/BT/comissoes').where('comandaId', '==', 'OSP4').get()).docs.map((d) => d.data().valor);
+  confere('Estorno: comissão do barbeiro é estornada (soma zero)', c4.length >= 2 && c4.reduce((a, b) => a + b, 0) === 0, JSON.stringify(c4));
+  // 7) venda com créditos já usados não pode ser estornada
+  await fecharOsUI(p, 3001);
+  await toque(p, 'Estornar O.S.', { exato: true, espera: 1500 });
+  await digitar(p, 'Motivo do estorno', 'Teste');
+  await toque(p, 'Estornar', { exato: true, ultimo: true, semRolar: true, espera: 4000 });
+  confere('Estorno: venda de pacote com créditos já usados fica bloqueada', (await db.doc('barbearias/BT/pacotes_vendidos/os_OSP1_1').get()).data().status === 'ativo' && (await db.doc('barbearias/BT/comandas/OSP1').get()).data().status === 'fechada');
+  // 8) opções novas no Lançar consumo
+  await B.doc('BT/comandas/OSP5').set({ ...base, numero: 3005, itens: [] });
+  await espera(1500);
+  await toque(p, 'O.S.', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
+  await toque(p, 'O.S. nº 3005', { espera: 2500 });
+  await toque(p, 'Lançar consumo', { espera: 1500 });
+  confere('O.S.: Lançar consumo tem "Vender pacote" e "Serviço com crédito de pacote"', await tem(p, /Vender pacote/, 4) && await tem(p, /crédito de pacote/, 2));
+  await foto(p, 'os-opcoes-pacote');
+  await p.keyboard.press('Escape'); await espera(1000);
+  // 9) relatório da barbearia
+  await toque(p, 'Menu', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
+  if (await toque(p, 'Pacotes e créditos', { exato: true, espera: 4000 })) {
+    confere('Relatório: total vendido, créditos disponíveis e resultado', await tem(p, /Vendido em pacotes/, 6) && await tem(p, /Créditos disponíveis/, 2) && await tem(p, /Resultado da barbearia/, 2));
+    confere('Relatório: cliente com saldo aparece', await tem(p, /Paulo Pacote/, 4));
+    await foto(p, 'relatorio-pacotes');
+  } else confere('Relatório: item Pacotes e créditos no menu', false);
+  await p.close();
+} catch (e) { confere('Fluxo de pacotes sem erros', false, e.stack); }
+
 // ================= BARBEIRO (duas barbearias) =================
 try {
   const p = await abrir('barbeiro');
@@ -422,6 +521,7 @@ try {
   confere('Barbeiro: financeiro individual com a comissão da O.S. (R$ 25,00)', await tem(p, /Saldo acumulado/) && await tem(p, /25,00/));
   await toque(p, 'Comissões', { semRolar: true, espera: 3000 });
   confere('Barbeiro: comissões consolidadas por barbearia', await tem(p, /Corte — Bruno Balcão/) && await tem(p, /Barbearia Teste/));
+  confere('Barbeiro: comissões separadas em serviços avulsos e de pacote', await tem(p, /Serviços avulsos/, 4) && await tem(p, /Serviços de pacote/, 2));
   await foto(p, 'barbeiro-comissoes');
   await toque(p, 'Voltar', { exato: true, semRolar: true, espera: 1500 });
   await foto(p, 'barbeiro-financeiro');
@@ -581,7 +681,9 @@ try {
   await rolarFim(p);
   await toque(p, 'Sair', { exato: true, semRolar: true, espera: 2000 });
   await toque(p, 'Sair', { exato: true, ultimo: true, semRolar: true, espera: 4000 });
-  confere('Sair: volta direto para a escolha de perfil', await tem(p, /Quem é você/, 8));
+  await escondeAviso(p); await espera(4000);
+  confere('Sair: no site leva à página pública (troca a página, sem voltar para a área logada)', /saiu=1/.test(p.url()), p.url());
+  confere('Sair: sessão encerrada — volta para a escolha de perfil', await tem(p, /Quem é você/, 8));
   await toque(p, 'Sou cliente Quero', { espera: 2500 });
   if (!(await tem(p, /Sim, sou cliente/, 2))) await toque(p, 'Sou cliente Quero', { espera: 2500 });
   await toque(p, 'Sim, sou cliente', { exato: true, espera: 4000 });

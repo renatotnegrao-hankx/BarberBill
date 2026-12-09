@@ -38,6 +38,7 @@ import '../barbeiro/barbeiro_hub.dart';
 import 'bloqueio_page.dart';
 import 'caixa_page.dart';
 import 'comandas_page.dart';
+import 'pacotes_relatorio_page.dart';
 import 'recorrencia_page.dart';
 import 'jornada_page.dart';
 import 'lembretes_page.dart';
@@ -342,6 +343,7 @@ class _ProShellState extends State<ProShell> {
       ('GESTÃO', 'Barbeiros', Icons.groups_outlined, () => const EquipePage()),
       (null, 'Clientes', Icons.people_outline, () => const ClientesPage()),
       (null, 'Recorrência de clientes', Icons.insights_outlined, () => const RecorrenciaPage()),
+      (null, 'Pacotes e créditos', Icons.card_giftcard, () => const PacotesRelatorioPage()),
       (null, 'Serviços', Icons.content_cut, () => const ServicosSoPage()),
       (null, 'Pacotes', Icons.card_giftcard, () => const PacotesPage()),
       (null, 'Produtos', Icons.sell_outlined, () => const ProdutosPage()),
@@ -1157,6 +1159,7 @@ class _MenuProPageState extends State<MenuProPage> {
         CartaoMenu(cor: const Color(0xFFC2412D), icone: Icons.groups_outlined, titulo: 'Barbeiros', subtitulo: 'Equipe, fotos, comissões e acessos', onTap: () => abrir('Barbeiros', const EquipePage())),
         CartaoMenu(cor: const Color(0xFF1B4A7A), icone: Icons.people_outline, titulo: 'Clientes', subtitulo: 'Clientes da barbearia', onTap: () => abrir('Clientes', const ClientesPage())),
         CartaoMenu(cor: const Color(0xFF7A3FB5), icone: Icons.insights_outlined, titulo: 'Recorrência de clientes', subtitulo: 'Quem volta, quem está sumindo e a fidelidade a cada barbeiro', onTap: () => abrir('Recorrência de clientes', const RecorrenciaPage())),
+        CartaoMenu(cor: const Color(0xFFB8820A), icone: Icons.card_giftcard, titulo: 'Pacotes e créditos', subtitulo: 'Vendas, saldos dos clientes, usos e comissões de pacotes', onTap: () => abrir('Pacotes e créditos', const PacotesRelatorioPage())),
         CartaoMenu(cor: const Color(0xFF8FB33A), icone: Icons.content_cut, titulo: 'Serviços', subtitulo: 'Preço, duração e descrição', onTap: () => abrir('Serviços', const ServicosSoPage())),
         CartaoMenu(cor: const Color(0xFFD08A1E), icone: Icons.card_giftcard, titulo: 'Pacotes', subtitulo: 'Combos de serviços com condições', onTap: () => abrir('Pacotes', const PacotesPage())),
         CartaoMenu(cor: const Color(0xFF0E7C86), icone: Icons.sell_outlined, titulo: 'Produtos', subtitulo: 'Produtos à venda e materiais', onTap: () => abrir('Produtos', const ProdutosPage())),

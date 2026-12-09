@@ -368,6 +368,24 @@ service cloud.firestore {
         allow update: if false;
       }
 
+      // Pacotes vendidos (créditos do cliente): nascem ao fechar a O.S. e nunca são apagados.
+      // Só mudam o saldo usado, a situação e a data de atualização.
+      match /pacotes_vendidos/{id} {
+        allow read: if souDono(bid) || (logado() && resource.data.get('clienteUid', '') == request.auth.uid);
+        allow create: if donoAtivo(bid) && request.resource.data.comandaId is string
+          && existsAfter(/databases/$(database)/documents/barbearias/$(bid)/lancamentos/$('os_' + request.resource.data.comandaId));
+        allow update: if donoAtivo(bid)
+          && soMuda(['itens', 'creditosUsados', 'status', 'atualizadoEm', 'estornadoEm', 'motivoEstorno']);
+        allow delete: if false;
+      }
+
+      // Histórico dos pacotes (venda, consumo, estorno): só é criado, nunca alterado ou apagado.
+      match /pacote_movs/{id} {
+        allow read: if souDono(bid) || souProf(bid, resource.data.get('profissionalId', ''));
+        allow create: if donoAtivo(bid);
+        allow update, delete: if false;
+      }
+
       // O barbeiro vê só as próprias comissões (em qualquer barbearia ligada ao e-mail dele)
       match /comissoes/{id} {
         allow read: if souDono(bid) || souProf(bid, resource.data.profissionalId);

@@ -1398,6 +1398,7 @@ class _ComissoesBarbeiroPageState extends State<ComissoesBarbeiroPage> {
   DateTime _mes = inicioMes(DateTime.now());
   String _barb = '';
   String _sit = 'todas'; // todas | pendentes | pagas
+  String _origem = 'todas'; // todas | avulso | pacote
   final _dados = <String, List<Doc>>{};
   final _subs = <StreamSubscription>[];
 
@@ -1431,9 +1432,17 @@ class _ComissoesBarbeiroPageState extends State<ComissoesBarbeiroPage> {
         final paga = d.data()['pagaEm'] != null;
         if (_sit == 'pendentes' && paga) continue;
         if (_sit == 'pagas' && !paga) continue;
+        final pacote = d.data()['origem'] == 'pacote';
+        if (_origem == 'pacote' && !pacote) continue;
+        if (_origem == 'avulso' && pacote) continue;
         itens.add((v, d));
       }
     }
+    // serviços avulsos x pacotes (estornos entram negativos e descontam o serviço)
+    int conta(Iterable<(Vinculo, Doc)> l) => l.fold<int>(0, (a, e) => a + (toDouble(e.$2.data()['valor']) < 0 ? -1 : 1));
+    double soma(Iterable<(Vinculo, Doc)> l) => l.fold<double>(0, (a, e) => a + toDouble(e.$2.data()['valor']));
+    final deAvulso = itens.where((e) => e.$2.data()['origem'] != 'pacote' && e.$2.data()['origem'] != 'gorjeta');
+    final dePacote = itens.where((e) => e.$2.data()['origem'] == 'pacote');
     itens.sort((a, b) => toDate(b.$2.data()['data'])!.compareTo(toDate(a.$2.data()['data'])!));
     final total = itens.fold<double>(0, (a, e) => a + toDouble(e.$2.data()['valor']));
     final pagas = itens.where((e) => e.$2.data()['pagaEm'] != null).fold<double>(0, (a, e) => a + toDouble(e.$2.data()['valor']));
@@ -1461,6 +1470,17 @@ class _ComissoesBarbeiroPageState extends State<ComissoesBarbeiroPage> {
           onSelectionChanged: (s) => setState(() => _sit = s.first),
         ),
       ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+        child: Wrap(spacing: 6, children: [
+          for (final o in const [('todas', 'Todos os serviços'), ('avulso', 'Avulsos'), ('pacote', 'De pacotes')])
+            ChoiceChip(label: Text(o.$2), selected: _origem == o.$1, onSelected: (_) => setState(() => _origem = o.$1)),
+        ]),
+      ),
+      Row(children: [
+        Expanded(child: Indicador(titulo: 'Serviços avulsos (${conta(deAvulso)})', valor: brl(soma(deAvulso)), icone: Icons.content_cut)),
+        Expanded(child: Indicador(titulo: 'Serviços de pacote (${conta(dePacote)})', valor: brl(soma(dePacote)), icone: Icons.card_giftcard, cor: azulMarinho)),
+      ]),
       Row(children: [
         Expanded(child: Indicador(titulo: 'Comissões no mês', valor: brl(total), icone: Icons.payments)),
         Expanded(child: Indicador(titulo: 'Pagas', valor: brl(pagas), icone: Icons.check, cor: verdeOk)),
@@ -1471,7 +1491,7 @@ class _ComissoesBarbeiroPageState extends State<ComissoesBarbeiroPage> {
         LinhaBorda(
           cor: d.data()['pagaEm'] != null ? verdeOk : (d.data()['fechamentoId'] != null ? azulMarinho : laranja),
           titulo: str(d.data()['descricao']),
-          subtitulo: '${fmtDataHora(toDate(d.data()['data'])!)} • ${v.barbeariaNome} • ${fmtNum(toDouble(d.data()['pct']))}% de ${brl(toDouble(d.data()['valorBase']))}\n'
+          subtitulo: '${fmtDataHora(toDate(d.data()['data'])!)} • ${v.barbeariaNome} • ${d.data()['origem'] == 'pacote' ? 'pacote ${str(d.data()['pacoteNome'])} • ' : ''}${fmtNum(toDouble(d.data()['pct']))}% de ${brl(toDouble(d.data()['valorBase']))}\n'
               '${d.data()['pagaEm'] != null ? 'Paga em ${fmtData(toDate(d.data()['pagaEm'])!)}' : (d.data()['fechamentoId'] != null ? 'Fechada — aguardando pagamento' : 'Pendente (ainda não fechada)')}',
           trailing: Text(brl(toDouble(d.data()['valor'])), style: const TextStyle(fontWeight: FontWeight.w800)),
         ),
