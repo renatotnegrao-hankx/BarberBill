@@ -689,7 +689,6 @@ class _Inicio extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cfg = ConfigScope.of(context);
     return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
       const CapaPerfil(),
       AvisosRespostas(uid: uid),
