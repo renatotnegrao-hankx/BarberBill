@@ -493,6 +493,7 @@ class _Alugueis extends StatefulWidget {
 
 class _AlugueisState extends State<_Alugueis> {
   DateTime _mes = DateTime(DateTime.now().year, DateTime.now().month);
+  final _abertas = <String>{}; // barbearias com o detalhe aberto
 
   String _chave(String bid) => 'aluguel_${bid}_${chaveMes(_mes)}';
 
@@ -599,14 +600,20 @@ class _AlugueisState extends State<_Alugueis> {
                             ..sort((x, y) => (toDate(x['confirmadoEm']) ?? _mes).compareTo(toDate(y['confirmadoEm']) ?? _mes));
                           final sit = situacao(b);
                           final cor = switch (sit) { 'Recebida' => verdeOk, 'A receber' => laranja, 'Não lançada' => vermelho, _ => textoSuave };
-                          return ExpansionTile(
-                            leading: Icon(sit == 'Recebida' ? Icons.check_circle : (sit == 'Sem aluguel' ? Icons.remove_circle_outline : Icons.schedule), color: cor),
-                            title: Text('$nome — comissão ${brl(comissao(b))}', style: const TextStyle(fontWeight: FontWeight.w700)),
-                            subtitle: Text('${itens.length} aluguel(éis) • ${brl(alugado(b))} alugado • CNPJ: ${cnpj.isEmpty ? 'não informado' : cnpj} • $sit',
-                                style: TextStyle(color: sit == 'Não lançada' ? vermelho : null)),
-                            childrenPadding: const EdgeInsets.fromLTRB(56, 0, 16, 12),
-                            expandedCrossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
+                          final aberto = _abertas.contains(b);
+                          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+                            ListTile(
+                              onTap: () => setState(() => aberto ? _abertas.remove(b) : _abertas.add(b)),
+                              leading: Icon(sit == 'Recebida' ? Icons.check_circle : (sit == 'Sem aluguel' ? Icons.remove_circle_outline : Icons.schedule), color: cor),
+                              title: Text('$nome — comissão ${brl(comissao(b))}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                              subtitle: Text('${itens.length} aluguel(éis) • ${brl(alugado(b))} alugado • CNPJ: ${cnpj.isEmpty ? 'não informado' : cnpj} • $sit',
+                                  style: TextStyle(color: sit == 'Não lançada' ? vermelho : null)),
+                              trailing: Icon(aberto ? Icons.expand_less : Icons.expand_more),
+                            ),
+                            if (aberto)
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(56, 0, 16, 12),
+                                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
                               if (itens.isEmpty) Text('Nenhum aluguel confirmado em ${nomeMes(_mes)}.', style: TextStyle(color: textoSuave)),
                               for (final a in itens)
                                 ListTile(
@@ -615,7 +622,10 @@ class _AlugueisState extends State<_Alugueis> {
                                   leading: const Icon(Icons.chair_outlined),
                                   title: Text('${str(a['locatarioNome']).isEmpty ? 'Barbeiro' : a['locatarioNome']} — ${str(a['cadeiraNome'])}'),
                                   subtitle: Text('${tiposAluguel[a['tipo']] ?? str(a['tipo'])}: ${descricaoItens(a)} • confirmado em ${toDate(a['confirmadoEm']) == null ? '—' : fmtData(toDate(a['confirmadoEm'])!)}'),
-                                  trailing: Text('${brl(toDouble(a['valor']))}  →  ${brl(taxaDe(a))}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                                  trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
+                                    Text(brl(toDouble(a['valor'])), style: const TextStyle(fontWeight: FontWeight.w700)),
+                                    Text('comissão ${brl(taxaDe(a))}', style: TextStyle(color: textoSuave, fontSize: 12)),
+                                  ]),
                                 ),
                               if (comissao(b) > 0)
                                 Wrap(spacing: 8, children: [
@@ -652,8 +662,10 @@ class _AlugueisState extends State<_Alugueis> {
                                       child: const Text('Marcar recebida'),
                                     ),
                                 ]),
-                            ],
-                          );
+                                ]),
+                              ),
+                            const Divider(height: 1),
+                          ]);
                         }),
                     ]),
                   ),

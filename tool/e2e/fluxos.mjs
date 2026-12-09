@@ -474,7 +474,7 @@ try {
   await toque(p, 'Começar teste grátis', { exato: true, espera: 7000 });
   const dele = await db.collection('barbearias').where('donoUid', '==', uCli).get();
   confere('Perfis: cliente cria barbearia com o mesmo e-mail e senha (sem "e-mail já cadastrado")', dele.size === 1 && dele.docs[0].data().nome === 'Barbearia do João', String(dele.size));
-  confere('Perfis: entra direto na barbearia nova (Início com os ícones)', await tem(p, /Relatório do contador|Semana|Mês|Barbearia do João/, 15));
+  confere('Perfis: entra direto na barbearia nova (Início com os ícones)', await tem(p, /Hoje na barbearia|Mais atalhos|Relatório do contador|Semana|Mês|Barbearia do João/, 15));
   await foto(p, 'perfil-cliente-cria-barbearia');
   // Trocar senha (vale para todos os perfis)
   await toque(p, 'Menu', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
