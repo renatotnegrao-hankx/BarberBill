@@ -255,17 +255,6 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
         const {'agendado', 'confirmado'}.contains(str(m['status']).isEmpty ? 'agendado' : str(m['status'])) &&
         m['resposta'] != 'recusado' &&
         (toDate(m['data'])?.isAfter(agora) ?? false);
-    // o agendamento de verdade que corresponde a um item guardado (pelo id ou pela barbearia + horário)
-    Map<String, dynamic>? real(Map<String, dynamic> u) {
-      final l = _agPorBid[str(u['bid'])];
-      if (l == null) return null;
-      final ms = toDate(u['data'])?.millisecondsSinceEpoch;
-      for (final m in l) {
-        if (str(u['id']).isNotEmpty ? m['id'] == u['id'] : toDate(m['data'])?.millisecondsSinceEpoch == ms) return m;
-      }
-      return null;
-    }
-
     // Próximos: só horários ainda marcados (cancelado, concluído ou recusado sai da lista)
     final prox = <Map<String, dynamic>>[];
     for (final bid in bids) {
@@ -283,18 +272,15 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
     }
     prox.sort((a, b) => toDate(a['data'])!.compareTo(toDate(b['data'])!));
     final chavesProx = {for (final m in prox) '${m['bid']}|${toDate(m['data'])?.millisecondsSinceEpoch}'};
-    // Anteriores: o que já passou ou deixou de valer; o que o próprio cliente cancelou some de vez
+    // Anteriores: só os 2 últimos atendimentos concluídos (com "Agendar de novo")
     final ant = <Map<String, dynamic>>[];
-    for (final u in ultimos) {
-      if (chavesProx.contains('${u['bid']}|${toDate(u['data'])?.millisecondsSinceEpoch}')) continue;
-      final m = real(u);
-      if (m != null) {
-        if (ocultoDoCliente(m) || ativo(m)) continue;
-        ant.add({...u, 'status': m['status']});
-      } else if (!(toDate(u['data'])?.isAfter(agora) ?? false)) {
-        ant.add(u);
+    for (final bid in bids) {
+      for (final m in _agPorBid[bid] ?? const <Map<String, dynamic>>[]) {
+        if (m['status'] == 'concluido' && m['tipo'] != 'bloqueio') ant.add({...m, 'barbeariaNome': porId[bid]?.nome ?? ''});
       }
     }
+    ant.sort((a, b) => toDate(b['data'])!.compareTo(toDate(a['data'])!));
+    if (ant.length > 2) ant.removeRange(2, ant.length);
     if (prox.isEmpty && ant.isEmpty) return const SizedBox();
     String rotuloStatus(Map<String, dynamic> u, bool futuro) {
       if (futuro && !u.containsKey('status')) return 'Status: aguardando confirmação';
@@ -348,7 +334,7 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
       ],
       if (ant.isNotEmpty) ...[
         Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 2), child: Text('Anteriores', style: TextStyle(color: textoSuave, fontWeight: FontWeight.w800))),
-        for (final u in ant.take(4)) card(u),
+        for (final u in ant) card(u),
       ],
       Align(
         alignment: Alignment.centerRight,

@@ -590,6 +590,8 @@ try {
   await ag('BT', 'CONC', 'P2', 'Diego', dia(2, 14), 'João Cliente', uCli, { servicoNome: 'Hidratação Concluída', status: 'concluido' });
   await ag('BT', 'VIVO', 'P2', 'Diego', dia(3, 16), 'João Cliente', uCli, { servicoNome: 'Platinado Marcado' });
   await ag('BT', 'ACEITO', 'P2', 'Diego', dia(3, 18), 'João Cliente', uCli, { servicoNome: 'Luzes Aceitas', confirmado: true, resposta: 'aceito' });
+  await ag('BT', 'CONC2', 'P2', 'Diego', dia(-1, 10), 'João Cliente', uCli, { servicoNome: 'Corte Recente', status: 'concluido' });
+  await ag('BT', 'CONC3', 'P2', 'Diego', dia(-10, 10), 'João Cliente', uCli, { servicoNome: 'Barba Antiga', status: 'concluido' });
   const it = (id, h, d, serv) => ({ id, bid: 'BT', barbeariaNome: 'Barbearia Teste', servicoNome: serv, profissionalNome: 'Rafael', data: T(dia(d, h)) });
   await db.doc(`users/${uCli}`).update({ ultimos: [it('CXC', 9, 2, 'Sobrancelha Cancelada'), it('CONC', 14, 2, 'Hidratação Concluída'), it('VIVO', 16, 3, 'Platinado Marcado'), it('ACEITO', 18, 3, 'Luzes Aceitas')] });
   const p = await abrir('cliente');
@@ -600,6 +602,7 @@ try {
   confere('Cliente (Início): horário aceito aparece como "confirmado"', await tem(p, /Luzes Aceitas[\s\S]*Status: confirmado/, 4));
   confere('Cliente (Início): horário concluído sai de Próximos', !(await tem(p, /Hidratação Concluída[\s\S]*Status: (aguardando|confirmado)/, 2)));
   confere('Cliente (Início): horário que ele cancelou some', !(await tem(p, /Sobrancelha Cancelada/, 2)));
+  confere('Cliente (Início): Anteriores mostra só os 2 últimos concluídos', await tem(p, /Corte Recente/, 4) && !(await tem(p, /Barba Antiga/, 2)));
   await foto(p, 'cliente-inicio-meus-agendamentos');
   await p.close();
 } catch (e) { confere('Início do cliente sem erros', false, e.stack); }
