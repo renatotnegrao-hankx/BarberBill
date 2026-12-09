@@ -648,10 +648,18 @@ try {
   await p.mouse.click(120, 272); await espera(3500); // menu lateral: Aluguel de cadeiras
   confere('Admin: comissão de aluguel por barbearia (2% de R$ 500 = R$ 10)', await tem(p, /Barbearia Teste — comissão R\$\s?10,00/, 8));
   await foto(p, 'admin-alugueis');
+  confere('Admin: lista todas as barbearias (também as sem aluguel)', await tem(p, /Sem aluguel/, 4));
+  await toque(p, 'Gerar contas a receber', { semRolar: true, espera: 1500 });
+  await toque(p, 'Lançar', { exato: true, ultimo: true, semRolar: true, espera: 3000 });
+  const fin0 = (await db.collection('admin_financeiro').get()).docs.map((d) => d.data());
+  confere('Admin: gera a comissão como conta a receber', fin0.some((f) => f.categoria === 'Comissão aluguel de cadeira' && f.status === 'aberto' && f.valor === 10), JSON.stringify(fin0));
+  await toque(p, 'Barbearia Teste — comissão', { semRolar: true, espera: 1500 }); // abre o detalhe
+  confere('Admin: detalhe mostra cada aluguel da barbearia', await tem(p, /Mensal/, 4));
+  await foto(p, 'admin-alugueis-detalhe');
   await toque(p, 'Marcar recebida', { exato: true, semRolar: true, espera: 1500 });
   await toque(p, 'Recebida', { exato: true, ultimo: true, semRolar: true, espera: 3000 });
   const fin = (await db.collection('admin_financeiro').get()).docs.map((d) => d.data());
-  confere('Admin: comissão recebida entra no financeiro', fin.some((f) => f.categoria === 'Comissão aluguel de cadeira' && f.status === 'pago' && f.valor === 10), JSON.stringify(fin));
+  confere('Admin: comissão recebida entra no financeiro', fin.length === 1 && fin.some((f) => f.categoria === 'Comissão aluguel de cadeira' && f.status === 'pago' && f.valor === 10), JSON.stringify(fin));
   await p.mouse.click(120, 316); await espera(3500); // menu lateral: Financeiro
   confere('Admin: financeiro mostra o recebido', await tem(p, /Recebido no mês/, 6) && await tem(p, /Comissão aluguel de cadeiras/, 4));
   await foto(p, 'admin-financeiro');

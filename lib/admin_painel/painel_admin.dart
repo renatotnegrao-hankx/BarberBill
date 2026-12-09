@@ -3,7 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../aluguel/aluguel.dart' show alugueisRef, cobrancasRef, chaveMes, nomeMes, taxaDe, taxaAluguelPct;
+import '../aluguel/aluguel.dart' show alugueisRef, cobrancasRef, chaveMes, nomeMes, taxaDe, taxaAluguelPct, tiposAluguel, descricaoItens;
 import '../core/config.dart';
 import '../core/planos.dart';
 import '../core/util.dart';
@@ -494,100 +494,172 @@ class _Alugueis extends StatefulWidget {
 class _AlugueisState extends State<_Alugueis> {
   DateTime _mes = DateTime(DateTime.now().year, DateTime.now().month);
 
+  String _chave(String bid) => 'aluguel_${bid}_${chaveMes(_mes)}';
+
+  Future<void> _lancarAReceber(String bid, String nome, double comissao) => lancarFinanceiroAdmin(
+        tipo: 'receber',
+        descricao: 'Comissão aluguel de cadeiras — $nome — ${nomeMes(_mes)}',
+        categoria: 'Comissão aluguel de cadeira',
+        valor: comissao,
+        vencimento: DateTime(_mes.year, _mes.month + 1, 10),
+        barbeariaId: bid,
+        barbeariaNome: nome,
+        origem: 'aluguel',
+        chave: _chave(bid),
+      );
+
   @override
   Widget build(BuildContext context) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: db.collection('barbearias').snapshots(),
         builder: (c, sb) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
           stream: alugueisRef.where('status', isEqualTo: 'confirmado').snapshots(),
-          builder: (c, s) {
-            if (s.hasError) return ErroTela(s.error);
-            if (!s.hasData || !sb.hasData) return const Center(child: CircularProgressIndicator());
-            final cfg = {for (final d in sb.data!.docs) d.id: AppConfig.fromMap(d.id, d.data())};
-            final porBarb = <String, (String, int, double, double)>{};
-            for (final d in s.data!.docs) {
-              final ce = toDate(d.data()['confirmadoEm']);
-              if (ce == null || ce.year != _mes.year || ce.month != _mes.month) continue;
-              final bid = str(d.data()['barbeariaId']);
-              if (sb.data!.docs.any((x) => x.id == bid && x.data()['demo'] == true)) continue;
-              final a = porBarb[bid] ?? (str(d.data()['barbeariaNome']), 0, 0.0, 0.0);
-              porBarb[bid] = (a.$1, a.$2 + 1, a.$3 + toDouble(d.data()['valor']), a.$4 + taxaDe(d.data()));
-            }
-            final totalAlug = porBarb.values.fold<double>(0, (a, v) => a + v.$3);
-            final totalTaxa = porBarb.values.fold<double>(0, (a, v) => a + v.$4);
-            final cab = ['Barbearia', 'Razão social', 'CNPJ', 'Aluguéis', 'Valor alugado', 'Comissão BarberBills (${fmtNum(taxaAluguelPct)}%)'];
-            final linhas = [
-              for (final e in porBarb.entries)
-                [
-                  cfg[e.key]?.nome ?? e.value.$1,
-                  cfg[e.key]?.razaoSocial ?? '',
-                  cfg[e.key]?.cnpj ?? '',
-                  '${e.value.$2}',
-                  brl(e.value.$3),
-                  brl(e.value.$4),
-                ],
-            ];
-            return ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 32), children: [
-              Row(children: [
-                IconButton(onPressed: () => setState(() => _mes = DateTime(_mes.year, _mes.month - 1)), icon: const Icon(Icons.chevron_left)),
-                Text(nomeMes(_mes), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
-                IconButton(onPressed: () => setState(() => _mes = DateTime(_mes.year, _mes.month + 1)), icon: const Icon(Icons.chevron_right)),
-                const Spacer(),
-                TextButton.icon(onPressed: () => _copiarTabela(context, cab, linhas), icon: const Icon(Icons.copy, size: 18), label: const Text('Copiar para nota fiscal')),
-              ]),
-              Wrap(spacing: 8, children: [
-                _Kpi('Total alugado no mês', brl(totalAlug), Icons.chair),
-                _Kpi('Comissão a faturar', brl(totalTaxa), Icons.receipt_long, cor: verdeOk, rodape: 'emitir nota fiscal por barbearia'),
-              ]),
-              const SizedBox(height: 12),
-              if (porBarb.isEmpty)
-                const Padding(padding: EdgeInsets.all(12), child: Text('Nenhum aluguel confirmado neste mês.'))
-              else
-                Card(
-                  child: Column(children: [
-                    for (final e in porBarb.entries)
-                      StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-                        stream: cobrancasRef.doc('${e.key}_${chaveMes(_mes)}').snapshots(),
-                        builder: (c, cs) {
-                          final pago = cs.data?.data()?['pago'] == true;
-                          final nome = cfg[e.key]?.nome ?? e.value.$1;
-                          final cnpj = cfg[e.key]?.cnpj ?? '';
-                          return ListTile(
-                            leading: Icon(pago ? Icons.check_circle : Icons.schedule, color: pago ? verdeOk : laranja),
-                            title: Text('$nome — comissão ${brl(e.value.$4)}', style: const TextStyle(fontWeight: FontWeight.w700)),
-                            subtitle: Text('${e.value.$2} aluguel(éis) • ${brl(e.value.$3)} alugado • CNPJ: ${cnpj.isEmpty ? 'não informado' : cnpj}'),
-                            trailing: pago
-                                ? const Text('RECEBIDA', style: TextStyle(color: verdeOk, fontWeight: FontWeight.w800))
-                                : FilledButton.tonal(
-                                    onPressed: () async {
-                                      if (!await confirmar(context, 'Marcar a comissão de $nome (${brl(e.value.$4)}) de ${nomeMes(_mes)} como recebida?\nEla entra no seu financeiro como recebida.', ok: 'Recebida')) return;
-                                      await cobrancasRef.doc('${e.key}_${chaveMes(_mes)}').set({
-                                        'barbeariaId': e.key,
-                                        'mes': chaveMes(_mes),
-                                        'valor': e.value.$4,
-                                        'pago': true,
-                                        'pagoEm': FieldValue.serverTimestamp(),
-                                      });
-                                      await lancarFinanceiroAdmin(
-                                        tipo: 'receber',
-                                        descricao: 'Comissão aluguel de cadeiras — $nome — ${nomeMes(_mes)}',
-                                        categoria: 'Comissão aluguel de cadeira',
-                                        valor: e.value.$4,
-                                        pago: true,
-                                        barbeariaId: e.key,
-                                        barbeariaNome: nome,
-                                        origem: 'aluguel',
-                                        chave: 'aluguel_${e.key}_${chaveMes(_mes)}',
-                                      );
-                                    },
-                                    child: const Text('Marcar recebida'),
-                                  ),
+          builder: (c, s) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+            stream: finAdminRef.where('origem', isEqualTo: 'aluguel').snapshots(),
+            builder: (c, sf) {
+              if (s.hasError) return ErroTela(s.error);
+              if (!s.hasData || !sb.hasData) return const Center(child: CircularProgressIndicator());
+              final barbs = sb.data!.docs.where((d) => d.data()['demo'] != true).toList();
+              final cfg = {for (final d in barbs) d.id: AppConfig.fromMap(d.id, d.data())};
+              final lanc = {for (final d in sf.data?.docs ?? <Doc>[]) d.id: d.data()};
+              // aluguéis confirmados no mês, por barbearia
+              final porBarb = <String, List<Map<String, dynamic>>>{};
+              for (final d in s.data!.docs) {
+                final ce = toDate(d.data()['confirmadoEm']);
+                if (ce == null || ce.year != _mes.year || ce.month != _mes.month) continue;
+                final bid = str(d.data()['barbeariaId']);
+                if (!cfg.containsKey(bid)) continue;
+                porBarb.putIfAbsent(bid, () => []).add(d.data());
+              }
+              double alugado(String bid) => (porBarb[bid] ?? const []).fold<double>(0, (a, m) => a + toDouble(m['valor']));
+              double comissao(String bid) => (porBarb[bid] ?? const []).fold<double>(0, (a, m) => a + taxaDe(m));
+              // todas as barbearias: as que alugaram primeiro
+              final ids = cfg.keys.toList()
+                ..sort((a, b) {
+                  final x = comissao(b).compareTo(comissao(a));
+                  return x != 0 ? x : cfg[a]!.nome.toLowerCase().compareTo(cfg[b]!.nome.toLowerCase());
+                });
+              final totalAlug = ids.fold<double>(0, (a, b) => a + alugado(b));
+              final totalTaxa = ids.fold<double>(0, (a, b) => a + comissao(b));
+              final semLancar = [for (final b in ids) if (comissao(b) > 0 && !lanc.containsKey(_chave(b))) b];
+              final cab = ['Barbearia', 'Razão social', 'CNPJ', 'Aluguéis', 'Valor alugado', 'Comissão BarberBills (${fmtNum(taxaAluguelPct)}%)', 'Situação'];
+              String situacao(String bid) {
+                final l = lanc[_chave(bid)];
+                if (comissao(bid) == 0) return 'Sem aluguel';
+                if (l == null) return 'Não lançada';
+                return l['status'] == 'pago' ? 'Recebida' : 'A receber';
+              }
+
+              final linhas = [
+                for (final b in ids)
+                  [cfg[b]!.nome, cfg[b]!.razaoSocial, cfg[b]!.cnpj, '${porBarb[b]?.length ?? 0}', brl(alugado(b)), brl(comissao(b)), situacao(b)],
+              ];
+              return ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 32), children: [
+                Row(children: [
+                  IconButton(onPressed: () => setState(() => _mes = DateTime(_mes.year, _mes.month - 1)), icon: const Icon(Icons.chevron_left)),
+                  Text(nomeMes(_mes), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+                  IconButton(onPressed: () => setState(() => _mes = DateTime(_mes.year, _mes.month + 1)), icon: const Icon(Icons.chevron_right)),
+                  const Spacer(),
+                  TextButton.icon(onPressed: () => _copiarTabela(context, cab, linhas), icon: const Icon(Icons.copy, size: 18), label: const Text('Copiar para nota fiscal')),
+                  const SizedBox(width: 8),
+                  FilledButton.icon(
+                    onPressed: semLancar.isEmpty
+                        ? null
+                        : () async {
+                            final total = semLancar.fold<double>(0, (a, b) => a + comissao(b));
+                            if (!await confirmar(context,
+                                'Lançar ${semLancar.length} comissão(ões) de ${nomeMes(_mes)} (${brl(total)}) como contas a receber no seu financeiro?\nVencimento: dia 10 do mês seguinte.',
+                                ok: 'Lançar')) {
+                              return;
+                            }
+                            for (final b in semLancar) {
+                              await _lancarAReceber(b, cfg[b]!.nome, comissao(b));
+                            }
+                            if (context.mounted) aviso(context, 'Contas a receber lançadas no Financeiro.');
+                          },
+                    icon: const Icon(Icons.playlist_add),
+                    label: Text(semLancar.isEmpty ? 'Tudo lançado' : 'Gerar contas a receber (${semLancar.length})'),
+                  ),
+                ]),
+                Wrap(spacing: 8, children: [
+                  _Kpi('Total alugado no mês', brl(totalAlug), Icons.chair),
+                  _Kpi('Comissão a faturar', brl(totalTaxa), Icons.receipt_long, cor: verdeOk, rodape: 'emitir nota fiscal por barbearia'),
+                  _Kpi('Barbearias', '${ids.length}', Icons.storefront, rodape: '${porBarb.length} alugaram neste mês'),
+                ]),
+                const SizedBox(height: 12),
+                if (ids.isEmpty)
+                  const Padding(padding: EdgeInsets.all(12), child: Text('Nenhuma barbearia cadastrada.'))
+                else
+                  Card(
+                    child: Column(children: [
+                      for (final b in ids)
+                        Builder(builder: (context) {
+                          final nome = cfg[b]!.nome;
+                          final cnpj = cfg[b]!.cnpj;
+                          final itens = (porBarb[b] ?? const <Map<String, dynamic>>[]).toList()
+                            ..sort((x, y) => (toDate(x['confirmadoEm']) ?? _mes).compareTo(toDate(y['confirmadoEm']) ?? _mes));
+                          final sit = situacao(b);
+                          final cor = switch (sit) { 'Recebida' => verdeOk, 'A receber' => laranja, 'Não lançada' => vermelho, _ => textoSuave };
+                          return ExpansionTile(
+                            leading: Icon(sit == 'Recebida' ? Icons.check_circle : (sit == 'Sem aluguel' ? Icons.remove_circle_outline : Icons.schedule), color: cor),
+                            title: Text('$nome — comissão ${brl(comissao(b))}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                            subtitle: Text('${itens.length} aluguel(éis) • ${brl(alugado(b))} alugado • CNPJ: ${cnpj.isEmpty ? 'não informado' : cnpj} • $sit',
+                                style: TextStyle(color: sit == 'Não lançada' ? vermelho : null)),
+                            childrenPadding: const EdgeInsets.fromLTRB(56, 0, 16, 12),
+                            expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (itens.isEmpty) Text('Nenhum aluguel confirmado em ${nomeMes(_mes)}.', style: TextStyle(color: textoSuave)),
+                              for (final a in itens)
+                                ListTile(
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: const Icon(Icons.chair_outlined),
+                                  title: Text('${str(a['locatarioNome']).isEmpty ? 'Barbeiro' : a['locatarioNome']} — ${str(a['cadeiraNome'])}'),
+                                  subtitle: Text('${tiposAluguel[a['tipo']] ?? str(a['tipo'])}: ${descricaoItens(a)} • confirmado em ${toDate(a['confirmadoEm']) == null ? '—' : fmtData(toDate(a['confirmadoEm'])!)}'),
+                                  trailing: Text('${brl(toDouble(a['valor']))}  →  ${brl(taxaDe(a))}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                                ),
+                              if (comissao(b) > 0)
+                                Wrap(spacing: 8, children: [
+                                  if (!lanc.containsKey(_chave(b)))
+                                    OutlinedButton.icon(
+                                      onPressed: () => _lancarAReceber(b, nome, comissao(b)),
+                                      icon: const Icon(Icons.playlist_add, size: 18),
+                                      label: const Text('Lançar a receber'),
+                                    ),
+                                  if (sit != 'Recebida')
+                                    FilledButton.tonal(
+                                      onPressed: () async {
+                                        if (!await confirmar(context, 'Marcar a comissão de $nome (${brl(comissao(b))}) de ${nomeMes(_mes)} como recebida?', ok: 'Recebida')) return;
+                                        await cobrancasRef.doc('${b}_${chaveMes(_mes)}').set({
+                                          'barbeariaId': b,
+                                          'mes': chaveMes(_mes),
+                                          'valor': comissao(b),
+                                          'pago': true,
+                                          'pagoEm': FieldValue.serverTimestamp(),
+                                        });
+                                        await lancarFinanceiroAdmin(
+                                          tipo: 'receber',
+                                          descricao: 'Comissão aluguel de cadeiras — $nome — ${nomeMes(_mes)}',
+                                          categoria: 'Comissão aluguel de cadeira',
+                                          valor: comissao(b),
+                                          vencimento: DateTime(_mes.year, _mes.month + 1, 10),
+                                          pago: true,
+                                          barbeariaId: b,
+                                          barbeariaNome: nome,
+                                          origem: 'aluguel',
+                                          chave: _chave(b),
+                                        );
+                                      },
+                                      child: const Text('Marcar recebida'),
+                                    ),
+                                ]),
+                            ],
                           );
-                        },
-                      ),
-                  ]),
-                ),
-            ]);
-          },
+                        }),
+                    ]),
+                  ),
+              ]);
+            },
+          ),
         ),
       );
 }
