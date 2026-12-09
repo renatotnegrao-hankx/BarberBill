@@ -781,77 +781,53 @@ class InicioProPage extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(12, 18, 12, 2),
               child: Text(t, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
             );
+        // Atalhos no mesmo estilo em todos os aparelhos (ícone ao lado do nome), com a agenda logo abaixo.
+        // No celular aparecem os 8 primeiros e "Mais atalhos" mostra o resto, para a agenda ficar à vista.
+        Widget tile((String, IconData, List<Color>, VoidCallback) a) => Material(
+              color: superficie,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: linhaCor)),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: a.$4,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: Row(children: [
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(gradient: LinearGradient(colors: a.$3), borderRadius: BorderRadius.circular(11)),
+                      child: Icon(a.$2, color: Colors.white, size: 20),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(child: Text(a.$1, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
+                  ]),
+                ),
+              ),
+            );
         final gradeAtalhos = Padding(
           padding: const EdgeInsets.all(12),
           child: LayoutBuilder(builder: (context, c) {
-            // Tablet/computador: atalhos compactos (ícone ao lado do nome).
-            if (largo || c.maxWidth >= 560) {
-              return GridView(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                    maxCrossAxisExtent: 230, mainAxisExtent: 62, mainAxisSpacing: 8, crossAxisSpacing: 8),
-                children: [
-                  for (final (t, ic, cores, acao) in atalhos)
-                    Material(
-                      color: superficie,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: linhaCor)),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(14),
-                        onTap: acao,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          child: Row(children: [
-                            Container(
-                              width: 38,
-                              height: 38,
-                              decoration: BoxDecoration(gradient: LinearGradient(colors: cores), borderRadius: BorderRadius.circular(11)),
-                              child: Icon(ic, color: Colors.white, size: 20),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(t, maxLines: 2, overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-                            ),
-                          ]),
-                        ),
-                      ),
-                    ),
-                ],
-              );
-            }
-            final colunas = c.maxWidth > 900 ? 6 : (c.maxWidth > 560 ? 4 : 3);
-            return GridView.count(
-              crossAxisCount: colunas,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              mainAxisSpacing: 10,
-              crossAxisSpacing: 10,
-              childAspectRatio: largo ? 1.15 : .95,
-              children: [
-                for (final (t, ic, cores, acao) in atalhos)
-                  Material(
-                    color: superficie,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: linhaCor)),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(16),
-                      onTap: acao,
-                      child: Padding(
-                        padding: const EdgeInsets.all(6),
-                        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                          Container(
-                            width: largo ? 42 : 50,
-                            height: largo ? 42 : 50,
-                            decoration: BoxDecoration(gradient: LinearGradient(colors: cores), borderRadius: BorderRadius.circular(13)),
-                            child: Icon(ic, color: Colors.white, size: largo ? 21 : 24),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(t, textAlign: TextAlign.center, maxLines: 2, style: TextStyle(fontWeight: FontWeight.w600, fontSize: largo ? 12.5 : 13)),
-                        ]),
-                      ),
-                    ),
+            final celular = !largo && c.maxWidth < 560;
+            return ValueListenableBuilder<bool>(
+              valueListenable: _todosAtalhos,
+              builder: (context, todos, _) {
+                final lista = celular && !todos ? atalhos.take(8).toList() : atalhos;
+                return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  GridView(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+                        maxCrossAxisExtent: celular ? 260 : 230, mainAxisExtent: 62, mainAxisSpacing: 8, crossAxisSpacing: 8),
+                    children: [for (final a in lista) tile(a)],
                   ),
-              ],
+                  if (celular)
+                    TextButton.icon(
+                      onPressed: () => _todosAtalhos.value = !todos,
+                      icon: Icon(todos ? Icons.expand_less : Icons.expand_more),
+                      label: Text(todos ? 'Menos atalhos' : 'Mais atalhos (${atalhos.length - 8})'),
+                    ),
+                ]);
+              },
             );
           }),
         );
@@ -977,6 +953,9 @@ class InicioProPage extends StatelessWidget {
     );
   }
 }
+
+/// Celular: mostrar todos os atalhos do Início (ou só os 8 primeiros).
+final _todosAtalhos = ValueNotifier<bool>(false);
 
 /// Barbeiro selecionado no Início (lado a lado). A agenda logo abaixo e o "Próximo cliente" acompanham.
 final barbeiroEmFoco = ValueNotifier<String?>(null);

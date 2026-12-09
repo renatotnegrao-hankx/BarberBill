@@ -530,8 +530,10 @@ try {
   await B.doc('BT').update({ agendaInicial: false });
   const p = await abrir('barbearia');
   await entrar(p, 'dono@teste.com');
-  confere('Barbearia: sem a opção, abre no Início com todos os ícones', await tem(p, /Relatório do contador/, 10) && await tem(p, /Contas a pagar/));
+  confere('Barbearia: sem a opção, abre no Início com os atalhos e a agenda logo abaixo', await tem(p, /Contas a receber/, 10) && await tem(p, /Mais atalhos/, 4) && await tem(p, /Hoje na barbearia/, 6));
   await foto(p, 'barbearia-inicio-icones');
+  await toque(p, 'Mais atalhos', { espera: 1500 });
+  confere('Barbearia: "Mais atalhos" mostra todos os ícones', await tem(p, /Relatório do contador/, 6) && await tem(p, /Contas a pagar/, 3));
   await toque(p, 'Agenda', { exato: true, ultimo: true, semRolar: true, espera: 3000 });
   confere('Barbearia: a Agenda fica no botão ao lado do Início', await tem(p, /Semana|Mês|Dia/, 8));
   await p.close();
