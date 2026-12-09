@@ -386,7 +386,7 @@ try {
 
 // ================= PACOTES: venda, créditos e comissões =================
 // Pacote de 10 cortes por R$ 500 → cada crédito vale R$ 50. Rafael: 50% no avulso e 40% em serviço de pacote.
-async function fecharOsUI(p, numero) {
+async function fecharOsUI(p, numero, depois = 5000) {
   await toque(p, 'O.S.', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
   await toque(p, `O.S. nº ${numero}`, { espera: 2500 });
   await toque(p, 'Fechar O.S.', { exato: true, espera: 1500 });
@@ -394,7 +394,7 @@ async function fecharOsUI(p, numero) {
     const els = [...document.querySelectorAll('flt-semantics')].filter((e) => (e.getAttribute('aria-label') || e.innerText || '').trim() === 'Fechar O.S.');
     const r = els[els.length - 1].getBoundingClientRect(); window.__alvo = [r.x + r.width / 2, r.y + r.height / 2];
   });
-  const [x, y] = await p.evaluate(() => window.__alvo); await p.mouse.click(x, y); await espera(5000);
+  const [x, y] = await p.evaluate(() => window.__alvo); await p.mouse.click(x, y); await espera(depois);
 }
 try {
   await B.doc('BT/pacotes/PK1').set({ nome: '10 cortes', preco: 500, validadeDias: 90, ativo: true, itens: [{ servicoId: 'S1', nome: 'Corte', qtd: 10 }] });
@@ -434,14 +434,14 @@ try {
   // 4) saldo insuficiente: tenta usar 10 créditos quando restam 9
   await B.doc('BT/comandas/OSP3').set({ ...base, numero: 3003, itens: [{ k: 1, ...cred, qtd: 10 }] });
   await espera(1500);
-  await fecharOsUI(p, 3003);
-  confere('Pacote: saldo nunca fica negativo (bloqueia 10 usos com 9 créditos)', (await db.doc('barbearias/BT/comandas/OSP3').get()).data().status === 'aberta' && (await db.doc('barbearias/BT/pacotes_vendidos/os_OSP1_1').get()).data().itens[0].usados === 1);
+  await fecharOsUI(p, 3003, 1200);
   confere('Pacote: avisa créditos insuficientes', await tem(p, /Créditos insuficientes/, 4));
+  confere('Pacote: saldo nunca fica negativo (bloqueia 10 usos com 9 créditos)', (await db.doc('barbearias/BT/comandas/OSP3').get()).data().status === 'aberta' && (await db.doc('barbearias/BT/pacotes_vendidos/os_OSP1_1').get()).data().itens[0].usados === 1);
   await B.doc('BT/comandas/OSP3').update({ status: 'cancelada' });
   // 5) consumo total: usa os 9 restantes → esgota
   await B.doc('BT/comandas/OSP4').set({ ...base, numero: 3004, itens: [{ k: 1, ...cred, qtd: 9 }] });
   await espera(1500);
-  await p.reload({ waitUntil: 'networkidle2' }); await escondeAviso(p); await espera(6000);
+  await espera(3000);
   await fecharOsUI(p, 3004);
   const v4 = (await db.doc('barbearias/BT/pacotes_vendidos/os_OSP1_1').get()).data();
   confere('Pacote: consumo total esgota o pacote (10 de 10)', v4.itens[0].usados === 10 && v4.status === 'esgotado', JSON.stringify(v4.itens) + v4.status);
@@ -574,6 +574,7 @@ try {
   await toque(p, 'Começar teste grátis', { exato: true, espera: 7000 });
   const dele = await db.collection('barbearias').where('donoUid', '==', uCli).get();
   confere('Perfis: cliente cria barbearia com o mesmo e-mail e senha (sem "e-mail já cadastrado")', dele.size === 1 && dele.docs[0].data().nome === 'Barbearia do João', String(dele.size));
+  if (await tem(p, /Carregando a barbearia/, 1)) { await espera(8000); }
   confere('Perfis: entra direto na barbearia nova (Início com os ícones)', await tem(p, /Hoje na barbearia|Mais atalhos|Relatório do contador|Semana|Mês|Barbearia do João/, 15));
   await foto(p, 'perfil-cliente-cria-barbearia');
   // Trocar senha (vale para todos os perfis)
@@ -631,6 +632,7 @@ try {
       await toque(p, 'Voltar', { exato: true, semRolar: true, espera: 2500 });
     } else confere('Cores: item "Cores do app" no Perfil', false);
   } else confere('Cliente: opção de lembretes no perfil', false);
+  await rolarFim(p);
   confere('Cliente: perfil tem "Sair da conta" e "Excluir minha conta"', await tem(p, /Sair da conta/) && await tem(p, /Excluir minha conta/));
   await foto(p, 'cliente-perfil');
   await p.close();
@@ -775,7 +777,8 @@ try {
   await toque(p, 'Recebida', { exato: true, ultimo: true, semRolar: true, espera: 3000 });
   const fin = (await db.collection('admin_financeiro').get()).docs.map((d) => d.data());
   confere('Admin: comissão recebida entra no financeiro', fin.length === 1 && fin.some((f) => f.categoria === 'Comissão aluguel de cadeira' && f.status === 'pago' && f.valor === 10), JSON.stringify(fin));
-  await p.mouse.click(120, 316); await espera(3500); // menu lateral: Financeiro
+  await p.keyboard.press('Escape'); await espera(800);
+  await toque(p, 'Financeiro', { exato: true, semRolar: true, espera: 3500 }); // menu lateral: Financeiro
   confere('Admin: financeiro mostra o recebido', await tem(p, /Recebido no mês/, 6) && await tem(p, /Comissão aluguel de cadeiras/, 4));
   await foto(p, 'admin-financeiro');
   await p.close();

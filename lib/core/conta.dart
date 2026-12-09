@@ -101,17 +101,24 @@ class ItensConta extends StatelessWidget {
   const ItensConta({super.key});
   @override
   Widget build(BuildContext context) => Column(mainAxisSize: MainAxisSize.min, children: [
-        ListTile(
-          leading: const Icon(Icons.lock_reset),
-          title: const Text('Trocar senha'),
-          onTap: () => trocarSenha(context),
+        // cada opção é um item separado para o leitor de tela (não junta as duas num só)
+        Semantics(
+          container: true,
+          child: ListTile(
+            leading: const Icon(Icons.lock_reset),
+            title: const Text('Trocar senha'),
+            onTap: () => trocarSenha(context),
+          ),
         ),
         if (perfilAtual.value != null)
-          ListTile(
-            leading: const Icon(Icons.swap_horiz),
-            title: const Text('Trocar perfil'),
-            subtitle: const Text('Entrar como cliente, barbearia ou barbeiro com este e-mail'),
-            onTap: () => escolherPerfil(null),
+          Semantics(
+            container: true,
+            child: ListTile(
+              leading: const Icon(Icons.swap_horiz),
+              title: const Text('Trocar perfil'),
+              subtitle: const Text('Entrar como cliente, barbearia ou barbeiro com este e-mail'),
+              onTap: () => escolherPerfil(null),
+            ),
           ),
       ]);
 }
