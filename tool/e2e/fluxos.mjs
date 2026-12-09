@@ -304,6 +304,7 @@ try {
     confere('Recorrência: painel mostra taxa de retorno e quem chamar de volta', await tem(p, /Taxa de retorno/, 8) && await tem(p, /Chamar de volta/, 4));
     confere('Recorrência: cliente sumido aparece para chamar no WhatsApp', await tem(p, /Sumido 2/, 6));
     await foto(p, 'desktop-recorrencia');
+    await toque(p, 'Venda de consumíveis', { exato: true, espera: 2500 }); // sai da tela (ela também tem uma coluna "Clientes")
   } else confere('Recorrência: item no menu', false);
   // Cadastros: cadastrar, editar e excluir
   if (await toque(p, 'Clientes', { exato: true, espera: 3000 })) {
