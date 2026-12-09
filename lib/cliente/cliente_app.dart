@@ -17,7 +17,7 @@ import '../core/pagamento_app.dart';
 import '../core/pendentes.dart' show aguardandoResposta;
 import '../core/config.dart';
 import '../core/localizacao.dart';
-import '../core/perfil.dart' show BotaoTema, ItemTema, sairDaConta;
+import '../core/perfil.dart' show BotaoTema, BotaoTrocarPerfilDestaque, ItemTema, sairDaConta;
 import '../core/seletor_horario.dart';
 import '../core/util.dart';
 import '../core/widgets.dart';
@@ -453,7 +453,7 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
       if (!agendar) AvisosRespostas(uid: auth.currentUser!.uid, todasBarbearias: true),
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 2),
-        child: Text(agendar ? 'Onde você quer agendar?' : 'Olá${nome.isEmpty ? '' : ', $nome'}! 👋',
+        child: Text(agendar ? 'Onde você quer agendar?' : 'Olá${nome.isEmpty ? '' : ', $nome'}!',
             style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
       ),
       Padding(
@@ -550,15 +550,21 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
     return Scaffold(
       appBar: AppBar(
         // Início: o mesmo logo do site (versão clara no tema escuro); nas outras abas, o nome da aba
+        toolbarHeight: _aba == 0 ? 96 : null,
         title: _aba == 0
             ? Image.asset(
                 Theme.of(context).brightness == Brightness.dark ? 'assets/logo_horizontal_claro.png' : 'assets/logo_horizontal.png',
-                height: 40,
+                height: 80,
                 fit: BoxFit.contain,
                 semanticLabel: 'BarberBills',
               )
             : Text(titulos[_aba]),
-        actions: [if (auth.currentUser != null) BotaoLembretes(uid: auth.currentUser!.uid, dados: widget.dados), const BotaoTema()],
+        // no Início o logo ocupa o espaço (lembretes e tema ficam no Perfil); "Trocar perfil" sempre visível
+        actions: [
+          if (_aba != 0 && auth.currentUser != null) BotaoLembretes(uid: auth.currentUser!.uid, dados: widget.dados),
+          if (_aba != 0) const BotaoTema(),
+          const BotaoTrocarPerfilDestaque(),
+        ],
       ),
       bottomNavigationBar: BarraCliente(aba: _aba, aoTocar: (i) => setState(() => _aba = i)),
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(

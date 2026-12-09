@@ -57,7 +57,11 @@ class ItemTema extends StatelessWidget {
       );
 }
 
+/// Ao abrir o app, sempre aparece a escolha de perfil (cliente, dono de barbearia ou barbeiro).
+/// O login continua salvo: depois de escolher, entra direto. Só os testes automáticos (?emulador=1)
+/// reaproveitam o perfil salvo, para não precisar escolher a cada tela testada.
 Future<void> carregarPerfil() async {
+  if (Uri.base.queryParameters['emulador'] != '1') return;
   try {
     final p = await SharedPreferences.getInstance();
     final v = p.getString(_chave);
@@ -278,4 +282,35 @@ class BotaoTrocarPerfil extends StatelessWidget {
         icon: Icon(Icons.swap_horiz, color: textoSuave, size: 18),
         label: Text('Trocar perfil', style: TextStyle(color: textoSuave)),
       );
+}
+
+/// "Trocar perfil" em destaque, para a barra de cima de todas as telas principais
+/// (cliente, dono de barbearia e barbeiro). Volta para a escolha de perfil.
+class BotaoTrocarPerfilDestaque extends StatelessWidget {
+  final Color? cor;
+  const BotaoTrocarPerfilDestaque({super.key, this.cor});
+  @override
+  Widget build(BuildContext context) {
+    if (perfilAtual.value == null) return const SizedBox();
+    final c = cor ?? douradoTexto;
+    return Padding(
+      padding: const EdgeInsets.only(right: 8, left: 2),
+      child: Tooltip(
+        message: 'Trocar perfil: entrar como cliente, dono de barbearia ou barbeiro',
+        child: OutlinedButton.icon(
+          onPressed: () => escolherPerfil(null),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: c,
+            side: BorderSide(color: c, width: 1.6),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            minimumSize: const Size(0, 34),
+            visualDensity: VisualDensity.compact,
+            shape: const StadiumBorder(),
+          ),
+          icon: const Icon(Icons.swap_horiz, size: 18),
+          label: const Text('Trocar perfil', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5)),
+        ),
+      ),
+    );
+  }
 }

@@ -22,7 +22,7 @@ import '../core/conta.dart';
 import '../core/pendentes.dart';
 import '../core/agenda_service.dart';
 import '../core/config.dart';
-import '../core/perfil.dart' show ItemTema, BotaoTema, perfilAtual, escolherPerfil, sairDaConta;
+import '../core/perfil.dart' show ItemTema, BotaoTema, BotaoTrocarPerfilDestaque, perfilAtual, escolherPerfil, sairDaConta;
 import '../core/planos.dart';
 import '../core/vinculos.dart';
 import '../core/demo.dart';
@@ -637,7 +637,7 @@ PreferredSizeWidget barraAzul(BuildContext context, String titulo, {List<Widget>
     iconTheme: IconThemeData(color: textoApp),
     automaticallyImplyLeading: false,
     title: Text(titulo),
-    actions: acoes,
+    actions: [...?acoes, if (perfilAtual.value != null) const BotaoTrocarPerfilDestaque()],
   );
 }
 

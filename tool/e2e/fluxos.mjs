@@ -536,6 +536,7 @@ try {
   await toque(p, 'Sim, sou cliente', { exato: true, espera: 6000 });
   confere('Troca de perfil: barbearia → cliente entra na área do cliente', await tem(p, /Toque no preço|Olá/, 10) && !(await tem(p, /Quem é você/, 1)) && !(await tem(p, /^Caixa$/, 1)));
   await foto(p, 'troca-virou-cliente');
+  confere('Troca de perfil: botão "Trocar perfil" em destaque no topo do cliente', await tem(p, /^Trocar perfil/, 4));
   await toque(p, 'Perfil', { exato: true, ultimo: true, semRolar: true, espera: 2000 });
   await rolarFim(p);
   await toque(p, 'Trocar perfil', { semRolar: true, espera: 3000 });

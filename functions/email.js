@@ -80,7 +80,7 @@ function linkAgenda(d, barb) {
   return `https://calendar.google.com/calendar/render?${p}`;
 }
 
-function montarHtml({ titulo, intro, d, barb, rodape }) {
+function montarHtml({ titulo, intro, d, barb, rodape, semBotoes }) {
   const { dia, hora } = quandoTexto(d);
   const linhas = [
     ['Quando', `${dia} às ${hora}`],
@@ -100,10 +100,10 @@ function montarHtml({ titulo, intro, d, barb, rodape }) {
 <table width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e6e2d8;border-radius:12px">
 ${linhas.map((l) => `<tr><td style="padding:10px 14px;color:#777;font-size:13px;width:90px;border-bottom:1px solid #f0ede6">${esc(l[0])}</td><td style="padding:10px 14px;font-size:15px;font-weight:bold;border-bottom:1px solid #f0ede6">${esc(l[1])}</td></tr>`).join('')}
 </table>
-<p style="margin:20px 0 0">
+${semBotoes ? '' : `<p style="margin:20px 0 0">
 <a href="${esc(linkAgenda(d, barb))}" style="display:inline-block;background:#c9a227;color:#14213d;text-decoration:none;font-weight:bold;padding:12px 18px;border-radius:10px;margin:0 8px 8px 0">Adicionar à agenda</a>
 ${mapa ? `<a href="${esc(mapa)}" style="display:inline-block;background:#eef0f5;color:#14213d;text-decoration:none;font-weight:bold;padding:12px 18px;border-radius:10px;margin:0 0 8px 0">Como chegar</a>` : ''}
-</p>
+</p>`}
 <p style="margin:16px 0 0;color:#777;font-size:13px">${esc(rodape)}</p>
 </td></tr>
 <tr><td style="padding:14px 24px;background:#faf9f6;color:#999;font-size:12px">Você recebe este e-mail porque agendou pelo app BarberBills. Para mudar ou desligar os e-mails, abra o app › Perfil › Lembretes e e-mails. <a href="${SITE}" style="color:#999">barberbills.com.br</a></td></tr>
@@ -146,43 +146,71 @@ async function enviarLembreteEmail({ uid, user, d, barb, textoAntes }) {
   return true;
 }
 
-// Confirmação: quando o agendamento é criado e quando muda de dia/horário (reagendado).
+// Esperando o barbeiro (ou a barbearia) aceitar: mesma regra do app (lib/core/pendentes.dart).
+const aguardandoAceite = (d) => (d.status || 'agendado') === 'agendado' && d.confirmado !== true && d.origem !== 'balcao';
+
+// E-mails do agendamento ao cliente:
+// - CONFIRMADO: só depois que o barbeiro/barbearia aceita (ou na hora, se foi a própria barbearia que marcou).
+//   Reagendou e foi aceito de novo → e-mail de "reagendado". Um e-mail por dia/horário (emailConfirmacaoEnviado).
+// - CANCELADO ou RECUSADO: na hora, por quem quer que tenha cancelado (emailCancelamentoEnviado).
 exports.emailAgendamento = onDocumentWritten({ document: 'barbearias/{bid}/agendamentos/{id}', secrets: SEGREDOS_EMAIL }, async (event) => {
   if (!configurado()) return;
   const antes = event.data.before.exists ? event.data.before.data() : null;
   const d = event.data.after.exists ? event.data.after.data() : null;
   if (!d || !d.clienteUid || d.tipo === 'bloqueio' || !d.data) return;
-  if (!['agendado', 'confirmado'].includes(d.status || 'agendado') || d.resposta === 'recusado') return;
+  const ref = event.data.after.ref;
+  const status = d.status || 'agendado';
+  const caiu = (status === 'cancelado' || status === 'recusado') && !d.emailCancelamentoEnviado
+    && (!antes || !['cancelado', 'recusado'].includes(antes.status));
   const chave = String(d.data.toMillis());
-  if (d.emailConfirmacaoEnviado === chave) return; // já mandou para este dia/horário
-  if (d.data.toMillis() < Date.now()) return;
-  // só na criação ou quando o dia/horário muda (reagendamento); outras mudanças não mandam e-mail
-  const reagendado = !!antes && !!antes.data && antes.data.toMillis() !== d.data.toMillis();
-  if (antes && !reagendado) return;
+  const confirmou = ['agendado', 'confirmado'].includes(status) && d.resposta !== 'recusado' && !aguardandoAceite(d)
+    && d.emailConfirmacaoEnviado !== chave && d.data.toMillis() > Date.now();
+  if (!caiu && !confirmou) return;
 
-  const user = (await db.collection('users').doc(d.clienteUid).get()).data() || {};
   // marca antes de enviar: evita e-mail repetido se a função rodar duas vezes
-  await event.data.after.ref.update({ emailConfirmacaoEnviado: chave });
+  const reagendado = confirmou && !!d.emailConfirmacaoEnviado;
+  await ref.update(caiu ? { emailCancelamentoEnviado: true } : { emailConfirmacaoEnviado: chave });
+  const user = (await db.collection('users').doc(d.clienteUid).get()).data() || {};
   if (user.emailConfirmacao === false) return;
+  if (caiu && d.data.toMillis() < Date.now() - 3600000) return; // horário que já passou: sem e-mail
   const para = await emailDoCliente(d.clienteUid, user);
   if (!para) return;
   const barb = (await db.collection('barbearias').doc(event.params.bid).get()).data() || {};
   const { dia, hora } = quandoTexto(d);
   const nome = String(user.nome || '').split(' ')[0];
-  const aguardando = d.confirmado !== true && d.origem === 'app';
-  try {
-    await enviar(para, `${reagendado ? 'Horário reagendado' : 'Agendamento confirmado'}: ${dia}, ${hora} — ${barb.nome || 'BarberBills'}`, {
-      titulo: reagendado ? 'Seu horário foi reagendado ✅' : 'Seu horário está agendado ✅',
-      intro: `${nome ? nome + ', ' : ''}${reagendado ? 'seu horário mudou. Confira o novo dia e horário:' : 'recebemos o seu agendamento. Confira os dados:'}`,
+  const oi = nome ? nome + ', ' : '';
+  let assunto, partes;
+  if (caiu) {
+    const recusado = status === 'recusado';
+    const peloCliente = d.canceladoPor === 'cliente';
+    assunto = `${recusado ? 'Horário não confirmado' : 'Agendamento cancelado'}: ${dia}, ${hora} — ${barb.nome || 'BarberBills'}`;
+    partes = {
+      titulo: recusado ? 'Seu horário não pôde ser confirmado' : 'Seu horário foi cancelado',
+      intro: recusado
+        ? `${oi}o barbeiro não pôde aceitar este horário${d.motivoRecusa ? ` (${d.motivoRecusa})` : ''}.`
+        : peloCliente
+          ? `${oi}o cancelamento do seu horário foi feito. Confira qual foi:`
+          : `${oi}a barbearia cancelou este horário. Confira qual foi:`,
       d,
       barb,
-      rodape: aguardando
-        ? 'O barbeiro ainda vai aceitar o horário; você recebe um aviso no app. Se precisar, cancele ou reagende pelo app.'
-        : 'Se precisar, cancele ou reagende pelo app, respeitando a antecedência da barbearia.',
-    }, barb.nome);
-    logger.info('e-mail de confirmação enviado', event.params.bid, event.params.id);
+      semBotoes: true,
+      rodape: 'O horário está livre. Se quiser, é só agendar outro pelo app.',
+    };
+  } else {
+    assunto = `${reagendado ? 'Horário reagendado' : 'Agendamento confirmado'}: ${dia}, ${hora} — ${barb.nome || 'BarberBills'}`;
+    partes = {
+      titulo: reagendado ? 'Seu novo horário está confirmado ✅' : 'Seu horário está confirmado ✅',
+      intro: `${oi}${reagendado ? 'seu horário mudou e está confirmado. Confira o novo dia e horário:' : 'o seu horário foi confirmado. Confira os dados:'}`,
+      d,
+      barb,
+      rodape: 'Se precisar, cancele ou reagende pelo app, respeitando a antecedência da barbearia.',
+    };
+  }
+  try {
+    await enviar(para, assunto, partes, barb.nome);
+    logger.info(caiu ? 'e-mail de cancelamento enviado' : 'e-mail de confirmação enviado', event.params.bid, event.params.id);
   } catch (e) {
-    logger.error('e-mail de confirmação não enviado', event.params.id, e.message);
+    logger.error('e-mail não enviado', event.params.id, e.message);
   }
 });
 

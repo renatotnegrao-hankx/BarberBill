@@ -52,7 +52,7 @@ String resumoAvisos(Map<String, dynamic> dados) {
   final l = lembretesDe(dados);
   final p = PrefsAvisos.de(dados);
   final lem = l.isEmpty || (!p.push && !p.email) ? 'Lembretes desligados' : '${textoLembretes(l)}, ${p.canais}';
-  return '$lem${p.confirmacao ? ' · confirmação por e-mail' : ''}';
+  return '$lem${p.confirmacao ? ' · confirmação e cancelamento por e-mail' : ''}';
 }
 
 /// Linha para colocar no perfil do cliente.
@@ -144,8 +144,8 @@ Future<void> editarLembretes(BuildContext context, String uid, List<int> atuais,
               contentPadding: EdgeInsets.zero,
               value: confirmacao,
               onChanged: (v) => set(() => confirmacao = v),
-              title: const Text('E-mail de confirmação', style: TextStyle(fontWeight: FontWeight.w700)),
-              subtitle: const Text('Ao agendar ou reagendar, você recebe um e-mail com o dia, o horário e o endereço.'),
+              title: const Text('E-mails de confirmação e cancelamento', style: TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: const Text('Quando o barbeiro confirmar o horário (ou se ele for cancelado), você recebe um e-mail com o dia, o horário e o endereço.'),
             ),
           ]),
         ),
