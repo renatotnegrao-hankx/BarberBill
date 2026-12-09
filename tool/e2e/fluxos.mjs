@@ -318,6 +318,7 @@ try {
     await toque(p, 'Aceitar agendamentos automaticamente', { espera: 2500 });
     confere('Empresa: desliga o aceite automático', (await B.doc('BT').get()).data().aceiteAutomatico === false);
   } else confere('Empresa: item no menu lateral', false);
+  await p.mouse.move(150, 300); await p.mouse.wheel({ deltaY: -4000 }); await espera(1200); // volta o menu lateral para o topo
   // Cadastros: cadastrar, editar e excluir
   if (await toque(p, 'Clientes', { exato: true, espera: 3000 })) {
     await toque(p, 'Novo cliente', { exato: true, espera: 1500 });
