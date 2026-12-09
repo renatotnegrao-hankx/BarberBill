@@ -14,6 +14,7 @@ import '../core/agenda_service.dart';
 import '../core/notificacoes.dart';
 import 'lembretes.dart';
 import '../core/pagamento_app.dart';
+import '../core/pendentes.dart' show aguardandoResposta;
 import '../core/config.dart';
 import '../core/localizacao.dart';
 import '../core/perfil.dart' show BotaoTema, ItemTema, sairDaConta;
@@ -296,12 +297,16 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
     }
     if (prox.isEmpty && ant.isEmpty) return const SizedBox();
     String rotuloStatus(Map<String, dynamic> u, bool futuro) {
-      if (futuro && !u.containsKey('status')) return 'Status: agendado';
+      if (futuro && !u.containsKey('status')) return 'Status: aguardando confirmação';
       return switch (str(u['status'])) {
         'concluido' => 'Status: concluído',
         'cancelado' => 'Status: cancelado pela barbearia',
         'recusado' => 'Status: recusado',
-        'agendado' || 'confirmado' => futuro ? 'Status: agendado' : 'Status: realizado/encerrado',
+        'agendado' || 'confirmado' => !futuro
+            ? 'Status: realizado/encerrado'
+            : aguardandoResposta(u, agora)
+                ? 'Status: aguardando confirmação'
+                : 'Status: confirmado',
         _ => 'Status: realizado/encerrado',
       };
     }
@@ -1145,7 +1150,9 @@ class _HistoricoClientePageState extends State<HistoricoClientePage> {
               'concluido' => ('Concluído', verdeOk),
               'cancelado' => ('Cancelado', vermelho),
               'recusado' => ('Recusado', vermelho),
-              _ => quando.isAfter(agora) ? (m['confirmado'] == true ? 'Confirmado' : 'Agendado', douradoTexto) : ('Não concluído', textoSuave),
+              _ => quando.isAfter(agora)
+                  ? (aguardandoResposta(m, agora) ? 'Aguardando confirmação' : 'Confirmado', douradoTexto)
+                  : ('Não concluído', textoSuave),
             };
             return Card(
               child: ListTile(
