@@ -630,14 +630,14 @@ try {
   await toque(p, 'Entrar', { exato: true, espera: 7000 });
   confere('Admin: entra no painel (visão geral)', await tem(p, /Barbearias cadastradas/, 12) && await tem(p, /Receita recorrente mensal/, 3));
   await foto(p, 'admin-visao-geral');
-  await toque(p, 'Aluguel de cadeiras', { exato: true, semRolar: true, espera: 3000 });
+  await p.mouse.click(120, 272); await espera(3500); // menu lateral: Aluguel de cadeiras
   confere('Admin: comissão de aluguel por barbearia (2% de R$ 500 = R$ 10)', await tem(p, /Barbearia Teste — comissão R\$\s?10,00/, 8));
   await foto(p, 'admin-alugueis');
   await toque(p, 'Marcar recebida', { exato: true, semRolar: true, espera: 1500 });
   await toque(p, 'Recebida', { exato: true, ultimo: true, semRolar: true, espera: 3000 });
   const fin = (await db.collection('admin_financeiro').get()).docs.map((d) => d.data());
   confere('Admin: comissão recebida entra no financeiro', fin.some((f) => f.categoria === 'Comissão aluguel de cadeira' && f.status === 'pago' && f.valor === 10), JSON.stringify(fin));
-  await toque(p, 'Financeiro', { exato: true, semRolar: true, espera: 3000 });
+  await p.mouse.click(120, 316); await espera(3500); // menu lateral: Financeiro
   confere('Admin: financeiro mostra o recebido', await tem(p, /Recebido no mês/, 6) && await tem(p, /Comissão aluguel de cadeiras/, 4));
   await foto(p, 'admin-financeiro');
   await p.close();
