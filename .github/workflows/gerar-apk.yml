@@ -9,6 +9,10 @@ on:
         description: 'Gerar também um APK para teste (fica no ramo apk-teste)'
         type: boolean
         default: false
+      so_site:
+        description: 'Só publicar a versão para computador (não gera versão nova do app)'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -17,6 +21,7 @@ permissions:
 
 jobs:
   apk:
+    if: ${{ !inputs.so_site }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -160,7 +165,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      url: ${{ steps.deploy.outputs.page_url || steps.deploy1.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
 
@@ -196,5 +201,14 @@ jobs:
         with:
           path: _site
 
+      # o GitHub às vezes falha ao ler o pacote do site: espera e tenta de novo
+      - id: deploy1
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+
+      - if: steps.deploy1.outcome == 'failure'
+        run: sleep 90
+
       - id: deploy
+        if: steps.deploy1.outcome == 'failure'
         uses: actions/deploy-pages@v4
