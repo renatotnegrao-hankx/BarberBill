@@ -148,6 +148,11 @@ service cloud.firestore {
       allow write: if adminSistema();
     }
 
+    // Financeiro do dono do BarberBills (painel do administrador): só administradores
+    match /admin_financeiro/{id} {
+      allow read, write: if adminSistema();
+    }
+
     // Cobrança mensal da taxa de 2% de cada barbearia (só você marca como paga)
     match /cobrancas/{id} {
       allow read: if adminSistema() || souDono(resource.data.barbeariaId);

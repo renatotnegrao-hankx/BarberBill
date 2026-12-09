@@ -613,6 +613,37 @@ try {
   await p.close();
 } catch (e) { confere('Início do cliente sem erros', false, e.stack); }
 
+// ================= PAINEL DO ADMINISTRADOR (área restrita, computador) =================
+try {
+  const ua = await admin.auth().createUser({ email: 'admin@barberbills.com.br', password: 'teste123', displayName: 'Admin' });
+  await db.doc('admins/admin@barberbills.com.br').set({ ativo: true });
+  await db.doc('alugueis/ALADM').set({ barbeariaId: 'BT', barbeariaNome: 'Barbearia Teste', status: 'confirmado', valor: 500, taxaPct: 2, confirmadoEm: T(Date.now()), itens: ['x'], tipo: 'mes' });
+  const ctx = await nav.createBrowserContext();
+  const p = await ctx.newPage();
+  await p.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 });
+  p.on('pageerror', (e) => console.log('ERRO NA PÁGINA:', e.message));
+  await p.goto('http://127.0.0.1:5055/?emulador=1&admin=1', { waitUntil: 'networkidle2', timeout: 120000 });
+  await escondeAviso(p);
+  await espera(6000);
+  confere('Admin: área restrita pede login', await tem(p, /Área restrita/, 10));
+  await digitar(p, 'Senha', 'teste123');
+  await toque(p, 'Entrar', { exato: true, espera: 7000 });
+  confere('Admin: entra no painel (visão geral)', await tem(p, /Barbearias cadastradas/, 12) && await tem(p, /Receita recorrente mensal/, 3));
+  await foto(p, 'admin-visao-geral');
+  await toque(p, 'Aluguel de cadeiras', { exato: true, semRolar: true, espera: 3000 });
+  confere('Admin: comissão de aluguel por barbearia (2% de R$ 500 = R$ 10)', await tem(p, /Barbearia Teste — comissão R\$\s?10,00/, 8));
+  await foto(p, 'admin-alugueis');
+  await toque(p, 'Marcar recebida', { exato: true, semRolar: true, espera: 1500 });
+  await toque(p, 'Recebida', { exato: true, ultimo: true, semRolar: true, espera: 3000 });
+  const fin = (await db.collection('admin_financeiro').get()).docs.map((d) => d.data());
+  confere('Admin: comissão recebida entra no financeiro', fin.some((f) => f.categoria === 'Comissão aluguel de cadeira' && f.status === 'pago' && f.valor === 10), JSON.stringify(fin));
+  await toque(p, 'Financeiro', { exato: true, semRolar: true, espera: 3000 });
+  confere('Admin: financeiro mostra o recebido', await tem(p, /Recebido no mês/, 6) && await tem(p, /Comissão aluguel de cadeiras/, 4));
+  await foto(p, 'admin-financeiro');
+  await p.close();
+  await admin.auth().deleteUser(ua.uid);
+} catch (e) { confere('Painel do administrador sem erros', false, e.stack); }
+
 console.log(`\nRESULTADO E2E: ${ok} aprovados, ${falhou} reprovados${falhas.length ? '\n - ' + falhas.join('\n - ') : ''}`);
 fs.writeFileSync(`${OUT}/resultado.txt`, `${ok} aprovados, ${falhou} reprovados\n${falhas.join('\n')}\n`);
 await nav.close();

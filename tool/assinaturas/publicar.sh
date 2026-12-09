@@ -12,6 +12,12 @@ for S in SMTP_HOST SMTP_USER SMTP_PASS; do
   gcloud secrets describe $S --project $P >/dev/null 2>&1 || \
     printf '%s' '-' | npx -y firebase-tools@latest functions:secrets:set $S --data-file=- --project $P --force >/dev/null
 done
+# Administradores do painel (área restrita do site): garante o documento admins/{e-mail}
+for ADM in admin@barberbills.com.br; do
+  curl -s -o /dev/null -X PATCH -H "Authorization: Bearer $(gcloud auth print-access-token)" -H "Content-Type: application/json" \
+    "https://firestore.googleapis.com/v1/projects/$P/databases/(default)/documents/admins/$ADM?updateMask.fieldPaths=ativo" \
+    -d '{"fields":{"ativo":{"booleanValue":true}}}' && echo "Administrador liberado: $ADM"
+done
 cd ~/bb && npx -y firebase-tools@latest deploy --only firestore:rules,firestore:indexes,functions --project $P --non-interactive --force
 echo
 echo "PRONTO: regras, índices e funções publicados."

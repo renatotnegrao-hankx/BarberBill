@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
+import 'admin_painel/painel_admin.dart';
 import 'app_base.dart';
 import 'cliente/cliente_app.dart';
 import 'core/perfil.dart';
@@ -15,7 +16,8 @@ Future<void> main() async {
   await iniciarApp(
     firebase: kIsWeb ? DefaultFirebaseOptions.web : DefaultFirebaseOptions.pro,
     titulo: 'BarberBills',
-    home: const AppUnico(),
+    // Área restrita do site (link no rodapé): barberbills.com.br/app/?admin=1 abre o painel do administrador
+    home: kIsWeb && Uri.base.queryParameters['admin'] == '1' ? const PainelAdminGate() : const AppUnico(),
   );
 }
 

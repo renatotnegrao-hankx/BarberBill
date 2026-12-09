@@ -6,6 +6,7 @@ import '../core/planos.dart';
 import '../core/util.dart';
 import '../core/widgets.dart';
 import '../aluguel/aluguel.dart';
+import '../admin_painel/painel_admin.dart' show lancarFinanceiroAdmin;
 
 /// Verifica se o usuário logado é administrador do BarberBills (dono do sistema).
 /// Para virar administrador, crie no Firestore o documento admins/{seu e-mail}.
@@ -61,12 +62,39 @@ class AdminSistemaPage extends StatelessWidget {
           ListTile(
             leading: const Icon(Icons.payments_outlined),
             title: const Text('Registrar pagamento por Pix (+1 mês)'),
-            onTap: () {
+            onTap: () async {
               Navigator.pop(c);
-              aplicar({
+              final cfg = AppConfig.fromMap(d.id, m);
+              final pl = planoPorId(cfg.assinaturaPlano) ?? planosBarbearia.first;
+              final ctl = TextEditingController(text: fmtNum(pl.mensal));
+              final ok = await showDialog<bool>(
+                context: context,
+                builder: (c2) => AlertDialog(
+                  title: Text('Pagamento por Pix — ${m['nome']}'),
+                  content: TextField(controller: ctl, keyboardType: tecladoValor, decoration: rotulo('Valor recebido', prefixo: r'R$ ', ajuda: 'Entra no seu financeiro como recebido')),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.pop(c2, false), child: const Text('Cancelar')),
+                    FilledButton(onPressed: () => Navigator.pop(c2, true), child: const Text('Registrar (+1 mês)')),
+                  ],
+                ),
+              );
+              if (ok != true) return;
+              await aplicar({
                 'assinaturaAte': Timestamp.fromDate(apartir(toDate(m['assinaturaAte'])).add(const Duration(days: 31))),
                 'assinaturaOrigem': 'pix',
               }, 'Assinatura estendida em 1 mês.');
+              try {
+                await lancarFinanceiroAdmin(
+                  tipo: 'receber',
+                  descricao: 'Assinatura por Pix — ${m['nome']}',
+                  categoria: 'Assinatura (Pix / por fora)',
+                  valor: parseNum(ctl.text),
+                  pago: true,
+                  barbeariaId: d.id,
+                  barbeariaNome: str(m['nome']),
+                  origem: 'pix',
+                );
+              } catch (_) {}
             },
           ),
           ListTile(
