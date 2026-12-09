@@ -259,6 +259,31 @@ exports.avisarCliente = onDocumentUpdated('barbearias/{bid}/agendamentos/{id}', 
   if (invalidos.length) await db.collection('users').doc(d.clienteUid).update({ fcmTokens: admin.firestore.FieldValue.arrayRemove(...invalidos) });
 });
 
+// 5b) Aceite automático (Empresa › "Aceitar agendamentos automaticamente"): o agendamento feito pelo cliente
+// já nasce aceito. A gravação abaixo é a mesma do botão "Aceitar" do app, então o cliente recebe na hora
+// a notificação (avisarCliente) e o e-mail de confirmação (emailAgendamento). Vale também para reagendamentos.
+exports.aceiteAutomatico = onDocumentWritten('barbearias/{bid}/agendamentos/{id}', async (event) => {
+  const d = event.data.after.exists ? event.data.after.data() : null;
+  if (!d || !d.clienteUid || d.tipo === 'bloqueio' || !d.data) return;
+  if ((d.status || 'agendado') !== 'agendado' || d.confirmado === true || d.origem === 'balcao' || d.resposta === 'recusado') return;
+  if (d.data.toMillis() <= Date.now()) return;
+  const barb = (await db.collection('barbearias').doc(event.params.bid).get()).data() || {};
+  if (barb.aceiteAutomatico !== true) return;
+  const agora = admin.firestore.Timestamp.now();
+  await db.runTransaction(async (t) => {
+    const atual = (await t.get(event.data.after.ref)).data();
+    if (!atual || atual.confirmado === true || (atual.status || 'agendado') !== 'agendado') return;
+    t.update(event.data.after.ref, {
+      confirmado: true,
+      resposta: 'aceito',
+      respondidoEm: agora,
+      respondidoPor: 'automático',
+      avisoCliente: true,
+      historico: admin.firestore.FieldValue.arrayUnion({ acao: 'aceito', por: 'automático', em: agora }),
+    });
+  });
+});
+
 // 6) Lembretes do agendamento: o cliente escolhe até 3 avisos (users/{uid}.lembretes, em minutos;
 // sem escolha = 1 hora antes). A cada 5 minutos o servidor procura os horários que estão chegando.
 const LEMBRETE_PADRAO = [60];

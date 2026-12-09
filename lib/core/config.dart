@@ -186,6 +186,7 @@ class AppConfig {
   final String msgLembrete;
   final bool modoUmCelular; // barbearia usa só um celular: Início mostra todos os barbeiros
   final bool agendaInicial; // abrir o app direto na Agenda (em vez do Início com os ícones)
+  final bool aceiteAutomatico; // agendamentos dos clientes já entram aceitos (o servidor confirma e avisa o cliente)
   final String tema;
   final double? lat; // localização da barbearia no mapa
   final double? lng;
@@ -224,6 +225,7 @@ class AppConfig {
     this.msgLembrete = msgLembretePadrao,
     this.modoUmCelular = false,
     this.agendaInicial = false,
+    this.aceiteAutomatico = false,
     this.tema = 'azul',
     this.lat,
     this.lng,
@@ -300,6 +302,7 @@ class AppConfig {
       msgLembrete: str(m['msgLembrete']).isEmpty ? msgLembretePadrao : str(m['msgLembrete']),
       modoUmCelular: m['modoUmCelular'] == true,
       agendaInicial: m['agendaInicial'] == true,
+      aceiteAutomatico: m['aceiteAutomatico'] == true,
       tema: temasCor.containsKey(str(m['tema'])) ? str(m['tema']) : 'azul',
     );
   }

@@ -309,6 +309,15 @@ try {
     await foto(p, 'desktop-recorrencia');
     await toque(p, 'Estoque', { exato: true, espera: 2500 }); // sai da tela (ela também tem uma coluna "Clientes")
   } else confere('Recorrência: item no menu', false);
+  // Empresa: opção de aceitar agendamentos automaticamente (o servidor confirma e avisa o cliente)
+  if (await toque(p, 'Empresa', { exato: true, espera: 3500 })) {
+    await toque(p, 'Aceitar agendamentos automaticamente', { espera: 2500 });
+    const liga = (await B.doc('BT').get()).data().aceiteAutomatico;
+    confere('Empresa: liga "Aceitar agendamentos automaticamente"', liga === true, String(liga));
+    await foto(p, 'desktop-empresa-aceite-automatico');
+    await toque(p, 'Aceitar agendamentos automaticamente', { espera: 2500 });
+    confere('Empresa: desliga o aceite automático', (await B.doc('BT').get()).data().aceiteAutomatico === false);
+  } else confere('Empresa: item no menu lateral', false);
   // Cadastros: cadastrar, editar e excluir
   if (await toque(p, 'Clientes', { exato: true, espera: 3000 })) {
     await toque(p, 'Novo cliente', { exato: true, espera: 1500 });
