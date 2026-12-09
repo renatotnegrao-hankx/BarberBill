@@ -111,12 +111,12 @@ class _PainelAdminGateState extends State<PainelAdminGate> {
 
   @override
   Widget build(BuildContext context) {
-    if (MediaQuery.sizeOf(context).width < 900) {
+    if (MediaQuery.sizeOf(context).width < 700) {
       return Scaffold(
         body: _cartao([
           const Icon(Icons.desktop_windows_outlined, size: 48),
           const SizedBox(height: 10),
-          const Text('O painel do administrador abre só no computador.\nAcesse barberbills.com.br pelo computador e use o link "Área restrita" no rodapé.',
+          const Text('O painel do administrador abre no computador ou no tablet.\nAcesse barberbills.com.br por um deles e use o link "Área restrita" no rodapé.',
               textAlign: TextAlign.center),
         ]),
       );
