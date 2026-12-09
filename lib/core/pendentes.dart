@@ -116,7 +116,7 @@ class _PendentesAceiteState extends State<PendentesAceite> {
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
             child: Row(children: [
-              const Icon(Icons.notifications_active, color: dourado),
+              Icon(Icons.notifications_active, color: dourado),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(

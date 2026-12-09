@@ -296,7 +296,7 @@ class _Plano extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
               decoration: BoxDecoration(color: dourado, borderRadius: BorderRadius.circular(6)),
-              child: Text(selo ?? '—', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: corSobreAcao)),
+              child: Text(selo ?? '—', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: corSobreAcao)),
             ),
           ),
           const SizedBox(height: 8),

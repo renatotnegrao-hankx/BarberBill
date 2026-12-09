@@ -30,7 +30,7 @@ Future<void> iniciarApp({required FirebaseOptions firebase, required String titu
     erroAnterior?.call(d);
   };
   runApp(ListenableBuilder(
-    listenable: Listenable.merge([temaAtual, temaEscuro]),
+    listenable: Listenable.merge([temaAtual, temaEscuro, coresUsuario, versaoCores]),
     builder: (context, _) => MaterialApp(
     title: titulo,
     navigatorKey: navegadorRaiz,
@@ -49,7 +49,7 @@ Future<void> iniciarApp({required FirebaseOptions firebase, required String titu
       return MediaQuery(
         data: mq.copyWith(textScaler: TextScaler.linear(mq.textScaler.scale(1) * 0.9)),
         // Ao trocar claro/escuro, remonta as telas para todas pegarem as cores novas.
-        child: KeyedSubtree(key: ValueKey('tema_${temaEscuro.value}'), child: RaizConfig(child: child ?? const SizedBox())),
+        child: KeyedSubtree(key: ValueKey('tema_${temaEscuro.value}_${versaoCores.value}'), child: RaizConfig(child: child ?? const SizedBox())),
       );
     },
     home: home,

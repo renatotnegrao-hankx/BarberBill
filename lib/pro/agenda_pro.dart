@@ -75,7 +75,7 @@ class _AgendaProPageState extends State<AgendaProPage> {
           ),
           if (!bloqueio && m['status'] == 'agendado' && !souBarbeiroApp)
             ListTile(
-              leading: const Icon(Icons.receipt_long, color: azulAcao),
+              leading: Icon(Icons.receipt_long, color: azulAcao),
               title: Text(str(m['comandaId']).isEmpty ? 'Abrir O.S.' : 'Ver O.S.'),
               onTap: () async {
                 Navigator.pop(c);
@@ -118,12 +118,12 @@ class _AgendaProPageState extends State<AgendaProPage> {
     return Column(children: [
       Row(children: [
         IconButton(
-          icon: const Icon(Icons.chevron_left, color: azulAcao),
+          icon: Icon(Icons.chevron_left, color: azulAcao),
           onPressed: () => setState(() => _dia = _dia.subtract(const Duration(days: 7))),
         ),
         Expanded(child: Text(mes, textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
         IconButton(
-          icon: const Icon(Icons.chevron_right, color: azulAcao),
+          icon: Icon(Icons.chevron_right, color: azulAcao),
           onPressed: () => setState(() => _dia = _dia.add(const Duration(days: 7))),
         ),
       ]),
@@ -404,12 +404,12 @@ class _AgendaProPageState extends State<AgendaProPage> {
         return ListView(padding: const EdgeInsets.fromLTRB(8, 0, 8, 90), children: [
           Row(children: [
             IconButton(
-              icon: const Icon(Icons.chevron_left, color: azulAcao),
+              icon: Icon(Icons.chevron_left, color: azulAcao),
               onPressed: () => setState(() => _dia = DateTime(_dia.year, _dia.month - 1)),
             ),
             Expanded(child: Text(fmtMes(_dia), textAlign: TextAlign.center, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
             IconButton(
-              icon: const Icon(Icons.chevron_right, color: azulAcao),
+              icon: Icon(Icons.chevron_right, color: azulAcao),
               onPressed: () => setState(() => _dia = DateTime(_dia.year, _dia.month + 1)),
             ),
           ]),

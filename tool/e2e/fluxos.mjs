@@ -519,6 +519,18 @@ try {
     const lem = uDoc.lembretes || [];
     confere('Cliente: escolhe até 3 lembretes do agendamento', lem.length === 3 && [1440, 60, 15].every((m) => lem.includes(m)), JSON.stringify(lem));
     confere('Cliente: escolhe receber os lembretes só por e-mail', uDoc.lembretesPush === false && uDoc.lembretesEmail === true, JSON.stringify(uDoc));
+    // Cores do app: combinação pronta, salva no aparelho, e volta ao padrão
+    if (await toque(p, 'Cores do app', { espera: 2000 })) {
+      confere('Cores: tela de personalização abre', await tem(p, /Combinações prontas/, 6) && await tem(p, /Monte a sua/, 3));
+      await toque(p, 'Azul e grafite', { espera: 1500 });
+      const salvo = await p.evaluate(() => localStorage.getItem('flutter.cor_destaque'));
+      confere('Cores: combinação escolhida fica salva no aparelho', salvo === String(0xFF2F80ED), String(salvo));
+      await foto(p, 'cliente-cores');
+      await toque(p, 'Voltar às cores padrão', { espera: 1500 });
+      const apagado = await p.evaluate(() => localStorage.getItem('flutter.cor_destaque'));
+      confere('Cores: "Voltar às cores padrão" desfaz', apagado === null, String(apagado));
+      await toque(p, 'Voltar', { exato: true, semRolar: true, espera: 2500 });
+    } else confere('Cores: item "Cores do app" no Perfil', false);
   } else confere('Cliente: opção de lembretes no perfil', false);
   confere('Cliente: perfil tem "Sair da conta" e "Excluir minha conta"', await tem(p, /Sair da conta/) && await tem(p, /Excluir minha conta/));
   await foto(p, 'cliente-perfil');

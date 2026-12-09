@@ -40,7 +40,7 @@ class AdminSistemaPage extends StatelessWidget {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           ListTile(title: Text(str(m['nome']), style: const TextStyle(fontWeight: FontWeight.w700)), subtitle: Text(str(m['donoEmail']))),
           ListTile(
-            leading: const Icon(Icons.more_time, color: azulAcao),
+            leading: Icon(Icons.more_time, color: azulAcao),
             title: const Text('+15 dias de teste'),
             onTap: () {
               Navigator.pop(c);

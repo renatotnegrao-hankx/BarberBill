@@ -308,7 +308,7 @@ class _FinanceiroHankxPageState extends State<FinanceiroHankxPage> with SingleTi
           }
         });
     return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-      if (modo != _Modo.periodo) IconButton(icon: const Icon(Icons.chevron_left, color: azulAcao), onPressed: () => mover(-1)),
+      if (modo != _Modo.periodo) IconButton(icon: Icon(Icons.chevron_left, color: azulAcao), onPressed: () => mover(-1)),
       TextButton(
         onPressed: modo == _Modo.periodo
             ? () async {
@@ -331,7 +331,7 @@ class _FinanceiroHankxPageState extends State<FinanceiroHankxPage> with SingleTi
                 }),
         child: Text(rotuloP, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
       ),
-      if (modo != _Modo.periodo) IconButton(icon: const Icon(Icons.chevron_right, color: azulAcao), onPressed: () => mover(1)),
+      if (modo != _Modo.periodo) IconButton(icon: Icon(Icons.chevron_right, color: azulAcao), onPressed: () => mover(1)),
     ]);
   }
 

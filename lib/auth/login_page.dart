@@ -239,7 +239,7 @@ class _LoginPageState extends State<LoginPage> {
                     FilledButton(
                       onPressed: _ocupado ? null : _enviar,
                       child: _ocupado
-                          ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: corSobreAcao))
+                          ? SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: corSobreAcao))
                           : Text(_cadastro ? (widget.pro && !widget.barbeiro ? 'Começar teste grátis' : 'Criar conta') : 'Já tenho cadastro — entrar'),
                     ),
                     const SizedBox(height: 10),
@@ -256,7 +256,7 @@ class _LoginPageState extends State<LoginPage> {
                     if (widget.pro && !widget.barbeiro && !_cadastro) ...[
                       const SizedBox(height: 6),
                       FilledButton.icon(
-                        style: FilledButton.styleFrom(backgroundColor: superficie, foregroundColor: douradoTexto, side: const BorderSide(color: dourado)),
+                        style: FilledButton.styleFrom(backgroundColor: superficie, foregroundColor: douradoTexto, side: BorderSide(color: dourado)),
                         onPressed: _ocupado ? null : _demo,
                         icon: const Icon(Icons.play_circle_outline),
                         label: const Text('Ver demonstração (dados de exemplo)'),

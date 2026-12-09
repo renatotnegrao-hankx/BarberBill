@@ -320,7 +320,7 @@ class SeletorDia extends StatelessWidget {
   Widget build(BuildContext context) {
     final hoje = mesmoDia(dia, DateTime.now());
     return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-      IconButton(icon: const Icon(Icons.chevron_left, color: azulAcao), onPressed: () => onChanged(dia.subtract(const Duration(days: 1)))),
+      IconButton(icon: Icon(Icons.chevron_left, color: azulAcao), onPressed: () => onChanged(dia.subtract(const Duration(days: 1)))),
       TextButton(
         onPressed: () async {
           final d = await escolherData(context, dia);
@@ -328,7 +328,7 @@ class SeletorDia extends StatelessWidget {
         },
         child: Text(hoje ? 'Hoje, ${fmtData(dia)}' : fmtData(dia), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
       ),
-      IconButton(icon: const Icon(Icons.chevron_right, color: azulAcao), onPressed: () => onChanged(dia.add(const Duration(days: 1)))),
+      IconButton(icon: Icon(Icons.chevron_right, color: azulAcao), onPressed: () => onChanged(dia.add(const Duration(days: 1)))),
     ]);
   }
 }

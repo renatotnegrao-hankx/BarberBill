@@ -329,7 +329,7 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const Secao('Meus agendamentos'),
       if (prox.isNotEmpty) ...[
-        Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 2), child: Text('Próximos', style: TextStyle(color: douradoTexto, fontWeight: FontWeight.w800))),
+        Padding(padding: EdgeInsets.fromLTRB(16, 4, 16, 2), child: Text('Próximos', style: TextStyle(color: douradoTexto, fontWeight: FontWeight.w800))),
         for (final u in prox) card(u),
       ],
       if (ant.isNotEmpty) ...[

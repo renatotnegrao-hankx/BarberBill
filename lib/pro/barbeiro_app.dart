@@ -318,7 +318,7 @@ class _ProximoClienteBarbeiro extends StatelessWidget {
               width: 46,
               height: 46,
               decoration: BoxDecoration(color: dourado, borderRadius: BorderRadius.circular(14)),
-              child: const Icon(Icons.person, color: corSobreAcao),
+              child: Icon(Icons.person, color: corSobreAcao),
             ),
             const SizedBox(width: 12),
             Expanded(

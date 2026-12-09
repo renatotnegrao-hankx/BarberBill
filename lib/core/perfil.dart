@@ -14,11 +14,30 @@ final perfilAtual = ValueNotifier<Perfil?>(null);
 const _chave = 'perfil_escolhido';
 const _chaveTema = 'tema_escuro';
 
-/// Lê o tema salvo (claro é o padrão).
+/// Lê o tema salvo (claro é o padrão) e as cores escolhidas pela pessoa.
 Future<void> carregarTema() async {
   try {
     final p = await SharedPreferences.getInstance();
     temaEscuro.value = p.getBool(_chaveTema) ?? false;
+    final d = p.getInt('cor_destaque'), sec = p.getInt('cor_secundaria');
+    if (d != null && sec != null) coresUsuario.value = CoresUsuario(Color(d), Color(sec), p.getInt('cor_mescla') ?? 1);
+  } catch (_) {}
+}
+
+/// Salva (ou apaga, com null) as cores escolhidas neste aparelho.
+Future<void> salvarCores(CoresUsuario? c) async {
+  coresUsuario.value = c;
+  try {
+    final p = await SharedPreferences.getInstance();
+    if (c == null) {
+      await p.remove('cor_destaque');
+      await p.remove('cor_secundaria');
+      await p.remove('cor_mescla');
+    } else {
+      await p.setInt('cor_destaque', c.destaque.toARGB32());
+      await p.setInt('cor_secundaria', c.secundaria.toARGB32());
+      await p.setInt('cor_mescla', c.mescla);
+    }
   } catch (_) {}
 }
 
@@ -42,19 +61,219 @@ class BotaoTema extends StatelessWidget {
       );
 }
 
-/// Item de menu "Tema escuro" com chave liga/desliga.
+/// Item de menu "Tema escuro" com chave liga/desliga, e logo abaixo "Cores do app".
 class ItemTema extends StatelessWidget {
   const ItemTema({super.key});
   @override
   Widget build(BuildContext context) => Card(
-        child: SwitchListTile(
-          secondary: Icon(temaEscuro.value ? Icons.dark_mode : Icons.light_mode, color: douradoTexto),
-          title: const Text('Tema escuro', style: TextStyle(fontWeight: FontWeight.w700)),
-          subtitle: const Text('Fica salvo neste aparelho'),
-          value: temaEscuro.value,
-          onChanged: (_) => alternarTema(),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          SwitchListTile(
+            secondary: Icon(temaEscuro.value ? Icons.dark_mode : Icons.light_mode, color: douradoTexto),
+            title: const Text('Tema escuro', style: TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: const Text('Fica salvo neste aparelho'),
+            value: temaEscuro.value,
+            onChanged: (_) => alternarTema(),
+          ),
+          const Divider(height: 1),
+          ListTile(
+            leading: Icon(Icons.palette_outlined, color: douradoTexto),
+            title: const Text('Cores do app', style: TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: Text(coresUsuario.value == null ? 'Padrão (dourado e preto) • toque para personalizar' : 'Personalizadas • toque para mudar'),
+            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+              CircleAvatar(radius: 9, backgroundColor: dourado),
+              const SizedBox(width: 4),
+              CircleAvatar(radius: 9, backgroundColor: corSecundaria),
+              const Icon(Icons.chevron_right),
+            ]),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CoresPage())),
+          ),
+        ]),
+      );
+}
+
+/// Personalizar as cores: combinações prontas ou montar a sua (destaque + secundária + mistura no fundo).
+class CoresPage extends StatefulWidget {
+  const CoresPage({super.key});
+  @override
+  State<CoresPage> createState() => _CoresPageState();
+}
+
+class _CoresPageState extends State<CoresPage> {
+  late Color _destaque = coresUsuario.value?.destaque ?? esquemasCores.first.$2;
+  late Color _secundaria = coresUsuario.value?.secundaria ?? esquemasCores.first.$3;
+  late int _mescla = coresUsuario.value?.mescla ?? 1;
+  double _tom = -1; // tom livre (0–360) da cor de destaque; -1 = nenhum
+
+  bool _mudou = false;
+  void _aplicar() {
+    _mudou = true;
+    salvarCores(CoresUsuario(_destaque, _secundaria, _mescla));
+  }
+
+  @override
+  void dispose() {
+    // ao sair, remonta as telas para todas pegarem as cores novas
+    if (_mudou) WidgetsBinding.instance.addPostFrameCallback((_) => versaoCores.value++);
+    super.dispose();
+  }
+
+  Widget _bolinha(Color c, bool sel, VoidCallback onTap, {double tam = 40}) => InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: Container(
+          width: tam,
+          height: tam,
+          decoration: BoxDecoration(
+            color: c,
+            shape: BoxShape.circle,
+            border: Border.all(color: sel ? textoApp : linhaCor, width: sel ? 3 : 1),
+          ),
+          child: sel ? Icon(Icons.check, size: 18, color: c.computeLuminance() > .4 ? Colors.black : Colors.white) : null,
         ),
       );
+
+  @override
+  Widget build(BuildContext context) {
+    final sobre = _destaque.computeLuminance() > .40 ? const Color(0xFF111111) : Colors.white;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Cores do app')),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        // prévia
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            gradient: LinearGradient(colors: [misturar(_secundaria, _destaque, .18), misturar(_secundaria, Colors.black, .3)]),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Prévia', style: TextStyle(color: Colors.white70)),
+            const SizedBox(height: 6),
+            const Text('Barbearia Exemplo', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 12),
+            Row(children: [
+              FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: _destaque, foregroundColor: sobre),
+                onPressed: () {},
+                child: const Text('Agendar'),
+              ),
+              const SizedBox(width: 10),
+              Chip(label: const Text('Hoje'), backgroundColor: _destaque.withValues(alpha: .18), labelStyle: TextStyle(color: _destaque, fontWeight: FontWeight.w700), side: BorderSide(color: _destaque)),
+            ]),
+          ]),
+        ),
+        const SizedBox(height: 20),
+        const Text('Combinações prontas', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final e in esquemasCores)
+            InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () => setState(() {
+                _destaque = e.$2;
+                _secundaria = e.$3;
+                _tom = -1;
+                _aplicar();
+              }),
+              child: Container(
+                width: 160,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: superficie,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: _destaque == e.$2 && _secundaria == e.$3 ? textoApp : linhaCor, width: _destaque == e.$2 && _secundaria == e.$3 ? 2 : 1),
+                ),
+                child: Row(children: [
+                  SizedBox(
+                    width: 34,
+                    height: 22,
+                    child: Stack(children: [
+                      Positioned(left: 0, child: CircleAvatar(radius: 11, backgroundColor: e.$3)),
+                      Positioned(left: 12, child: CircleAvatar(radius: 11, backgroundColor: e.$2)),
+                    ]),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(e.$1, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600))),
+                ]),
+              ),
+            ),
+        ]),
+        const SizedBox(height: 22),
+        const Text('Monte a sua', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+        const SizedBox(height: 4),
+        Text('1. Cor de destaque (botões, seleção, ícones)', style: TextStyle(color: textoSuave)),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final c in paletaCores)
+            _bolinha(c, c == _destaque, () => setState(() {
+                  _destaque = c;
+                  _tom = -1;
+                  _aplicar();
+                })),
+        ]),
+        const SizedBox(height: 8),
+        Row(children: [
+          const Text('Tom livre'),
+          Expanded(
+            child: Slider(
+              value: _tom < 0 ? HSVColor.fromColor(_destaque).hue : _tom,
+              max: 360,
+              activeColor: _destaque,
+              onChanged: (v) => setState(() {
+                _tom = v;
+                _destaque = HSVColor.fromAHSV(1, v, .78, .95).toColor();
+              }),
+              onChangeEnd: (_) => _aplicar(),
+            ),
+          ),
+        ]),
+        const SizedBox(height: 10),
+        Text('2. Cor secundária (menu lateral, cabeçalhos e cartões escuros)', style: TextStyle(color: textoSuave)),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final c in paletaCores)
+            _bolinha(c, c == _secundaria, () => setState(() {
+                  _secundaria = c;
+                  _aplicar();
+                })),
+        ]),
+        const SizedBox(height: 18),
+        Text('3. Misturar a secundária no fundo das telas', style: TextStyle(color: textoSuave)),
+        const SizedBox(height: 6),
+        SegmentedButton<int>(
+          segments: const [
+            ButtonSegment(value: 0, label: Text('Nada')),
+            ButtonSegment(value: 1, label: Text('Leve')),
+            ButtonSegment(value: 2, label: Text('Média')),
+            ButtonSegment(value: 3, label: Text('Forte')),
+          ],
+          selected: {_mescla},
+          onSelectionChanged: (v) => setState(() {
+            _mescla = v.first;
+            _aplicar();
+          }),
+        ),
+        const SizedBox(height: 22),
+        OutlinedButton.icon(
+          onPressed: () async {
+            _mudou = true;
+            await salvarCores(null);
+            if (mounted) {
+              setState(() {
+                _destaque = esquemasCores.first.$2;
+                _secundaria = esquemasCores.first.$3;
+                _mescla = 1;
+              });
+            }
+          },
+          icon: const Icon(Icons.restart_alt),
+          label: const Text('Voltar às cores padrão'),
+        ),
+        const SizedBox(height: 6),
+        Text('As cores ficam salvas neste aparelho e valem para os três perfis (cliente, barbearia e barbeiro).',
+            style: TextStyle(color: textoSuave, fontSize: 12)),
+      ]),
+    );
+  }
 }
 
 /// Ao abrir o app, sempre aparece a escolha de perfil (cliente, dono de barbearia ou barbeiro).

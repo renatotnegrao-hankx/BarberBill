@@ -360,7 +360,7 @@ class _ProShellState extends State<ProShell> {
     final atual = secoes[_secao];
     final temBarraPropria = atual.$2 == 'O.S.' || atual.$2 == 'Caixa' || atual.$2 == 'Venda de consumíveis';
     final compacto = MediaQuery.sizeOf(context).width < 1100;
-    const fundoMenu = Color(0xFF131316);
+    final fundoMenu = corMenuLateral;
     const textoMenu = Color(0xFFC6D3E4);
     const secaoMenu = Color(0xFF8C93A3);
     Widget item(int i) {
@@ -685,7 +685,7 @@ class AgendaInicialPage extends StatelessWidget {
                   leading: const Icon(Icons.hourglass_bottom, color: vermelho),
                   title: Text('Seu teste grátis termina em ${cfg.diasRestantesTeste} dia(s).',
                       style: const TextStyle(color: vermelho, fontWeight: FontWeight.w700)),
-                  trailing: const Text('Assinar', style: TextStyle(color: azulAcao, fontWeight: FontWeight.w700)),
+                  trailing: Text('Assinar', style: TextStyle(color: azulAcao, fontWeight: FontWeight.w700)),
                   onTap: () => abrirTelaAzul(context, 'Assinatura', AssinaturaProPage(servico: assinatura)),
                 ),
               ),
@@ -759,7 +759,7 @@ class InicioProPage extends StatelessWidget {
                                 : 'Teste grátis: faltam ${cfg.diasRestantesTeste} dias',
                             style: TextStyle(color: cfg.diasRestantesTeste <= 5 ? vermelho : azulMarinho, fontWeight: FontWeight.w600)),
                       ),
-                      const Text('Assinar', style: TextStyle(color: azulAcao, fontWeight: FontWeight.w700)),
+                      Text('Assinar', style: TextStyle(color: azulAcao, fontWeight: FontWeight.w700)),
                     ]),
                   ),
                 ),
@@ -1254,7 +1254,7 @@ class _AgendaDoBarbeiroEmFocoState extends State<_AgendaDoBarbeiroEmFoco> {
                       Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                         IconButton(
                           tooltip: 'Dia anterior',
-                          icon: const Icon(Icons.chevron_left, color: azulAcao),
+                          icon: Icon(Icons.chevron_left, color: azulAcao),
                           onPressed: () => setState(() => _dia = _dia.subtract(const Duration(days: 1))),
                         ),
                         TextButton(
@@ -1267,7 +1267,7 @@ class _AgendaDoBarbeiroEmFocoState extends State<_AgendaDoBarbeiroEmFoco> {
                         ),
                         IconButton(
                           tooltip: 'Próximo dia',
-                          icon: const Icon(Icons.chevron_right, color: azulAcao),
+                          icon: Icon(Icons.chevron_right, color: azulAcao),
                           onPressed: () => setState(() => _dia = _dia.add(const Duration(days: 1))),
                         ),
                         if (!hoje)
@@ -1420,7 +1420,7 @@ class ProximoClienteCard extends StatelessWidget {
               Text(str(prox.data()['clienteNome']),
                   maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
               Text(quando(toDate(prox.data()['data'])!),
-                  style: const TextStyle(color: azulAcao, fontWeight: FontWeight.w700, fontSize: 13)),
+                  style: TextStyle(color: azulAcao, fontWeight: FontWeight.w700, fontSize: 13)),
               Text(str(prox.data()['servicoNome']), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: textoSuave, fontSize: 13)),
               const SizedBox(height: 2),
               Text(estiloStatus(statusDe(prox.data())).$3,
