@@ -41,7 +41,9 @@ for bid,nome,dono in achadas:
 open('/tmp/bb_achadas.json','w').write(json.dumps(achadas))
 PY
 echo
-read -r -p "Digite o id da barbearia que quer EXCLUIR, ou TODAS para todas da lista (Enter cancela): " ESCOLHA
+# descarta Enter que tenha sobrado da colagem do comando (senão a pergunta já sai respondida em branco)
+while read -r -t 0.5 _ </dev/tty; do :; done
+read -r -p "Digite o id da barbearia que quer EXCLUIR, ou TODAS para todas da lista (Enter cancela): " ESCOLHA </dev/tty
 [ -z "$ESCOLHA" ] && { echo "Cancelado. Nada foi apagado."; exit 0; }
 if [ "$ESCOLHA" = "TODAS" ]; then
   IDS=$(python3 -c "import json; print(' '.join(x[0] for x in json.load(open('/tmp/bb_achadas.json'))))")
@@ -50,7 +52,7 @@ else
   IDS="$ESCOLHA"
 fi
 N=$(echo $IDS | wc -w)
-read -r -p "Isto apaga $N barbearia(s) e tudo delas, sem volta. Digite EXCLUIR para confirmar: " OK
+read -r -p "Isto apaga $N barbearia(s) e tudo delas, sem volta. Digite EXCLUIR para confirmar: " OK </dev/tty
 [ "$OK" != "EXCLUIR" ] && { echo "Cancelado. Nada foi apagado."; exit 0; }
 for BID in $IDS; do
 echo "Apagando a barbearia $BID e tudo dentro dela..."
