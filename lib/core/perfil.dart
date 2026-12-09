@@ -65,17 +65,18 @@ class BotaoTema extends StatelessWidget {
 class ItemTema extends StatelessWidget {
   const ItemTema({super.key});
   @override
-  Widget build(BuildContext context) => Card(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          SwitchListTile(
+  Widget build(BuildContext context) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Card(
+          child: SwitchListTile(
             secondary: Icon(temaEscuro.value ? Icons.dark_mode : Icons.light_mode, color: douradoTexto),
             title: const Text('Tema escuro', style: TextStyle(fontWeight: FontWeight.w700)),
             subtitle: const Text('Fica salvo neste aparelho'),
             value: temaEscuro.value,
             onChanged: (_) => alternarTema(),
           ),
-          const Divider(height: 1),
-          ListTile(
+        ),
+        Card(
+          child: ListTile(
             leading: Icon(Icons.palette_outlined, color: douradoTexto),
             title: const Text('Cores do app', style: TextStyle(fontWeight: FontWeight.w700)),
             subtitle: Text(coresUsuario.value == null ? 'Padrão (dourado e preto) • toque para personalizar' : 'Personalizadas • toque para mudar'),
@@ -87,8 +88,8 @@ class ItemTema extends StatelessWidget {
             ]),
             onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CoresPage())),
           ),
-        ]),
-      );
+        ),
+      ]);
 }
 
 /// Personalizar as cores: combinações prontas ou montar a sua (destaque + secundária + mistura no fundo).

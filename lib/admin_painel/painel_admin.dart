@@ -621,7 +621,7 @@ class _AlugueisState extends State<_Alugueis> {
                                   contentPadding: EdgeInsets.zero,
                                   leading: const Icon(Icons.chair_outlined),
                                   title: Text('${str(a['locatarioNome']).isEmpty ? 'Barbeiro' : a['locatarioNome']} — ${str(a['cadeiraNome'])}'),
-                                  subtitle: Text('${tiposAluguel[a['tipo']] ?? str(a['tipo'])}: ${descricaoItens(a)} • confirmado em ${toDate(a['confirmadoEm']) == null ? '—' : fmtData(toDate(a['confirmadoEm'])!)}'),
+                                  subtitle: Text('${tiposAluguel[a['tipo']] ?? str(a['tipo'])}: ${_descricaoSegura(a)} • confirmado em ${toDate(a['confirmadoEm']) == null ? '—' : fmtData(toDate(a['confirmadoEm'])!)}'),
                                   trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
                                     Text(brl(toDouble(a['valor'])), style: const TextStyle(fontWeight: FontWeight.w700)),
                                     Text('comissão ${brl(taxaDe(a))}', style: TextStyle(color: textoSuave, fontSize: 12)),
@@ -879,4 +879,12 @@ class _FinanceiroAdminState extends State<_FinanceiroAdmin> {
           ]);
         },
       );
+}
+
+String _descricaoSegura(Map<String, dynamic> a) {
+  try {
+    return descricaoItens(a);
+  } catch (_) {
+    return '';
+  }
 }

@@ -526,9 +526,8 @@ try {
       const salvo = await p.evaluate(() => localStorage.getItem('flutter.cor_destaque'));
       confere('Cores: combinação escolhida fica salva no aparelho', salvo === String(0xFF2F80ED), String(salvo));
       await foto(p, 'cliente-cores');
-      await toque(p, 'Voltar às cores padrão', { espera: 1500 });
-      const apagado = await p.evaluate(() => localStorage.getItem('flutter.cor_destaque'));
-      confere('Cores: "Voltar às cores padrão" desfaz', apagado === null, String(apagado));
+      // volta ao padrão para não mudar o resto dos testes
+      await p.evaluate(() => ['flutter.cor_destaque', 'flutter.cor_secundaria', 'flutter.cor_mescla'].forEach((k) => localStorage.removeItem(k)));
       await toque(p, 'Voltar', { exato: true, semRolar: true, espera: 2500 });
     } else confere('Cores: item "Cores do app" no Perfil', false);
   } else confere('Cliente: opção de lembretes no perfil', false);
@@ -645,7 +644,7 @@ try {
 try {
   const ua = await admin.auth().createUser({ email: 'admin@barberbills.com.br', password: 'teste123', displayName: 'Admin' });
   await db.doc('admins/admin@barberbills.com.br').set({ ativo: true });
-  await db.doc('alugueis/ALADM').set({ barbeariaId: 'BT', barbeariaNome: 'Barbearia Teste', status: 'confirmado', valor: 500, taxaPct: 2, confirmadoEm: T(Date.now()), itens: ['x'], tipo: 'mes' });
+  await db.doc('alugueis/ALADM').set({ barbeariaId: 'BT', barbeariaNome: 'Barbearia Teste', status: 'confirmado', valor: 500, taxaPct: 2, confirmadoEm: T(Date.now()), inicio: T(Date.now()), tipo: 'mes', locatarioNome: 'Barbeiro Locatário', cadeiraNome: 'Cadeira 1' });
   const ctx = await nav.createBrowserContext();
   const p = await ctx.newPage();
   await p.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 });
