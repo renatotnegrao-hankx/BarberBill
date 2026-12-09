@@ -459,7 +459,8 @@ try {
   const c4 = (await db.collection('barbearias/BT/comissoes').where('comandaId', '==', 'OSP4').get()).docs.map((d) => d.data().valor);
   confere('Estorno: comissão do barbeiro é estornada (soma zero)', c4.length >= 2 && c4.reduce((a, b) => a + b, 0) === 0, JSON.stringify(c4));
   // 7) venda com créditos já usados não pode ser estornada
-  await fecharOsUI(p, 3001);
+  await toque(p, 'O.S.', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
+  await toque(p, 'O.S. nº 3001', { espera: 2500 });
   await toque(p, 'Estornar O.S.', { exato: true, espera: 1500 });
   await digitar(p, 'Motivo do estorno', 'Teste');
   await toque(p, 'Estornar', { exato: true, ultimo: true, semRolar: true, espera: 4000 });
@@ -579,6 +580,7 @@ try {
   await foto(p, 'perfil-cliente-cria-barbearia');
   // Trocar senha (vale para todos os perfis)
   await toque(p, 'Menu', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
+  await rolarFim(p);
   if (await toque(p, 'Trocar senha', { exato: true, espera: 1500 })) {
     await digitar(p, 'Senha atual', 'teste123');
     await digitar(p, 'Nova senha', 'nova4567');
@@ -632,6 +634,7 @@ try {
       await toque(p, 'Voltar', { exato: true, semRolar: true, espera: 2500 });
     } else confere('Cores: item "Cores do app" no Perfil', false);
   } else confere('Cliente: opção de lembretes no perfil', false);
+  await toque(p, 'Perfil', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
   await rolarFim(p);
   confere('Cliente: perfil tem "Sair da conta" e "Excluir minha conta"', await tem(p, /Sair da conta/) && await tem(p, /Excluir minha conta/));
   await foto(p, 'cliente-perfil');
@@ -778,7 +781,7 @@ try {
   const fin = (await db.collection('admin_financeiro').get()).docs.map((d) => d.data());
   confere('Admin: comissão recebida entra no financeiro', fin.length === 1 && fin.some((f) => f.categoria === 'Comissão aluguel de cadeira' && f.status === 'pago' && f.valor === 10), JSON.stringify(fin));
   await p.keyboard.press('Escape'); await espera(800);
-  await toque(p, 'Financeiro', { exato: true, semRolar: true, espera: 3500 }); // menu lateral: Financeiro
+  await toque(p, 'Guia 5 de 5', { semRolar: true, espera: 3500 }); // menu lateral: Financeiro
   confere('Admin: financeiro mostra o recebido', await tem(p, /Recebido no mês/, 6) && await tem(p, /Comissão aluguel de cadeiras/, 4));
   await foto(p, 'admin-financeiro');
   await p.close();
