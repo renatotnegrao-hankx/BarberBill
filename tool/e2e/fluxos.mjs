@@ -581,7 +581,7 @@ try {
 try {
   const p = await abrir('barbearia');
   await entrar(p, 'multi@teste.com');
-  confere('Perfis: e-mail do barbeiro entrando como Barbearia vê o cadastro da barbearia (não a agenda de barbeiro)', await tem(p, /Cadastre sua barbearia/) && !(await rotulos(p)).some((x) => /^Minha agenda$/.test(x)));
+  confere('Perfis: e-mail do barbeiro entrando como Barbearia abre a área do barbeiro (não o cadastro de barbearia)', await tem(p, /Minha agenda/, 10) && !(await tem(p, /Cadastre sua barbearia/, 1)));
   await foto(p, 'perfil-barbeiro-como-barbearia');
   await p.close();
 } catch (e) { confere('Perfis: barbeiro como barbearia sem erros', false, e.stack); }
