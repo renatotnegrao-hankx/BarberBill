@@ -126,7 +126,22 @@ class _BarbeariaDoDono extends StatelessWidget {
       builder: (c, s) {
         if (s.hasError) return Carregando(texto: 'Erro ao abrir sua barbearia.', acao: sair);
         if (!s.hasData) return const Carregando(texto: 'Procurando sua barbearia...');
-        if (s.data!.docs.isEmpty) return const CriarBarbeariaPage();
+        // Sem barbearia própria: barbeiro ligado a alguma barbearia abre a área do barbeiro
+        // (a opção "Sou barbeiro" saiu da escolha de perfil); senão, convite ou cadastro da barbearia.
+        if (s.data!.docs.isEmpty) {
+          return StreamBuilder<List<Vinculo>>(
+            stream: meusVinculos(),
+            builder: (c, v) {
+              if (v.hasError) return const _SemBarbearia();
+              if (!v.hasData) return const Carregando(texto: 'Procurando sua barbearia...');
+              if (v.data!.isNotEmpty) {
+                meuProfissionalId = null;
+                return const BarbeiroHub();
+              }
+              return const _SemBarbearia();
+            },
+          );
+        }
         final bid = s.data!.docs.first.id;
         // Guarda no cadastro para as próximas entradas (o e-mail continua podendo ser cliente/barbeiro).
         usersRef.doc(uid).set({'role': 'dono', 'barbeariaId': bid}, SetOptions(merge: true)).catchError((_) {});

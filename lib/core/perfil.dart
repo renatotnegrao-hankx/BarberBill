@@ -326,7 +326,7 @@ class InfoPerfil {
 const infoPerfis = {
   Perfil.cliente: InfoPerfil(Icons.person_outline, Color(0xFF2F80ED), 'Sou cliente', 'Quero marcar meu corte ou barba.',
       ['Encontrar barbearias perto de mim', 'Agendar, remarcar e cancelar horários', 'Grátis']),
-  Perfil.barbearia: InfoPerfil(Icons.storefront, Color(0xFFF5B014), 'Sou dono de barbearia', 'Quero gerir o meu negócio.',
+  Perfil.barbearia: InfoPerfil(Icons.storefront, Color(0xFFF5B014), 'Sou dono de barbearia', 'Quero gerir o meu negócio. Barbeiro da equipe também entra aqui.',
       ['Agenda da equipe, caixa e financeiro', 'Barbeiros, serviços, produtos e clientes', '30 dias grátis']),
   Perfil.barbeiro: InfoPerfil(Icons.content_cut, Color(0xFF2FAE5D), 'Sou barbeiro', 'Atendo em uma ou mais barbearias.',
       ['Minha agenda e meus atendimentos', 'Comissões e aluguel de cadeiras', 'Convite feito pela barbearia']),
@@ -468,7 +468,6 @@ class EscolhaPerfilPage extends StatelessWidget {
                     const SizedBox(height: 24),
                     _opcao(context, Perfil.cliente),
                     _opcao(context, Perfil.barbearia),
-                    _opcao(context, Perfil.barbeiro),
                     const SizedBox(height: 6),
                     Text('Na dúvida? Quem só quer cortar o cabelo é "Sou cliente".',
                         textAlign: TextAlign.center, style: TextStyle(color: textoSuave, fontSize: 12.5)),

@@ -506,7 +506,8 @@ try {
 
 // ================= BARBEIRO (duas barbearias) =================
 try {
-  const p = await abrir('barbeiro');
+  // "Sou barbeiro" saiu da escolha de perfil: o barbeiro entra por "Sou dono de barbearia" e cai na área dele
+  const p = await abrir('barbearia');
   await entrar(p, 'multi@teste.com');
   confere('Barbeiro: abre no Início com os ícones', await tem(p, /Minha agenda/) && await tem(p, /Novo agendamento/) && await tem(p, /Alugar cadeira/));
   await foto(p, 'barbeiro-inicio-icones');
@@ -690,6 +691,7 @@ try {
   await rolarFim(p);
   await toque(p, 'Trocar perfil', { semRolar: true, espera: 3000 });
   confere('Troca de perfil: abre a escolha "Quem é você?"', await tem(p, /Quem é você/, 8));
+  confere('Escolha de perfil: só Cliente e Dono de barbearia (sem "Sou barbeiro")', await tem(p, /Sou cliente/, 2) && await tem(p, /Sou dono de barbearia/, 2) && !(await tem(p, /Sou barbeiro/, 1)));
   await foto(p, 'troca-escolha');
   await toque(p, 'Sou cliente Quero', { espera: 2500 });
   if (!(await tem(p, /Sim, sou cliente/, 2))) await toque(p, 'Sou cliente Quero', { espera: 2500 });
