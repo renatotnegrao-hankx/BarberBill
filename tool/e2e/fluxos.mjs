@@ -489,7 +489,7 @@ try {
   await p.keyboard.press('Escape'); await espera(1000);
   // 9) relatório da barbearia
   await toque(p, 'Menu', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
-  if (await toque(p, 'Pacotes e créditos', { exato: true, espera: 4000 })) {
+  if (await toque(p, 'Pacotes e créditos', { espera: 4000 })) {
     confere('Relatório: total vendido, créditos disponíveis e resultado', await tem(p, /Vendido em pacotes/, 6) && await tem(p, /Créditos disponíveis/, 2) && await tem(p, /Resultado da barbearia/, 2));
     confere('Relatório: cliente com saldo aparece', await tem(p, /Paulo Pacote/, 4));
     await foto(p, 'relatorio-pacotes');
@@ -799,7 +799,9 @@ try {
   const fin = (await db.collection('admin_financeiro').get()).docs.map((d) => d.data());
   confere('Admin: comissão recebida entra no financeiro', fin.length === 1 && fin.some((f) => f.categoria === 'Comissão aluguel de cadeira' && f.status === 'pago' && f.valor === 10), JSON.stringify(fin));
   await p.keyboard.press('Escape'); await espera(800);
-  await toque(p, 'Guia 5 de 5', { semRolar: true, espera: 3500 }); // menu lateral: Financeiro
+  await p.keyboard.press('Escape'); await espera(800);
+  if (!(await toque(p, 'Guia 5 de 5', { semRolar: true, espera: 3500 }))) await toque(p, 'Financeiro', { semRolar: true, espera: 3500 }); // menu lateral: Financeiro
+  await foto(p, 'admin-financeiro');
   confere('Admin: financeiro mostra o recebido', await tem(p, /Recebido no mês/, 6) && await tem(p, /Comissão aluguel de cadeiras/, 4));
   await foto(p, 'admin-financeiro');
   await p.close();
