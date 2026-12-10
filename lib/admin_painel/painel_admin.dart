@@ -808,7 +808,10 @@ class _FinanceiroAdminState extends State<_FinanceiroAdmin> {
           final lista = todos.where((d) {
             final m = d.data();
             final v = toDate(m['vencimento']);
-            final doMes = noMes(v) || (m['status'] != 'pago' && (v?.isBefore(DateTime(_mes.year, _mes.month)) ?? false));
+            // do mês: vence no mês, foi pago/recebido no mês (mesma regra dos totais) ou está atrasado
+            final doMes = noMes(v) ||
+                (m['status'] == 'pago' && noMes(toDate(m['pagoEm']))) ||
+                (m['status'] != 'pago' && (v?.isBefore(DateTime(_mes.year, _mes.month)) ?? false));
             if (!doMes) return false;
             return switch (_filtro) {
               'receber' => m['tipo'] == 'receber',
