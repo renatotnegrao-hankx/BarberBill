@@ -364,6 +364,7 @@ exports.lembretesAgendamento = onSchedule({ schedule: 'every 5 minutes', timeZon
 
 // Pagamento antecipado pelo app (Mercado Pago)
 Object.assign(exports, require('./mercadopago'));
+Object.assign(exports, require('./whatsapp'));
 
 // E-mail de confirmação do agendamento (lembretes por e-mail saem no agendador acima)
 exports.emailAgendamento = email.emailAgendamento;

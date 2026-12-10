@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import '../core/config.dart';
 import '../core/localizacao.dart';
 import '../core/pagamento_app.dart';
+import '../core/whatsapp_config.dart';
 import '../core/util.dart';
 import '../core/widgets.dart';
 
@@ -292,6 +293,7 @@ class _ConfigPageState extends State<ConfigPage> {
       ]),
       const SizedBox(height: 20),
       if (pagamentoAppAtivo) ConfigPagamentoApp(cfg: cfg),
+      if (whatsappAtivo) ...[const SizedBox(height: 12), ConfigWhatsapp(cfg: cfg)],
       const SizedBox(height: 24),
       FilledButton.icon(
         onPressed: _salvando ? null : _salvar,

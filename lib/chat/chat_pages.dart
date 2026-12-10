@@ -118,7 +118,16 @@ class _ChatPageState extends State<ChatPage> {
                     child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                       Text(str(m['texto']), style: const TextStyle(fontSize: 15)),
                       const SizedBox(height: 2),
-                      Text(fmtDataHora(em), style: const TextStyle(fontSize: 10, color: Colors.white54)),
+                      Text(
+                          [
+                            if (m['origem'] == 'ia') 'atendente inteligente',
+                            if (m['origem'] == 'sistema') 'aviso automático',
+                            if (m['origem'] == 'celular') 'pelo celular',
+                            fmtDataHora(em),
+                          ].join(' · '),
+                          style: const TextStyle(fontSize: 10, color: Colors.white54)),
+                      if (str(m['erroWhatsapp']).isNotEmpty)
+                        Text('⚠️ ${m['erroWhatsapp']}', style: const TextStyle(fontSize: 11, color: Color(0xFFFFB4A8))),
                     ]),
                   ),
                 );
@@ -171,10 +180,15 @@ class ChatListaAdminPage extends StatelessWidget {
               final m = d.data();
               final n = toInt(m['naoLidasAdmin']);
               final nome = str(m['clienteNome']).isEmpty ? 'Cliente' : str(m['clienteNome']);
+              final whats = m['canal'] == 'whatsapp';
               return ListTile(
-                leading: CircleAvatar(child: Text(nome[0].toUpperCase())),
-                title: Text(nome),
-                subtitle: Text(str(m['ultimaMsg']), maxLines: 1, overflow: TextOverflow.ellipsis),
+                leading: CircleAvatar(
+                  backgroundColor: whats ? const Color(0xFF25D366) : null,
+                  child: whats ? const Icon(Icons.chat, color: Colors.white, size: 20) : Text(nome[0].toUpperCase()),
+                ),
+                title: Text(whats ? '$nome · WhatsApp' : nome),
+                subtitle: Text(m['precisaHumano'] == true ? '🙋 Pediu para falar com uma pessoa · ${str(m['ultimaMsg'])}' : str(m['ultimaMsg']),
+                    maxLines: 1, overflow: TextOverflow.ellipsis),
                 trailing: n > 0 ? Badge(label: Text('$n')) : Text(toDate(m['atualizadoEm']) == null ? '' : fmtDataCurta(toDate(m['atualizadoEm'])!)),
                 onTap: () => Navigator.push(context, MaterialPageRoute(
                   builder: (_) => ChatPage(clienteUid: d.id, titulo: nome, souAdmin: true),

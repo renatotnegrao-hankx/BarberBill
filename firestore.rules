@@ -238,6 +238,7 @@ service cloud.firestore {
       allow update: if (souDono(bid) && request.resource.data.donoUid == resource.data.donoUid
                         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(camposCobranca())
                         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(camposMercadoPago())
+                        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['whatsapp'])
                         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['pagamentoApp'])
                             || (request.resource.data.pagamentoApp in ['desligado', 'opcional', 'obrigatorio']
                                 && (request.resource.data.pagamentoApp == 'desligado' || resource.data.get('mpConectado', false) == true))))

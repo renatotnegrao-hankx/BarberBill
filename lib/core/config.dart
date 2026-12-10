@@ -187,6 +187,9 @@ class AppConfig {
   final bool modoUmCelular; // barbearia usa só um celular: Início mostra todos os barbeiros
   final bool agendaInicial; // abrir o app direto na Agenda (em vez do Início com os ícones)
   final bool aceiteAutomatico; // agendamentos dos clientes já entram aceitos (o servidor confirma e avisa o cliente)
+  final bool whatsappConectado; // número de WhatsApp da barbearia conectado (só o servidor grava)
+  final String whatsappNumero;
+  final bool atendenteIA; // atendente inteligente responde no WhatsApp (plano Premium)
   final String tema;
   final double? lat; // localização da barbearia no mapa
   final double? lng;
@@ -226,6 +229,9 @@ class AppConfig {
     this.modoUmCelular = false,
     this.agendaInicial = false,
     this.aceiteAutomatico = false,
+    this.whatsappConectado = false,
+    this.whatsappNumero = '',
+    this.atendenteIA = false,
     this.tema = 'azul',
     this.lat,
     this.lng,
@@ -237,6 +243,13 @@ class AppConfig {
   bool get ativa {
     final agora = DateTime.now();
     return (trialAte?.isAfter(agora) ?? false) || (assinaturaAte?.isAfter(agora) ?? false);
+  }
+
+  /// Atendente inteligente no WhatsApp: plano Premium (ou teste grátis em andamento). Mesma regra do servidor.
+  bool get temAtendenteIA {
+    final agora = DateTime.now();
+    if (assinaturaAte?.isAfter(agora) ?? false) return assinaturaPlano == 'premium';
+    return trialAte?.isAfter(agora) ?? false;
   }
 
   bool get emTeste => !(assinaturaAte?.isAfter(DateTime.now()) ?? false) && (trialAte?.isAfter(DateTime.now()) ?? false);
@@ -303,6 +316,9 @@ class AppConfig {
       modoUmCelular: m['modoUmCelular'] == true,
       agendaInicial: m['agendaInicial'] == true,
       aceiteAutomatico: m['aceiteAutomatico'] == true,
+      whatsappConectado: m['whatsapp'] is Map && (m['whatsapp'] as Map)['conectado'] == true,
+      whatsappNumero: m['whatsapp'] is Map ? str((m['whatsapp'] as Map)['numero']) : '',
+      atendenteIA: m['atendenteIA'] == true,
       tema: temasCor.containsKey(str(m['tema'])) ? str(m['tema']) : 'azul',
     );
   }
@@ -490,6 +506,10 @@ ThemeData temaBarber() {
 /// Pagamento antecipado pelo app (Mercado Pago): desligado por enquanto.
 /// Para religar no futuro, basta trocar para true e gerar uma nova versão.
 const pagamentoAppAtivo = false;
+
+/// WhatsApp da barbearia + atendente inteligente (Empresa). Liga quando o app da Meta estiver configurado
+/// (chaves no servidor com tool/whatsapp/configurar.sh e a página site/whatsapp.html com o ID da configuração).
+const whatsappAtivo = false;
 
 extension PagamentoAppConfig on AppConfig {
   /// A barbearia recebe pagamento antecipado pelo app agora?

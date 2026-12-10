@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conectar WhatsApp — BarberBills</title>
+<link rel="icon" href="favicon.png">
+<style>
+body{font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;color:#0A1A31;margin:0;background:#F5F7FB;text-align:center}
+header{background:#0D2240;padding:18px}header img{height:44px}
+main{max-width:540px;margin:30px auto;padding:30px 22px;background:#fff;border-radius:16px}
+h1{font-size:25px;margin:10px 0}p{color:#2B3A4F;line-height:1.6}.i{font-size:56px}
+button{background:#25D366;color:#fff;border:0;border-radius:28px;padding:15px 28px;font-size:17px;font-weight:700;cursor:pointer}
+button:disabled{opacity:.6;cursor:default}ol{text-align:left;color:#2B3A4F;line-height:1.7}
+</style>
+</head>
+<body>
+<header><img src="logo.png" alt="BarberBills"></header>
+<main>
+<div class="i" id="i">💬</div>
+<h1 id="t">Conectar o WhatsApp da barbearia</h1>
+<p id="m">Na janela oficial da Meta você vai:</p>
+<ol id="passos">
+<li>Entrar com o Facebook de quem administra a barbearia;</li>
+<li>Escolher (ou criar) a empresa e a conta do WhatsApp Business;</li>
+<li>Informar o número da barbearia e confirmar com o código que chega nele;</li>
+<li>Cadastrar a forma de pagamento das mensagens (cobradas pela Meta, no cartão da barbearia).</li>
+</ol>
+<p><button id="b" disabled>Carregando…</button></p>
+</main>
+<script>
+// App "BarberBills" (Kidsbill Tecnologia Ltda) na Meta e a configuração do Cadastro incorporado
+// (developers.facebook.com › app › Login do Facebook para Empresas › Configurações).
+const APP_ID = '1445206400676920';
+const CONFIG_ID = ''; // preencher com o ID da configuração "WhatsApp Embedded Signup"
+const CONCLUIR = 'https://southamerica-east1-barberbill-4c64d.cloudfunctions.net/waConcluirConexao';
+const estado = new URLSearchParams(location.search).get('s') || '';
+const $ = (id) => document.getElementById(id);
+let ids = null, codigo = null;
+
+function fim(ok, msg) {
+  $('i').textContent = ok ? '✅' : '⚠️';
+  $('t').textContent = ok ? 'WhatsApp conectado' : 'Não foi possível conectar';
+  $('m').textContent = msg + (ok ? ' Volte para o BarberBills: em Empresa › WhatsApp, ligue o atendente inteligente.' : '');
+  $('passos').style.display = 'none';
+  $('b').style.display = ok ? 'none' : '';
+  $('b').disabled = false; $('b').textContent = 'Tentar de novo';
+}
+
+async function concluir() {
+  if (!ids || !codigo) return;
+  $('b').disabled = true; $('b').textContent = 'Conectando…';
+  try {
+    const r = await fetch(CONCLUIR, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ estado, code: codigo, phoneNumberId: ids.phone_number_id, wabaId: ids.waba_id }) });
+    const j = await r.json().catch(() => ({}));
+    fim(!!j.ok, j.msg || 'Tente de novo em alguns minutos.');
+  } catch (_) { fim(false, 'Sem conexão com o servidor. Tente de novo.'); }
+}
+
+// a janela da Meta avisa o número e a conta escolhidos
+window.addEventListener('message', (ev) => {
+  if (!/facebook\.com$/.test(new URL(ev.origin).hostname)) return;
+  try {
+    const d = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data;
+    if (d.type !== 'WA_EMBEDDED_SIGNUP') return;
+    if (d.event === 'FINISH' || d.event === 'FINISH_ONLY_WABA' || d.event === 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING') { ids = d.data; concluir(); }
+    else if (d.event === 'CANCEL') fim(false, 'Conexão cancelada na janela da Meta.');
+  } catch (_) {}
+});
+
+window.fbAsyncInit = function () {
+  FB.init({ appId: APP_ID, autoLogAppEvents: true, xfbml: false, version: 'v23.0' });
+  if (!/^[a-f0-9]{48}$/.test(estado)) return fim(false, 'Abra esta página pelo app: Empresa › WhatsApp › Conectar meu WhatsApp.');
+  if (!CONFIG_ID) return fim(false, 'A conexão com o WhatsApp ainda está em preparação.');
+  $('b').disabled = false; $('b').textContent = 'Conectar WhatsApp';
+  $('b').onclick = () => {
+    if ($('b').textContent === 'Tentar de novo') return location.reload();
+    FB.login((resp) => {
+      if (resp.authResponse && resp.authResponse.code) { codigo = resp.authResponse.code; concluir(); }
+      else fim(false, 'Conexão cancelada.');
+    }, { config_id: CONFIG_ID, response_type: 'code', override_default_response_type: true,
+         extras: { setup: {}, featureType: 'whatsapp_business_app_onboarding', sessionInfoVersion: '3' } });
+  };
+};
+</script>
+<script async defer crossorigin="anonymous" src="https://connect.facebook.net/pt_BR/sdk.js"></script>
+</body>
+</html>
