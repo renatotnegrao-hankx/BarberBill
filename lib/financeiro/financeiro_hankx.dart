@@ -223,8 +223,8 @@ class _FinanceiroHankxPageState extends State<FinanceiroHankxPage> with SingleTi
     }
     final d = l.doc!;
     final origem = str(l.m['origem']);
-    final automatico = const ['comanda', 'estorno', 'venda', 'aluguel', 'taxa_aluguel', 'fechamento'].contains(origem);
-    final podeBaixar = !automatico || origem == 'aluguel' || origem == 'taxa_aluguel' || origem == 'fechamento';
+    final automatico = const ['comanda', 'estorno', 'venda', 'aluguel', 'taxa_aluguel', 'fechamento', 'comissao_pacote', 'comissao_pacote_estorno'].contains(origem);
+    final podeBaixar = !automatico || const ['aluguel', 'taxa_aluguel', 'fechamento', 'comissao_pacote', 'comissao_pacote_estorno'].contains(origem);
     await detalheLancamento(context, d, acoes: [
       if (widget.espaco.podeEditar && !l.cancelado && podeBaixar)
         ListTile(
@@ -239,6 +239,9 @@ class _FinanceiroHankxPageState extends State<FinanceiroHankxPage> with SingleTi
               }
               if (origem == 'fechamento' && str(l.m['refId']).isNotEmpty) {
                 await marcarComissoesPagas(d.reference.parent.parent!, str(l.m['refId']), null).catchError((_) {});
+              }
+              if (origem == 'comissao_pacote' && str(l.m['refId']).isNotEmpty) {
+                await d.reference.parent.parent!.collection('comissoes').doc(str(l.m['refId'])).update({'pagaEm': null}).catchError((_) {});
               }
             } else {
               await baixarLancamento(context, d);
@@ -1242,6 +1245,10 @@ Future<void> baixarLancamento(BuildContext context, Doc d) async {
   // Fechamento de comissões pago: marca as comissões como pagas (o barbeiro vê no financeiro dele).
   if (d.data()['origem'] == 'fechamento' && str(d.data()['refId']).isNotEmpty) {
     await marcarComissoesPagas(d.reference.parent.parent!, str(d.data()['refId']), quando);
+  }
+  // Comissão de serviço de pacote: quitação da obrigação marca a comissão como paga (histórico mantido).
+  if (d.data()['origem'] == 'comissao_pacote' && str(d.data()['refId']).isNotEmpty) {
+    await d.reference.parent.parent!.collection('comissoes').doc(str(d.data()['refId'])).update({'pagaEm': quando}).catchError((_) {});
   }
 }
 

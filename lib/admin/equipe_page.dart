@@ -87,6 +87,7 @@ class _Profissionais extends StatelessWidget {
     final pix = TextEditingController(text: str(m['pix']));
     final pct = TextEditingController(text: m['comissaoPct'] == null ? '50' : fmtNum(toDouble(m['comissaoPct'])));
     final pctPacote = TextEditingController(text: m['comissaoPacotePct'] == null ? '' : fmtNum(toDouble(m['comissaoPacotePct'])));
+    final valorPacote = TextEditingController(text: m['comissaoPacoteValor'] == null ? '' : fmtNum(toDouble(m['comissaoPacoteValor'])));
     final email = TextEditingController(text: str(m['email']));
     final emailAntigo = str(m['email']);
     final nomeBarbearia = ConfigScope.of(context).nome;
@@ -146,6 +147,13 @@ class _Profissionais extends StatelessWidget {
               ),
               espaco,
               TextField(
+                controller: valorPacote,
+                keyboardType: tecladoValor,
+                decoration: rotulo('Ou valor fixo por serviço de pacote (R\$)',
+                    ajuda: 'Se preenchido, vale no lugar do %: cada serviço feito com crédito gera esse valor de comissão.'),
+              ),
+              espaco,
+              TextField(
                 controller: email,
                 keyboardType: TextInputType.emailAddress,
                 decoration: rotulo('E-mail de acesso ao app (opcional)',
@@ -174,6 +182,7 @@ class _Profissionais extends StatelessWidget {
       'pix': pix.text.trim(),
       'comissaoPct': parseNum(pct.text),
       'comissaoPacotePct': pctPacote.text.trim().isEmpty ? null : parseNum(pctPacote.text),
+      'comissaoPacoteValor': valorPacote.text.trim().isEmpty ? null : parseNum(valorPacote.text),
       'ativo': ativo,
       'fotoB64': foto,
     };
@@ -266,7 +275,7 @@ class _Profissionais extends StatelessWidget {
                   leading: AvatarProf(d.data(), raio: 22),
                   title: Text(str(d.data()['nome'])),
                   subtitle: Text('Comissão: ${fmtNum(toDouble(d.data()['comissaoPct']))}% avulsos • '
-                      '${d.data()['comissaoPacotePct'] == null ? 'mesmo % em pacotes' : '${fmtNum(toDouble(d.data()['comissaoPacotePct']))}% em pacotes'}'
+                      '${d.data()['comissaoPacoteValor'] != null ? '${brl(toDouble(d.data()['comissaoPacoteValor']))} por serviço de pacote' : (d.data()['comissaoPacotePct'] == null ? 'mesmo % em pacotes' : '${fmtNum(toDouble(d.data()['comissaoPacotePct']))}% em pacotes')}'
                       '${str(d.data()['pix']).isEmpty ? '' : ' • Pix: ${d.data()['pix']}'}'
                       '${d.data()['ativo'] == false ? ' • INATIVO' : ''}'
                       '${str(d.data()['email']).isEmpty ? '' : '\nAcesso ao app: ${d.data()['email']}'}'),

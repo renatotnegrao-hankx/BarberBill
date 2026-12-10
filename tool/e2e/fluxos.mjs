@@ -440,6 +440,11 @@ try {
   const c2 = (await db.collection('barbearias/BT/comissoes').where('comandaId', '==', 'OSP2').get()).docs.map((d) => d.data());
   confere('Comissão: serviço do pacote usa o % de pacote (40% → R$ 20)', c2.some((c) => c.origem === 'pacote' && c.pct === 40 && c.valor === 20), JSON.stringify(c2));
   confere('Comissão: serviço avulso usa o % normal (50% → R$ 25)', c2.some((c) => c.origem === 'servico' && c.pct === 50 && c.valor === 25), JSON.stringify(c2));
+  const ob2 = (await db.doc('barbearias/BT/lancamentos/compac_os_OSP2_1').get()).data() || {};
+  confere('Financeiro: uso do crédito gera conta a pagar ao barbeiro (pendente, R$ 20, com cliente/serviço/pacote/comanda)',
+    ob2.tipo === 'pagar' && ob2.status === 'aberto' && ob2.valor === 20 && ob2.origem === 'comissao_pacote' && ob2.profissionalId === 'P1' && ob2.servicoId === 'S1' && ob2.pacoteNome === '10 cortes' && ob2.comandaId === 'OSP2' && ob2.pctComissao === 40 && ob2.valorBase === 50, JSON.stringify(ob2));
+  confere('Financeiro: serviço avulso não gera conta a pagar individual (vai para o fechamento)', !(await db.doc('barbearias/BT/lancamentos/compac_os_OSP2_2').get()).exists);
+  confere('Financeiro: venda do pacote não gerou conta a pagar de comissão', (await db.collection('barbearias/BT/lancamentos').where('comandaId', '==', 'OSP1').where('origem', '==', 'comissao_pacote').get()).size === 0);
   const l2 = (await db.doc('barbearias/BT/lancamentos/os_OSP2').get()).data();
   confere('Pacote: crédito não cobra de novo no caixa (só o avulso, R$ 50)', l2.valor === 50, String(l2.valor));
   // 3) sem duplicidade: a O.S. fechada não lança de novo
@@ -469,6 +474,8 @@ try {
   const orig = await db.doc('barbearias/BT/pacote_movs/os_OSP4_1').get();
   const est = (await db.doc('barbearias/BT/pacote_movs/estorno_os_OSP4_1').get()).data() || {};
   confere('Estorno: histórico original mantido e lançamento de estorno negativo', orig.exists && est.creditos === -9 && est.comissao === -180, JSON.stringify(est));
+  const ob4 = (await db.doc('barbearias/BT/lancamentos/compac_os_OSP4_1').get()).data() || {};
+  confere('Estorno: conta a pagar da comissão de pacote é cancelada (fica no histórico)', ob4.status === 'cancelado' && ob4.valor === 180, JSON.stringify(ob4));
   const c4 = (await db.collection('barbearias/BT/comissoes').where('comandaId', '==', 'OSP4').get()).docs.map((d) => d.data().valor);
   confere('Estorno: comissão do barbeiro é estornada (soma zero)', c4.length >= 2 && c4.reduce((a, b) => a + b, 0) === 0, JSON.stringify(c4));
   // 7) venda com créditos já usados não pode ser estornada

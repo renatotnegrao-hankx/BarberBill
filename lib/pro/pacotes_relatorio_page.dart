@@ -115,7 +115,8 @@ class _PacotesRelatorioPageState extends State<PacotesRelatorioPage> {
               kpi('Valor dos créditos em aberto', brl(valorAberto), Icons.account_balance_wallet_outlined, ajuda: 'Serviço que a barbearia ainda deve aos clientes'),
               kpi('Créditos usados', '$creditosUsados', Icons.check_circle_outline, cor: verdeOk),
               kpi('Valor dos créditos usados', brl(valorUsado), Icons.price_check, ajuda: 'Valor proporcional (preço do pacote ÷ créditos)'),
-              kpi('Comissões dos barbeiros', brl(comissoes), Icons.groups_outlined, cor: laranja),
+              kpi('Comissões geradas', brl(comissoes), Icons.groups_outlined, cor: laranja, ajuda: 'Comissões dos serviços feitos com crédito no período (estornos descontados)'),
+              const _ComissoesAPagar(),
               kpi('Resultado da barbearia', brl(barbearia), Icons.storefront, cor: corSaldo(barbearia), ajuda: 'Valor dos créditos usados menos as comissões'),
             ]),
             if (porBarb.isNotEmpty) ...[
@@ -189,6 +190,28 @@ class _PacotesRelatorioPageState extends State<PacotesRelatorioPage> {
           ]);
         },
       ),
+    );
+  }
+}
+
+/// Contas a pagar das comissões de pacote (uma por crédito consumido): pendentes e pagas, hoje.
+class _ComissoesAPagar extends StatelessWidget {
+  const _ComissoesAPagar();
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: col('lancamentos').where('origem', isEqualTo: 'comissao_pacote').snapshots(),
+      builder: (c, s) {
+        final l = s.data?.docs ?? <Doc>[];
+        final pend = l.where((d) => d.data()['status'] == 'aberto').fold<double>(0, (a, d) => a + toDouble(d.data()['valor']));
+        final pagas = l.where((d) => d.data()['status'] == 'pago').fold<double>(0, (a, d) => a + toDouble(d.data()['valor']));
+        Widget k(String t, double v, IconData i, Color cor, String ajuda) => SizedBox(
+            width: 175, child: Tooltip(message: ajuda, child: Indicador(titulo: t, valor: s.hasData ? brl(v) : '…', icone: i, cor: cor)));
+        return Wrap(spacing: 4, runSpacing: 4, children: [
+          k('Comissões a pagar', pend, Icons.pending_actions, laranja, 'Contas a pagar em aberto (Financeiro › Contas a pagar › Comissões de pacote)'),
+          k('Comissões pagas', pagas, Icons.task_alt, verdeOk, 'Comissões de pacote já quitadas'),
+        ]);
+      },
     );
   }
 }
