@@ -506,7 +506,7 @@ try {
 
 // ================= BARBEIRO (duas barbearias) =================
 try {
-  // "Sou barbeiro" saiu da escolha de perfil: o barbeiro entra por "Sou dono de barbearia" e cai na área dele
+  // "Barbeiro" saiu da escolha de perfil: o barbeiro entra por "Barbearia" e cai na área dele
   const p = await abrir('barbearia');
   await entrar(p, 'multi@teste.com');
   confere('Barbeiro: abre no Início com os ícones', await tem(p, /Minha agenda/) && await tem(p, /Novo agendamento/) && await tem(p, /Alugar cadeira/));
@@ -691,12 +691,9 @@ try {
   await rolarFim(p);
   await toque(p, 'Trocar perfil', { semRolar: true, espera: 3000 });
   confere('Troca de perfil: abre a escolha "Quem é você?"', await tem(p, /Quem é você/, 8));
-  confere('Escolha de perfil: só Cliente e Dono de barbearia (sem "Sou barbeiro")', await tem(p, /Sou cliente/, 2) && await tem(p, /Sou dono de barbearia/, 2) && !(await tem(p, /Sou barbeiro/, 1)));
+  confere('Escolha de perfil: só "Cliente" e "Barbearia" (sem barbeiro)', await tem(p, /^Cliente/, 2) && await tem(p, /^Barbearia/, 2) && !(await tem(p, /barbeiro\b.*Atendo|Sou barbeiro/i, 1)));
   await foto(p, 'troca-escolha');
-  await toque(p, 'Sou cliente Quero', { espera: 2500 });
-  if (!(await tem(p, /Sim, sou cliente/, 2))) await toque(p, 'Sou cliente Quero', { espera: 2500 });
-  await foto(p, 'troca-confirmar-cliente');
-  await toque(p, 'Sim, sou cliente', { exato: true, espera: 6000 });
+  await toque(p, 'Cliente Quero', { espera: 6000 }); // sem pergunta de confirmação
   confere('Troca de perfil: barbearia → cliente entra na área do cliente', await tem(p, /Toque no preço|Olá/, 10) && !(await tem(p, /Quem é você/, 1)) && !(await tem(p, /^Caixa$/, 1)));
   await foto(p, 'troca-virou-cliente');
   confere('Troca de perfil: botão "Trocar perfil" em destaque no topo do cliente', await tem(p, /^Trocar perfil/, 4));
@@ -704,9 +701,7 @@ try {
   await rolarFim(p);
   await toque(p, 'Trocar perfil', { semRolar: true, espera: 3000 });
   confere('Troca de perfil: do cliente abre a escolha de novo', await tem(p, /Quem é você/, 8));
-  await toque(p, 'Sou dono de barbearia', { espera: 2500 });
-  if (!(await tem(p, /Sim, sou dono/, 2))) await toque(p, 'Sou dono de barbearia', { espera: 2500 });
-  await toque(p, 'Sim, sou dono de barbearia', { exato: true, espera: 7000 });
+  await toque(p, 'Barbearia Dono', { espera: 7000 });
   confere('Troca de perfil: cliente → barbearia volta para a agenda', await tem(p, /Toque em um dia|Semana|Mês/, 10) && !(await tem(p, /Quem é você|Toque no preço/, 1)));
   await foto(p, 'troca-virou-barbearia');
   await toque(p, 'Menu', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
@@ -716,9 +711,7 @@ try {
   await escondeAviso(p); await espera(4000);
   confere('Sair: no site leva à página pública (troca a página, sem voltar para a área logada)', /saiu=1/.test(p.url()), p.url());
   confere('Sair: sessão encerrada — volta para a escolha de perfil', await tem(p, /Quem é você/, 8));
-  await toque(p, 'Sou cliente Quero', { espera: 2500 });
-  if (!(await tem(p, /Sim, sou cliente/, 2))) await toque(p, 'Sou cliente Quero', { espera: 2500 });
-  await toque(p, 'Sim, sou cliente', { exato: true, espera: 4000 });
+  await toque(p, 'Cliente Quero', { espera: 4000 });
   confere('Sair: escolhe Cliente e vai para a tela de entrar', await tem(p, /Entrando como|Já tenho cadastro|E-mail/, 8) && !(await tem(p, /Quem é você/, 1)));
   await foto(p, 'troca-sair-cliente-login');
   await p.close();
