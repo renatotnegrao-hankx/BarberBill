@@ -28,7 +28,8 @@ class AppUnico extends StatefulWidget {
 }
 
 class _AppUnicoState extends State<AppUnico> {
-  bool _abertura = true;
+  // no navegador a abertura é a do index.html (aparece na hora); aqui só no celular
+  bool _abertura = !kIsWeb;
 
   @override
   Widget build(BuildContext context) {
