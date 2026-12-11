@@ -230,4 +230,137 @@ class PacotesService {
         'profissionalId': profissionalId,
         'profissionalNome': profissionalNome,
       };
+
+  /// Histórico com os ajustes de comissão aplicados: cada 'ajuste_comissao' substitui a comissão do
+  /// consumo a que se refere (o histórico original não muda). Os ajustes não aparecem como linhas próprias.
+  static List<Map<String, dynamic>> movsComAjustes(Iterable<QueryDocumentSnapshot<Map<String, dynamic>>> docs) {
+    final ajustes = <String, Map<String, dynamic>>{};
+    for (final d in docs) {
+      if (d.data()['tipo'] == 'ajuste_comissao') ajustes[str(d.data()['movId'])] = d.data();
+    }
+    return [
+      for (final d in docs)
+        if (d.data()['tipo'] != 'ajuste_comissao')
+          {
+            ...d.data(),
+            'id': d.id,
+            if (ajustes[d.id] != null) ...{
+              'comissao': ajustes[d.id]!['comissao'],
+              'pctComissao': ajustes[d.id]!['pctComissao'],
+              'valorBarbearia': ajustes[d.id]!['valorBarbearia'],
+              'lancamentoComissaoId': ajustes[d.id]!['lancamentoComissaoId'],
+              'ajustada': true,
+            },
+          },
+    ];
+  }
+
+  /// Comissões de pacote que saíram zeradas (o barbeiro estava com 0% quando a comanda foi fechada):
+  /// recalcula com a comissão atual de cada barbeiro e lança a conta a pagar. Devolve (quantas, valor total).
+  /// Ids fixos: rodar de novo não duplica nada.
+  static Future<(int, double)> recalcularComissoesZeradas() async {
+    final profs = {for (final d in (await col('profissionais').get()).docs) d.id: d.data()};
+    final todos = (await movs.get()).docs;
+    final ajustados = {for (final d in todos) if (d.data()['tipo'] == 'ajuste_comissao') str(d.data()['movId'])};
+    final usuario = auth.currentUser?.email ?? auth.currentUser?.uid ?? '';
+    var qtd = 0;
+    var soma = 0.0;
+    for (final d in todos) {
+      final m = d.data();
+      if (m['tipo'] != 'consumo' || toDouble(m['comissao']) > 0 || ajustados.contains(d.id)) continue;
+      final profId = str(m['profissionalId']);
+      final p = profs[profId];
+      if (p == null) continue;
+      final base = toDouble(m['valorConsumido']);
+      if (base <= 0) continue;
+      final fixo = p['comissaoPacoteValor'] != null ? toDouble(p['comissaoPacoteValor']) : null;
+      final pctCfg = p['comissaoPacotePct'] != null ? toDouble(p['comissaoPacotePct']) : toDouble(p['comissaoPct']);
+      final com = fixo != null ? r2(fixo * (toInt(m['creditos']) == 0 ? 1 : toInt(m['creditos']))) : r2(base * pctCfg / 100);
+      if (com <= 0) continue;
+      final pct = fixo != null ? r2(com / base * 100) : pctCfg;
+      final comId = d.id; // os_<comanda>_<item>, o mesmo id que o fechamento usaria
+      final lancRef = col('lancamentos').doc('compac_$comId');
+      final comRef = col('comissoes').doc(comId);
+      final ajRef = movs.doc('ajuste_$comId');
+      final feito = await db.runTransaction<bool>((t) async {
+        if ((await t.get(lancRef)).exists || (await t.get(ajRef)).exists) return false;
+        final jaCom = (await t.get(comRef)).exists;
+        final agora = Timestamp.now();
+        final quando = m['data'] ?? agora;
+        final servico = str(m['servicoNome']);
+        final cliente = str(m['clienteNome']);
+        if (!jaCom) {
+          t.set(comRef, {
+            'profissionalId': profId,
+            'profissionalNome': str(m['profissionalNome']),
+            'descricao': '$servico — $cliente (Comanda ${m['osNumero'] ?? ''}) — recalculada',
+            'valorBase': base,
+            'pct': pct,
+            'valor': com,
+            'origem': 'pacote',
+            'pacoteVendaId': str(m['vendaId']),
+            'pacoteNome': str(m['pacoteNome']),
+            if (fixo != null) 'valorFixo': fixo,
+            'data': quando,
+            'comandaId': str(m['comandaId']),
+            'osNumero': m['osNumero'],
+            'fechamentoId': lancRef.id,
+            'lancamentoId': lancRef.id,
+            'recalculadaEm': agora,
+          });
+        }
+        t.set(lancRef, {
+          'tipo': 'pagar',
+          'descricao': 'Comissão de pacote — ${str(m['profissionalNome'])} — $servico — $cliente (Comanda ${m['osNumero'] ?? ''})',
+          'categoria': 'Comissões de pacote',
+          'fornecedor': str(m['profissionalNome']),
+          'profissionalId': profId,
+          'profissionalNome': str(m['profissionalNome']),
+          'cliente': cliente,
+          'servicoId': str(m['servicoId']),
+          'servicoNome': servico,
+          'pacoteVendaId': str(m['vendaId']),
+          'pacoteNome': str(m['pacoteNome']),
+          'comandaId': str(m['comandaId']),
+          'osNumero': m['osNumero'],
+          'concluidoEm': quando,
+          'valorBase': base,
+          'pctComissao': pct,
+          if (fixo != null) 'valorFixo': fixo,
+          'valor': com,
+          'vencimento': agora,
+          'status': 'aberto',
+          'dataPagamento': null,
+          'origem': 'comissao_pacote',
+          'refId': comId,
+          'recalculada': true,
+          'criadoPor': usuario,
+          'criadoEm': FieldValue.serverTimestamp(),
+        });
+        t.set(ajRef, {
+          'tipo': 'ajuste_comissao',
+          'movId': d.id,
+          'vendaId': str(m['vendaId']),
+          'pacoteNome': str(m['pacoteNome']),
+          'clienteNome': cliente,
+          'servicoNome': servico,
+          'profissionalId': profId,
+          'profissionalNome': str(m['profissionalNome']),
+          'comissaoAnterior': toDouble(m['comissao']),
+          'comissao': com,
+          'pctComissao': pct,
+          'valorBarbearia': r2(base - com),
+          'lancamentoComissaoId': lancRef.id,
+          'data': agora,
+          'usuario': usuario,
+        });
+        return true;
+      });
+      if (feito) {
+        qtd++;
+        soma = r2(soma + com);
+      }
+    }
+    return (qtd, soma);
+  }
 }

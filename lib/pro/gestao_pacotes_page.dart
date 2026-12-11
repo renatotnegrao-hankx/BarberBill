@@ -71,10 +71,11 @@ class _ListaPacotesState extends State<_ListaPacotes> {
           if (!sv.hasData) return const Center(child: CircularProgressIndicator());
           final todas = sv.data!.docs;
           final usos = <String, List<Map<String, dynamic>>>{};
-          for (final d in sm.data?.docs ?? <Doc>[]) {
-            final m = d.data();
+          final movsAj = PacotesService.movsComAjustes(sm.data?.docs ?? <Doc>[]);
+          for (final m in movsAj) {
             if (m['tipo'] == 'consumo' || m['tipo'] == 'estorno') usos.putIfAbsent(str(m['vendaId']), () => []).add(m);
           }
+          final zeradas = movsAj.where((m) => m['tipo'] == 'consumo' && toDouble(m['comissao']) <= 0 && str(m['profissionalId']).isNotEmpty).length;
           final pendentes = todas.where((d) => d.data()['status'] == 'pendente').length;
           bool passa(Doc d) {
             final m = d.data();
@@ -99,6 +100,41 @@ class _ListaPacotesState extends State<_ListaPacotes> {
               ])
                 ChoiceChip(label: Text(f.$2), selected: _filtro == f.$1, onSelected: (_) => setState(() => _filtro = f.$1)),
             ]),
+            if (zeradas > 0)
+              Card(
+                margin: const EdgeInsets.only(top: 8),
+                color: laranja.withAlpha(25),
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Row(children: [
+                    const Icon(Icons.calculate_outlined, color: laranja),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text('$zeradas crédito(s) usado(s) com comissão R\$ 0,00', style: const TextStyle(fontWeight: FontWeight.w700))),
+                  ]),
+                  const SizedBox(height: 4),
+                  const Text('Foram fechados quando o barbeiro estava sem % de comissão. Recalcule com a comissão atual e lance no contas a pagar.'),
+                  const SizedBox(height: 8),
+                  FilledButton(
+                    onPressed: () async {
+                      if (!await confirmar(context,
+                          'Recalcular as comissões zeradas com a comissão atual de cada barbeiro (Equipe) e lançar no contas a pagar?',
+                          ok: 'Recalcular')) return;
+                      try {
+                        final (n, v) = await PacotesService.recalcularComissoesZeradas();
+                        if (!context.mounted) return;
+                        aviso(context, n == 0
+                            ? 'Nada para recalcular: confira se o barbeiro tem % de comissão em Equipe.'
+                            : '$n comissão(ões) recalculada(s): ${brl(v)} lançado(s) no contas a pagar.');
+                      } catch (e) {
+                        if (context.mounted) aviso(context, '$e');
+                      }
+                    },
+                    child: const Text('Recalcular comissões zeradas'),
+                  ),
+                  ]),
+                ),
+              ),
             const SizedBox(height: 8),
             TextField(
               decoration: rotulo('Buscar cliente, telefone ou pacote').copyWith(prefixIcon: const Icon(Icons.search)),

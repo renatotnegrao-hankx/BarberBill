@@ -32,7 +32,7 @@ class _PacotesRelatorioPageState extends State<PacotesRelatorioPage> {
           if (!sm.hasData || !sv.hasData) return const Center(child: CircularProgressIndicator());
           final agora = DateTime.now();
           final ini = agora.subtract(Duration(days: _dias));
-          final todos = sm.data!.docs.map((d) => d.data()).toList();
+          final todos = PacotesService.movsComAjustes(sm.data!.docs);
           final vendas = sv.data!.docs;
           final barbeiros = <String, String>{
             for (final m in todos)

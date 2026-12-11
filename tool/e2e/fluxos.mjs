@@ -572,6 +572,24 @@ try {
   await foto(pc2, 'cliente-meus-pacotes');
   confere('Cliente: Perfil mostra "Meus pacotes" com créditos comprados, usados e disponíveis', await tem(pc2, /Meus pacotes/i, 6) && await tem(pc2, /Disponíveis/, 3) && await tem(pc2, /Usados/, 2));
   await pc2.close();
+  // comissão zerada (barbeiro estava com 0%): recalcular na Gestão de pacotes
+  await B.doc('BT/pacote_movs/os_OSZ_1').set({ tipo: 'consumo', vendaId: pedId, pacoteNome: 'Pacote 10 cortes', clienteNome: 'João Cliente',
+    servicoId: 'S1', servicoNome: 'Corte', creditos: 1, valorCredito: 50, valorConsumido: 50, profissionalId: 'P1', profissionalNome: 'Rafael',
+    pctComissao: 0, comissao: 0, valorBarbearia: 50, comandaId: 'OSZ', osNumero: 3099, data: T(agora - 2 * H) });
+  const pz = await abrir('barbearia');
+  await entrar(pz, 'dono@teste.com');
+  await toque(pz, 'Menu', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
+  await toque(pz, 'Gestão de pacotes', { espera: 4000 });
+  confere('Gestão de pacotes: avisa crédito usado com comissão zerada', await tem(pz, /comissão R\$ 0,00/, 6));
+  await toque(pz, 'Recalcular comissões zeradas', { espera: 1500 });
+  await toque(pz, 'Recalcular', { exato: true, ultimo: true, espera: 5000 });
+  const cz = await db.doc('barbearias/BT/lancamentos/compac_os_OSZ_1').get();
+  confere('Recalcular comissões zeradas: lança no contas a pagar com o % atual (40% de R$ 50 = R$ 20)', cz.exists && cz.data().valor === 20 && cz.data().status === 'aberto',
+    JSON.stringify(cz.data() || {}));
+  const ajz = await db.doc('barbearias/BT/pacote_movs/ajuste_os_OSZ_1').get();
+  confere('Recalcular comissões zeradas: histórico original intacto, ajuste registrado à parte', ajz.exists && (await db.doc('barbearias/BT/pacote_movs/os_OSZ_1').get()).data().comissao === 0);
+  await foto(pz, 'gestao-recalcular-comissoes');
+  await pz.close();
 } catch (e) { confere('Pacote pelo app sem erros', false, e.stack); }
 
 // ================= BARBEIRO (duas barbearias) =================
