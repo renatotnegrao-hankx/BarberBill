@@ -416,9 +416,9 @@ class EscolhaPerfilPage extends StatelessWidget {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     const Center(child: LogoMarca(largura: 280)),
                     const SizedBox(height: 16),
-                    Text('Quem é você?', textAlign: TextAlign.center, style: TextStyle(color: textoApp, fontSize: 26, fontWeight: FontWeight.w900)),
+                    Text('Escolha o seu perfil para acessar', textAlign: TextAlign.center, style: TextStyle(color: textoApp, fontSize: 26, fontWeight: FontWeight.w900)),
                     const SizedBox(height: 6),
-                    Text('Escolha o seu perfil. Cada um abre uma área diferente do app.',
+                    Text('Cada um abre uma área diferente do app.',
                         textAlign: TextAlign.center, style: TextStyle(color: textoSuave, fontSize: 15)),
                     const SizedBox(height: 24),
                     _opcao(context, Perfil.cliente),

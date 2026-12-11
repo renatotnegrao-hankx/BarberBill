@@ -185,7 +185,6 @@ jobs:
           sed -i 's#<title>[^<]*</title>#<title>BarberBills</title>#' web/index.html
           sed -i 's/"name": "[^"]*"/"name": "BarberBills Pro"/; s/"short_name": "[^"]*"/"short_name": "BarberBills"/; s/"theme_color": "[^"]*"/"theme_color": "#0D2240"/' web/manifest.json
           cp assets/web/favicon.png web/favicon.png
-          cp site/logo-claro.png web/splash-logo.png
           python3 tool/web/splash.py web/index.html
           cp assets/web/Icon-*.png web/icons/
           sed -i 's/"background_color": "[^"]*"/"background_color": "#001135"/' web/manifest.json
