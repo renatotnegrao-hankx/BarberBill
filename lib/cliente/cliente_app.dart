@@ -1456,7 +1456,7 @@ bool get emDemonstracaoCliente => auth.currentUser?.isAnonymous == true;
 
 /// Pacotes à venda, em destaque logo no início da barbearia (celular, tablet e computador):
 /// o que vem no pacote, preço, quanto economiza em relação aos serviços avulsos e validade.
-/// "Quero este pacote" avisa a barbearia pelo Atendimento; a compra é concluída na barbearia.
+/// "Comprar (pagar na barbearia)" cria o pedido pendente; a barbearia marca como pago e libera os créditos.
 /// Mostra também os créditos que o cliente já tem.
 class VitrinePacotes extends StatelessWidget {
   final String uid;

@@ -678,7 +678,7 @@ try {
   confere('Cliente: barra de menus visível já na lista de barbearias', await tem(p, /Atendimento/) && await tem(p, /Horários/));
   confere('Cliente: mostra se a barbearia está "Aberto agora" ou "Fechado agora"', await tem(p, /Aberto agora|Fechado agora/, 4));
   if (await toque(p, 'Ver barbearia', { exato: true, espera: 4000 })) {
-    confere('Cliente: pacotes à venda em destaque com "Quero este pacote"', await tem(p, /pacotes à venda/i, 6) && await tem(p, /Quero este pacote/, 2) && await tem(p, /10 cortes/, 2));
+    confere('Cliente: pacotes à venda em destaque com "Comprar (pagar na barbearia)"', await tem(p, /pacotes à venda/i, 6) && await tem(p, /Comprar \(pagar na barbearia\)/, 2) && await tem(p, /10 cortes/, 2));
     await foto(p, 'cliente-vitrine-pacotes');
   } else confere('Cliente: botão Ver barbearia', false);
   // Lembretes do agendamento: até 3 avisos com antecedência, por celular e/ou e-mail, e e-mail de confirmação
