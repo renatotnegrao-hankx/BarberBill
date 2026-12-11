@@ -153,12 +153,6 @@ class _Profissionais extends StatelessWidget {
                     ajuda: 'Se preenchido, vale no lugar do %: cada serviço feito com crédito gera esse valor de comissão.'),
               ),
               espaco,
-              TextField(
-                controller: email,
-                keyboardType: TextInputType.emailAddress,
-                decoration: rotulo('E-mail de acesso ao app (opcional)',
-                    ajuda: 'O barbeiro cria a conta no BarberBills Pro com este e-mail e vê só a agenda e as comissões dele. Apague para tirar o acesso.'),
-              ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Ativo'),
@@ -248,7 +242,7 @@ class _Profissionais extends StatelessWidget {
       aviso(context, d == null ? 'Barbeiro cadastrado.' : 'Barbeiro atualizado.');
     }
     if (novoEmail.isNotEmpty && novoEmail != emailAntigo && context.mounted) {
-      aviso(context, 'Acesso liberado! Peça para ${nome.text.trim()} instalar o BarberBills Pro e criar a conta com $novoEmail.');
+      aviso(context, 'Barbeiro salvo.');
     }
   }
 
@@ -278,7 +272,7 @@ class _Profissionais extends StatelessWidget {
                       '${d.data()['comissaoPacoteValor'] != null ? '${brl(toDouble(d.data()['comissaoPacoteValor']))} por serviço de pacote' : (d.data()['comissaoPacotePct'] == null ? 'mesmo % em pacotes' : '${fmtNum(toDouble(d.data()['comissaoPacotePct']))}% em pacotes')}'
                       '${str(d.data()['pix']).isEmpty ? '' : ' • Pix: ${d.data()['pix']}'}'
                       '${d.data()['ativo'] == false ? ' • INATIVO' : ''}'
-                      '${str(d.data()['email']).isEmpty ? '' : '\nAcesso ao app: ${d.data()['email']}'}'),
+                      ''),
                   trailing: MenuCadastro(
                     nome: str(d.data()['nome']),
                     onEditar: () => _form(context, d),
@@ -289,7 +283,7 @@ class _Profissionais extends StatelessWidget {
               ),
             Padding(
               padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
-              child: Text('Toque no barbeiro para editar nome, foto, telefone, Pix, comissão e acesso ao app (ou use ⋮ para excluir). '
+              child: Text('Toque no barbeiro para editar nome, foto, telefone, Pix e comissão (ou use ⋮ para excluir). '
                   'A nova comissão vale para os próximos atendimentos; os já lançados não mudam.',
                   style: TextStyle(color: textoSuave, fontSize: 12)),
             ),

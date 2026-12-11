@@ -326,7 +326,7 @@ class InfoPerfil {
 const infoPerfis = {
   Perfil.cliente: InfoPerfil(Icons.person_outline, Color(0xFF2F80ED), 'Cliente', 'Quero marcar meu corte ou barba.',
       ['Encontrar barbearias perto de mim', 'Agendar, remarcar e cancelar horários', 'Grátis']),
-  Perfil.barbearia: InfoPerfil(Icons.storefront, Color(0xFFF5B014), 'Barbearia', 'Dono ou barbeiro da equipe: agenda, caixa e gestão.',
+  Perfil.barbearia: InfoPerfil(Icons.storefront, Color(0xFFF5B014), 'Barbearia', 'Dono da barbearia: agenda, caixa e gestão.',
       ['Agenda da equipe, caixa e financeiro', 'Barbeiros, serviços, produtos e clientes', '30 dias grátis']),
   Perfil.barbeiro: InfoPerfil(Icons.content_cut, Color(0xFF2FAE5D), 'Sou barbeiro', 'Atendo em uma ou mais barbearias.',
       ['Minha agenda e meus atendimentos', 'Comissões e aluguel de cadeiras', 'Convite feito pela barbearia']),

@@ -65,14 +65,9 @@ class ProGate extends StatelessWidget {
             if (!us.hasData || !us.data!.exists) return Carregando(texto: 'Preparando sua conta...', acao: sair);
             final dados = us.data!.data()!;
             final bid = str(dados['barbeariaId']);
-            // App único, perfil "Barbeiro": área do barbeiro com todas as barbearias ligadas ao e-mail dele.
-            if (barbeiro) {
-              meuProfissionalId = null;
-              return const BarbeiroHub();
-            }
+            // Acesso ao app só para cliente e barbearia (dono): o barbeiro da equipe não tem login próprio.
             // App único, perfil "Barbearia": só a barbearia de que este e-mail é dono.
-            // O mesmo e-mail pode ser cliente e/ou barbeiro: isso não muda o que aparece aqui.
-            if (appUnico) {
+            if (appUnico || barbeiro) {
               meuProfissionalId = null;
               return _BarbeariaDoDono(uid: user.uid, bidSalva: dados['role'] == 'dono' ? bid : '', sair: sair);
             }
@@ -126,22 +121,8 @@ class _BarbeariaDoDono extends StatelessWidget {
       builder: (c, s) {
         if (s.hasError) return Carregando(texto: 'Erro ao abrir sua barbearia.', acao: sair);
         if (!s.hasData) return const Carregando(texto: 'Procurando sua barbearia...');
-        // Sem barbearia própria: barbeiro ligado a alguma barbearia abre a área do barbeiro
-        // (a opção "Sou barbeiro" saiu da escolha de perfil); senão, convite ou cadastro da barbearia.
-        if (s.data!.docs.isEmpty) {
-          return StreamBuilder<List<Vinculo>>(
-            stream: meusVinculos(),
-            builder: (c, v) {
-              if (v.hasError) return const _SemBarbearia();
-              if (!v.hasData) return const Carregando(texto: 'Procurando sua barbearia...');
-              if (v.data!.isNotEmpty) {
-                meuProfissionalId = null;
-                return const BarbeiroHub();
-              }
-              return const _SemBarbearia();
-            },
-          );
-        }
+        // Sem barbearia própria: cadastro da barbearia (o barbeiro da equipe não tem acesso ao app).
+        if (s.data!.docs.isEmpty) return const CriarBarbeariaPage();
         final bid = s.data!.docs.first.id;
         // Guarda no cadastro para as próximas entradas (o e-mail continua podendo ser cliente/barbeiro).
         usersRef.doc(uid).set({'role': 'dono', 'barbeariaId': bid}, SetOptions(merge: true)).catchError((_) {});
@@ -226,16 +207,6 @@ class _CriarBarbeariaPageState extends State<CriarBarbeariaPage> {
                   }
                 },
           child: const Text('Começar teste grátis'),
-        ),
-        const SizedBox(height: 28),
-        const Divider(),
-        const SizedBox(height: 8),
-        const Text('É barbeiro e procura uma cadeira para trabalhar?', style: TextStyle(fontWeight: FontWeight.w700)),
-        const SizedBox(height: 6),
-        OutlinedButton.icon(
-          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LocatarioHomePage())),
-          icon: const Icon(Icons.chair_outlined),
-          label: const Text('Encontrar Espaço — cadeiras e salas (sem assinatura)'),
         ),
       ]),
     );
