@@ -125,40 +125,26 @@ class AberturaLogo extends StatefulWidget {
   State<AberturaLogo> createState() => _AberturaLogoState();
 }
 
-class _AberturaLogoState extends State<AberturaLogo> with SingleTickerProviderStateMixin {
-  // Só o logo do site, aparecendo e esmaecendo devagar (sem zoom nem troca de imagens).
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 2400));
-  late final Animation<double> _opacidade = TweenSequence<double>([
-    TweenSequenceItem(tween: Tween(begin: 0.0, end: 1.0).chain(CurveTween(curve: Curves.easeInOut)), weight: 40),
-    TweenSequenceItem(tween: ConstantTween(1.0), weight: 25),
-    TweenSequenceItem(tween: Tween(begin: 1.0, end: 0.0).chain(CurveTween(curve: Curves.easeInOut)), weight: 35),
-  ]).animate(_c);
+class _AberturaLogoState extends State<AberturaLogo> {
+  // Só o logo do site, parado e nítido (sem aparecer/esmaecer), por pouco tempo.
   bool _pronto = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _c.addStatusListener((st) {
-      if (st == AnimationStatus.completed) widget.aoTerminar();
-    });
-  }
+  bool _terminou = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_pronto) return;
     _pronto = true;
-    // carrega a imagem antes de começar, para não "piscar"
+    // carrega a imagem antes, para não "piscar"
     final img = AssetImage(temaEscuro.value ? 'assets/logo_horizontal_claro.png' : 'assets/logo_horizontal.png');
     precacheImage(img, context).whenComplete(() {
-      if (mounted) _c.forward();
+      Future.delayed(const Duration(milliseconds: 1200), () {
+        if (mounted && !_terminou) {
+          _terminou = true;
+          widget.aoTerminar();
+        }
+      });
     });
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
   }
 
   @override
@@ -168,7 +154,7 @@ class _AberturaLogoState extends State<AberturaLogo> with SingleTickerProviderSt
       body: Container(
         width: double.infinity,
         decoration: BoxDecoration(gradient: LinearGradient(colors: gradMarca, begin: Alignment.topCenter, end: Alignment.bottomCenter)),
-        child: Center(child: FadeTransition(opacity: _opacidade, child: LogoMarca(largura: largura))),
+        child: Center(child: LogoMarca(largura: largura)),
       ),
     );
   }
