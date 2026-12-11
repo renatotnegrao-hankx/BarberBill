@@ -30,11 +30,8 @@ import '../pro/pro_app.dart' show barraAzul, abrirTelaAzul;
 /// Guarda o teste grátis e a assinatura do plano do barbeiro (só o servidor muda a assinatura).
 DocumentReference<Map<String, dynamic>> contaBarbeiroRef() => db.collection('barbeiros').doc(auth.currentUser!.uid);
 
-bool planoBarbeiroAtivo(Map<String, dynamic>? m) {
-  if (m == null) return false;
-  final agora = DateTime.now();
-  return (toDate(m['trialAte'])?.isAfter(agora) ?? false) || (toDate(m['assinaturaAte'])?.isAfter(agora) ?? false);
-}
+/// O plano individual do barbeiro foi retirado (11/12/2026): a área do barbeiro é grátis para todos.
+bool planoBarbeiroAtivo(Map<String, dynamic>? m) => true;
 
 bool assinaturaBarbeiroPaga(Map<String, dynamic>? m) => toDate(m?['assinaturaAte'])?.isAfter(DateTime.now()) ?? false;
 
@@ -1511,20 +1508,14 @@ class _PerfilBarbeiroHub extends StatefulWidget {
 }
 
 class _PerfilBarbeiroHubState extends State<_PerfilBarbeiroHub> {
-  bool _anual = false;
-  bool _ocupado = false;
 
   @override
   Widget build(BuildContext context) {
     final c = widget.conta;
     final pago = assinaturaBarbeiroPaga(c);
-    final teste = !pago && (toDate(c?['trialAte'])?.isAfter(DateTime.now()) ?? false);
-    final dias = teste ? toDate(c!['trialAte'])!.difference(DateTime.now()).inDays + 1 : 0;
     final situacao = pago
-        ? 'Plano ativo até ${fmtData(toDate(c!['assinaturaAte'])!)}${c['assinaturaStatus'] == 'SUBSCRIPTION_STATE_CANCELED' ? ' (cancelado, não renova)' : ''}'
-        : teste
-            ? 'Teste grátis: faltam $dias dia(s)'
-            : (c == null ? 'Preparando sua conta...' : 'Sem plano ativo');
+        ? 'Plano antigo ativo até ${fmtData(toDate(c!['assinaturaAte'])!)}${c['assinaturaStatus'] == 'SUBSCRIPTION_STATE_CANCELED' ? ' (cancelado, não renova)' : ''}'
+        : 'Área do barbeiro grátis';
     return Scaffold(
       appBar: barraAzul(context, 'Perfil'),
       body: ListView(padding: const EdgeInsets.only(bottom: 24), children: [
@@ -1584,49 +1575,27 @@ class _PerfilBarbeiroHubState extends State<_PerfilBarbeiroHub> {
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              const Text('Plano do barbeiro', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
-              Text(situacao, style: TextStyle(color: pago || teste ? verdeOk : vermelho, fontWeight: FontWeight.w700)),
+              const Text('Área do barbeiro', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+              const Text('Grátis — sem plano para assinar', style: TextStyle(color: verdeOk, fontWeight: FontWeight.w700)),
               const SizedBox(height: 8),
               for (final t in const [
                 'Agenda unificada de todas as barbearias',
                 'Financeiro individual: contas a pagar e a receber',
                 'Comissões consolidadas por período e barbearia',
-                'Independente da assinatura da barbearia (sem cobrança dupla)',
+                'Aluguel de cadeiras e salas',
               ])
                 Row(children: [const Icon(Icons.check, color: verdeOk, size: 18), const SizedBox(width: 6), Expanded(child: Text(t))]),
-              const SizedBox(height: 12),
-              SegmentedButton<bool>(
-                showSelectedIcon: false,
-                segments: [
-                  ButtonSegment(value: false, label: Text('Mensal ${brl(precoBarbeiroMensal)}')),
-                  ButtonSegment(value: true, label: Text('Anual ${brl(precoBarbeiroAnual)}')),
-                ],
-                selected: {_anual},
-                onSelectionChanged: (v) => setState(() => _anual = v.first),
-              ),
-              const SizedBox(height: 8),
-              FilledButton(
-                onPressed: _ocupado || pago
-                    ? null
-                    : () async {
-                        setState(() => _ocupado = true);
-                        final msg = await widget.servico.comprar(_anual ? produtoBarbeiroAnual : produtoBarbeiroMensal);
-                        if (!mounted) return;
-                        setState(() => _ocupado = false);
-                        if (msg != null) aviso(context, msg);
-                      },
-                child: Text(pago ? 'Plano ativo' : 'Assinar plano ${_anual ? 'anual' : 'mensal'}'),
-              ),
-              if (!kIsWeb && str(c?['assinaturaStatus']).isNotEmpty)
+              if (pago && !kIsWeb) ...[
+                const SizedBox(height: 10),
+                Text(situacao, style: TextStyle(color: textoSuave, fontSize: 12.5)),
                 TextButton(
                   onPressed: () => launchUrl(
                     Uri.parse('https://play.google.com/store/account/subscriptions?package=com.barberbill.pro&sku=${str(c?['assinaturaProduto'])}'),
                     mode: LaunchMode.externalApplication,
                   ),
-                  child: const Text('Gerenciar ou cancelar no Google Play'),
+                  child: const Text('Você tinha o plano antigo: cancelar no Google Play'),
                 ),
-              Text('Sem o plano, você continua atendendo em cada barbearia (a assinatura dela cobre isso) e alugando cadeiras.',
-                  style: TextStyle(color: textoSuave, fontSize: 12)),
+              ],
             ]),
           ),
         ),

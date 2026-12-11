@@ -127,7 +127,7 @@ service cloud.firestore {
       // Financeiro individual: só o próprio barbeiro. Sem plano: só consulta.
       match /{sub}/{id} {
         allow read: if logado() && request.auth.uid == uid && sub in ['lancamentos', 'fin_config'];
-        allow write: if logado() && request.auth.uid == uid && sub in ['lancamentos', 'fin_config'] && planoBarbeiro(uid);
+        allow write: if logado() && request.auth.uid == uid && sub in ['lancamentos', 'fin_config']; // área do barbeiro é grátis (plano individual retirado em 11/12/2026)
       }
     }
 

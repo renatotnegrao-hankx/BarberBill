@@ -598,7 +598,7 @@ try {
   await toque(p, 'Alugar cadeira', { semRolar: true, espera: 3000 }); await foto(p, 'barbeiro-cadeiras');
   await toque(p, 'Voltar', { exato: true, semRolar: true, espera: 1500 });
   await toque(p, 'Perfil', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
-  confere('Barbeiro: plano do barbeiro (R$ 9,90)', await tem(p, /9,90/));
+  confere('Barbeiro: área do barbeiro grátis (sem plano para assinar)', await tem(p, /grátis/i) && !(await tem(p, /9,90/, 1)));
   // Abrir a agenda de uma barbearia a partir da área do barbeiro (não pode ficar em "Carregando a barbearia")
   await toque(p, 'Barbearias', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
   await toque(p, 'Abrir agenda', { espera: 8000 });

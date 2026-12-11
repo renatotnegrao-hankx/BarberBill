@@ -273,9 +273,9 @@ await caso('Barbeiro lança no financeiro individual (plano ativo)', () =>
   assertSucceeds(setDoc(doc(multi, 'barbeiros/u_multi/lancamentos/F1'), { tipo: 'pagar', valor: 300, descricao: 'Aluguel' })));
 await caso('Outra pessoa NÃO lê o financeiro do barbeiro', () => assertFails(getDoc(doc(cli1, 'barbeiros/u_multi/lancamentos/F1'))));
 await caso('Barbearia NÃO lê o financeiro do barbeiro', () => assertFails(getDoc(doc(dono, 'barbeiros/u_multi/lancamentos/F1'))));
-await caso('Plano vencido: financeiro só para consulta', async () => {
+await caso('Sem plano (área do barbeiro grátis): continua lançando no financeiro', async () => {
   await env.withSecurityRulesDisabled(async (c) => updateDoc(doc(c.firestore(), 'barbeiros/u_multi'), { trialAte: ts(agora - D) }));
-  await assertFails(setDoc(doc(multi, 'barbeiros/u_multi/lancamentos/F2'), { tipo: 'pagar', valor: 1 }));
+  await assertSucceeds(setDoc(doc(multi, 'barbeiros/u_multi/lancamentos/F2'), { tipo: 'pagar', valor: 1 }));
   await assertSucceeds(getDoc(doc(multi, 'barbeiros/u_multi/lancamentos/F1')));
 });
 await caso('Compra do plano do barbeiro é registrada para o servidor conferir', () =>
