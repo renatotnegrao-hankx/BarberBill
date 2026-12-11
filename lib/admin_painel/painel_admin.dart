@@ -59,7 +59,7 @@ Future<void> lancarFinanceiroAdmin({
 const categoriasReceber = ['Assinatura (Google Play)', 'Assinatura (Pix / por fora)', 'Comissão aluguel de cadeira', 'Outras receitas'];
 const categoriasPagar = ['Google Play / taxas', 'Servidor e e-mail', 'Impostos', 'Marketing', 'Contador', 'Outras despesas'];
 
-/// Painel do administrador para computador: abre pelo link "Área restrita" no rodapé do site
+/// Painel do administrador (computador e tablet; no celular abre a versão compacta): abre pelo link "Área restrita" no rodapé do site
 /// (barberbills.com.br/app/?admin=1). Só entra quem está em admins/{e-mail}.
 class PainelAdminGate extends StatefulWidget {
   const PainelAdminGate({super.key});
@@ -120,16 +120,6 @@ class _PainelAdminGateState extends State<PainelAdminGate> {
 
   @override
   Widget build(BuildContext context) {
-    if (MediaQuery.sizeOf(context).width < 700) {
-      return Scaffold(
-        body: _cartao([
-          const Icon(Icons.desktop_windows_outlined, size: 48),
-          const SizedBox(height: 10),
-          const Text('O painel do administrador abre no computador ou no tablet.\nAcesse barberbills.com.br por um deles e use o link "Área restrita" no rodapé.',
-              textAlign: TextAlign.center),
-        ]),
-      );
-    }
     return StreamBuilder<User?>(
       stream: auth.authStateChanges(),
       builder: (c, s) {
@@ -164,6 +154,16 @@ class _PainelAdminGateState extends State<PainelAdminGate> {
                   const SizedBox(height: 16),
                   OutlinedButton(onPressed: _sair, child: const Text('Sair')),
                 ]),
+              );
+            }
+            // Celular (ex.: Safari do iPhone): versão compacta com a lista de barbearias, cortesias e IA.
+            if (MediaQuery.sizeOf(c).width < 700) {
+              return Scaffold(
+                appBar: AppBar(
+                  title: const Text('Admin — Barbearias'),
+                  actions: [IconButton(tooltip: 'Sair', onPressed: _sair, icon: const Icon(Icons.logout))],
+                ),
+                body: const AdminSistemaPage(),
               );
             }
             return const PainelAdminPage();
