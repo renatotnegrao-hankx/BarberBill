@@ -642,6 +642,8 @@ try {
 
 // ================= CLIENTE =================
 try {
+  // A barbearia aceitou o pedido (antes era o barbeiro pelo app dele)
+  await db.doc('barbearias/BT/agendamentos/A2').set({ confirmado: true, avisoCliente: true, resposta: 'aceito', respondidoPor: 'barbearia', respondidoEm: new Date() }, { merge: true });
   const p = await abrir('cliente');
   await entrar(p, 'cliente@teste.com');
   confere('Cliente: entra e vê a barbearia', await tem(p, /Barbearia Teste/, 15));
