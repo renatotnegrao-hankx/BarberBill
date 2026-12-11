@@ -571,7 +571,7 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
                 barbearias: {for (final id in ids) id: porId[id]?.nome ?? ''},
               ),
             3 => _chats(ids, porId),
-            4 => _Perfil(uid: auth.currentUser!.uid, dados: widget.dados),
+            4 => _Perfil(uid: auth.currentUser!.uid, dados: widget.dados, barbearias: {for (final id in ids) id: porId[id]?.nome ?? ''}),
             _ => _feed(todas, favoritas, ultimos, porId),
           };
         },
@@ -1062,7 +1062,8 @@ class _Perfil extends StatelessWidget {
   final String uid;
   final Map<String, dynamic> dados;
   final VoidCallback? aoVoltar;
-  const _Perfil({required this.uid, required this.dados, this.aoVoltar});
+  final Map<String, String> barbearias; // id → nome (para "Meus pacotes")
+  const _Perfil({required this.uid, required this.dados, this.aoVoltar, this.barbearias = const {}});
 
   @override
   Widget build(BuildContext context) {
@@ -1071,6 +1072,7 @@ class _Perfil extends StatelessWidget {
     return ListView(padding: paddingFormulario(context), children: [
       const ItemTema(),
       Text(str(dados['email']), style: TextStyle(color: textoSuave)),
+      if (barbearias.isNotEmpty) MeusPacotesCliente(uid: uid, barbearias: barbearias),
       espaco,
       TextField(controller: nome, textCapitalization: TextCapitalization.words, decoration: rotulo('Nome')),
       espaco,
@@ -1112,6 +1114,108 @@ class _Perfil extends StatelessWidget {
   }
 }
 
+
+/// "Meus pacotes" do cliente: todos os pacotes que ele comprou nas barbearias que conhece, com os créditos
+/// comprados, usados e disponíveis (por serviço), a validade e a situação (ativo, aguardando pagamento, encerrado).
+class MeusPacotesCliente extends StatelessWidget {
+  final String uid;
+  final Map<String, String> barbearias;
+  const MeusPacotesCliente({super.key, required this.uid, required this.barbearias});
+
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        for (final e in barbearias.entries)
+          StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+            stream: db.collection('barbearias').doc(e.key).collection('pacotes_vendidos').where('clienteUid', isEqualTo: uid).snapshots(),
+            builder: (c, s) {
+              final docs = (s.data?.docs ?? <Doc>[]).where((d) => d.data()['status'] != 'cancelado').toList()
+                ..sort((a, b) {
+                  int ordem(Map<String, dynamic> v) => v['status'] == 'pendente' ? 0 : (PacotesService.encerrado(v) ? 2 : 1);
+                  final o = ordem(a.data()).compareTo(ordem(b.data()));
+                  if (o != 0) return o;
+                  final da = toDate(a.data()['pagoEm'] ?? a.data()['vendidoEm'] ?? a.data()['pedidoEm']) ?? DateTime(2000);
+                  final dbb = toDate(b.data()['pagoEm'] ?? b.data()['vendidoEm'] ?? b.data()['pedidoEm']) ?? DateTime(2000);
+                  return dbb.compareTo(da);
+                });
+              if (docs.isEmpty) return const SizedBox();
+              return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Secao('Meus pacotes — ${e.value.isEmpty ? 'barbearia' : e.value}'),
+                for (final d in docs) _CartaoMeuPacote(v: d.data()),
+              ]);
+            },
+          ),
+      ]);
+}
+
+class _CartaoMeuPacote extends StatelessWidget {
+  final Map<String, dynamic> v;
+  const _CartaoMeuPacote({required this.v});
+  @override
+  Widget build(BuildContext context) {
+    final pend = v['status'] == 'pendente';
+    final enc = !pend && PacotesService.encerrado(v);
+    final total = PacotesService.creditosTotais(v);
+    final disp = pend ? 0 : PacotesService.saldo(v);
+    final usados = pend ? 0 : (total - disp).clamp(0, total);
+    final comprado = toDate(v['pagoEm'] ?? v['vendidoEm'] ?? v['pedidoEm']);
+    final validade = toDate(v['validadeAte']);
+    final cor = pend ? laranja : (enc ? textoSuave : verdeOk);
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Icon(pend ? Icons.hourglass_top : Icons.confirmation_number_outlined, color: cor),
+            const SizedBox(width: 8),
+            Expanded(child: Text(str(v['pacoteNome']), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(color: cor.withAlpha(30), borderRadius: BorderRadius.circular(12)),
+              child: Text(PacotesService.statusTexto(v), style: TextStyle(color: cor, fontSize: 12, fontWeight: FontWeight.w700)),
+            ),
+          ]),
+          const SizedBox(height: 6),
+          Text([
+            if (comprado != null) '${pend ? 'Pedido em' : 'Comprado em'} ${fmtData(comprado)}',
+            if (validade != null && !pend) 'vale até ${fmtData(validade)}',
+            if (toDouble(v['valorVenda']) > 0) brl(toDouble(v['valorVenda'])),
+          ].join(' · '), style: TextStyle(color: textoSuave, fontSize: 12.5)),
+          if (pend)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text('Pague na barbearia para liberar os $total crédito(s).', style: const TextStyle(color: laranja, fontWeight: FontWeight.w600)),
+            )
+          else ...[
+            const SizedBox(height: 8),
+            Row(children: [
+              _Numero('Comprados', '$total'),
+              _Numero('Usados', '$usados'),
+              _Numero('Disponíveis', '$disp', cor: disp > 0 ? verdeOk : null),
+            ]),
+            const SizedBox(height: 6),
+            for (final it in PacotesService.itensDe(v))
+              Text('• ${str(it['nome'])}: ${(toInt(it['qtd']) - toInt(it['usados'])).clamp(0, toInt(it['qtd']))} de ${toInt(it['qtd'])} disponíveis',
+                  style: const TextStyle(fontSize: 13)),
+          ],
+        ]),
+      ),
+    );
+  }
+}
+
+class _Numero extends StatelessWidget {
+  final String rotulo, valor;
+  final Color? cor;
+  const _Numero(this.rotulo, this.valor, {this.cor});
+  @override
+  Widget build(BuildContext context) => Expanded(
+        child: Column(children: [
+          Text(valor, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: cor)),
+          Text(rotulo, style: TextStyle(color: textoSuave, fontSize: 11.5)),
+        ]),
+      );
+}
 
 /// Serviços com preço da barbearia, lado a lado (estilo cardápio): tocar no preço já começa o agendamento.
 class ServicosPrecos extends StatelessWidget {

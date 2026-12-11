@@ -95,6 +95,16 @@ class OsService {
       if (c['status'] != 'aberta') throw Exception('Esta comanda já foi fechada (lançada no caixa em ${fmtDataHora(toDate(c['fechadaEm']) ?? DateTime.now())}).');
       final itens = itensDe(c);
       if (itens.isEmpty) throw Exception('Lance pelo menos um serviço ou produto.');
+      // Crédito de pacote sempre gera a comissão de quem fez o serviço: sem barbeiro no item, usa o da comanda.
+      for (final i in itens.where(usaCredito)) {
+        if (str(i['profissionalId']).isEmpty && str(c['profissionalId']).isNotEmpty) {
+          i['profissionalId'] = str(c['profissionalId']);
+          i['profissionalNome'] = str(c['profissionalNome']);
+        }
+        if (str(i['profissionalId']).isEmpty) {
+          throw Exception('Escolha o barbeiro que fez "${str(i['nome'])}" (toque no item) para gerar a comissão do pacote.');
+        }
+      }
       final lancRef = col('lancamentos').doc('os_$comandaId');
       final jaLancado = await t.get(lancRef);
       if (jaLancado.exists) throw Exception('Esta comanda já está no caixa.');

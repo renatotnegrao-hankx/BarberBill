@@ -547,7 +547,31 @@ try {
   const it7 = ((await db.doc('barbearias/BT/comandas/OSP7').get()).data().itens || [])[0] || {};
   confere('Comanda: serviço vira "Crédito de pacote — Corte" (R$ 0)', it7.nome === 'Crédito de pacote — Corte' && it7.pacoteVendaId === pedId && it7.valor === 0, JSON.stringify(it7));
   await foto(p, 'comanda-credito-pacote');
+  // fechar a comanda: consome o crédito e gera a comissão do barbeiro + conta a pagar
+  await toque(p, 'Fechar comanda', { exato: true, espera: 1500 });
+  await p.evaluate(() => {
+    const els = [...document.querySelectorAll('flt-semantics')].filter((e) => (e.getAttribute('aria-label') || e.innerText || '').trim() === 'Fechar comanda');
+    const r = els[els.length - 1].getBoundingClientRect(); window.__alvo = [r.x + r.width / 2, r.y + r.height / 2];
+  });
+  { const [x, y] = await p.evaluate(() => window.__alvo); await p.mouse.click(x, y); await espera(5000); }
+  const com7 = await db.collection('barbearias/BT/comissoes').where('comandaId', '==', 'OSP7').get();
+  confere('Pacote pelo app: ao fechar, gera a comissão do barbeiro sobre o valor do crédito', com7.size === 1 && com7.docs[0].data().valor > 0 && com7.docs[0].data().origem === 'pacote',
+    JSON.stringify(com7.docs.map((d) => d.data())));
+  const cp7 = await db.doc('barbearias/BT/lancamentos/compac_os_OSP7_1').get();
+  confere('Pacote pelo app: comissão vai para o contas a pagar do barbeiro', cp7.exists && cp7.data().tipo === 'pagar' && cp7.data().status === 'aberto' && cp7.data().valor > 0,
+    JSON.stringify(cp7.data() || {}));
+  const vp2 = (await db.doc(`barbearias/BT/pacotes_vendidos/${pedId}`).get()).data() || {};
+  confere('Pacote pelo app: crédito consumido baixa o saldo', (vp2.itens || []).some((i) => i.usados === 1), JSON.stringify(vp2.itens));
   await p.close();
+  // cliente vê "Meus pacotes" no Perfil
+  const pc2 = await abrir('cliente');
+  await entrar(pc2, 'cliente@teste.com');
+  await espera(3000);
+  await toque(pc2, 'Ok', { exato: true, espera: 1500 });
+  await toque(pc2, 'Perfil', { exato: true, ultimo: true, semRolar: true, espera: 4000 });
+  await foto(pc2, 'cliente-meus-pacotes');
+  confere('Cliente: Perfil mostra "Meus pacotes" com créditos comprados, usados e disponíveis', await tem(pc2, /Meus pacotes/i, 6) && await tem(pc2, /Disponíveis/, 3) && await tem(pc2, /Usados/, 2));
+  await pc2.close();
 } catch (e) { confere('Pacote pelo app sem erros', false, e.stack); }
 
 // ================= BARBEIRO (duas barbearias) =================
