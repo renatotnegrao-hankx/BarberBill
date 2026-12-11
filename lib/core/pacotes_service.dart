@@ -194,8 +194,14 @@ class PacotesService {
     String clienteNome = '',
     required String servicoId,
     Map<String, int> jaLancados = const {},
+    String? excetoComanda,
   }) async {
     if (servicoId.isEmpty) return null;
+    // créditos já separados em outras comandas abertas também contam (não deixa usar o mesmo crédito duas vezes)
+    final reservados = await reservadosEmComandas(exceto: excetoComanda).catchError((_) => <String, int>{});
+    for (final e in jaLancados.entries) {
+      reservados[e.key] = (reservados[e.key] ?? 0) + e.value;
+    }
     var docs = <Doc>[];
     if (str(clienteUid).isNotEmpty) {
       docs = (await vendas.where('clienteUid', isEqualTo: clienteUid).get()).docs;
@@ -208,11 +214,28 @@ class PacotesService {
     for (final d in ok) {
       for (final it in itensDe(d.data())) {
         if (str(it['servicoId']) != servicoId) continue;
-        final resta = toInt(it['qtd']) - toInt(it['usados']) - (jaLancados['${d.id}|$servicoId'] ?? 0);
+        final resta = toInt(it['qtd']) - toInt(it['usados']) - (reservados['${d.id}|$servicoId'] ?? 0);
         if (resta > 0) return (d, it);
       }
     }
     return null;
+  }
+
+  /// Créditos já lançados em comandas ABERTAS (ainda não consumidos), por "vendaId|servicoId".
+  /// [exceto]: a comanda que está sendo editada (os itens dela são contados à parte).
+  static Future<Map<String, int>> reservadosEmComandas({String? exceto}) async {
+    final out = <String, int>{};
+    final abertas = await col('comandas').where('status', isEqualTo: 'aberta').get();
+    for (final c in abertas.docs) {
+      if (c.id == exceto) continue;
+      for (final i in ((c.data()['itens'] as List?) ?? const []).whereType<Map>()) {
+        if (str(i['pacoteVendaId']).isEmpty) continue;
+        final k = '${i['pacoteVendaId']}|${i['servicoId']}';
+        final q = toDouble(i['qtd']) <= 0 ? 1 : toDouble(i['qtd']).round();
+        out[k] = (out[k] ?? 0) + q;
+      }
+    }
+    return out;
   }
 
   /// Item de comanda pago com crédito de pacote (aparece como "Crédito de pacote — serviço", R$ 0).

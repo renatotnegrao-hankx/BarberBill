@@ -319,7 +319,8 @@ class _ComandaPageState extends State<ComandaPage> {
     if (!mounted) return;
     if (vendas.isEmpty) return aviso(context, 'Nenhum cliente com crédito de pacote disponível.');
     // créditos já lançados nesta comanda (ainda não consumidos) contam no saldo
-    final lancados = <String, int>{};
+    final lancados = await PacotesService.reservadosEmComandas(exceto: widget.id).catchError((_) => <String, int>{});
+    if (!mounted) return;
     for (final i in OsService.itensDe(c).where(OsService.usaCredito)) {
       final k = '${i['pacoteVendaId']}|${i['servicoId']}';
       lancados[k] = (lancados[k] ?? 0) + OsService.qtdItem(i).round();
@@ -336,7 +337,7 @@ class _ComandaPageState extends State<ComandaPage> {
         if (resta > 0) opcoes.add((v, it, resta));
       }
     }
-    if (opcoes.isEmpty) return aviso(context, 'Os créditos disponíveis já foram lançados nesta comanda.');
+    if (opcoes.isEmpty) return aviso(context, 'Os créditos disponíveis já foram lançados nesta ou em outra comanda aberta.');
     var busca = '';
     final esc = await showModalBottomSheet<(Doc, Map<String, dynamic>, int)>(
       context: context,
@@ -498,6 +499,26 @@ class _ComandaPageState extends State<ComandaPage> {
   /// Botão 2 — Fechar comanda
   Future<void> _fechar(Map<String, dynamic> c) async {
     if (OsService.itensDe(c).isEmpty) return aviso(context, 'Lance pelo menos um serviço ou produto antes de fechar.');
+    // créditos de pacote: o que passar do saldo vira serviço cobrado (nunca usa crédito a mais, nunca deixa de cobrar)
+    List<String> mudou = [];
+    Map<String, Map<String, dynamic>> profs = {};
+    try {
+      mudou = await OsService.conferirCreditos(widget.id);
+      if (mudou.isNotEmpty) c = (await _ref.get()).data() ?? c;
+      profs = {for (final d in (await col('profissionais').get()).docs) d.id: d.data()};
+    } catch (e) {
+      if (mounted) aviso(context, e.toString().replaceFirst('Exception: ', ''));
+      return;
+    }
+    // créditos de pacote que vão gerar comissão R$ 0 (barbeiro sem % configurado)
+    final semComissao = <String>{
+      for (final i in OsService.itensDe(c).where(OsService.usaCredito))
+        if ((OsService.pctPacote(profs[str(i['profissionalId'])] ??
+                    profs.values.where((p) => str(p['nome']).trim().toLowerCase() == str(i['profissionalNome']).trim().toLowerCase()).firstOrNull) ??
+                0) <=
+            0)
+          str(i['profissionalNome']).isEmpty ? 'sem barbeiro escolhido' : str(i['profissionalNome']),
+    };
     String forma = formasPagamento.contains(str(c['formaPagamento'])) ? str(c['formaPagamento']) : 'Pix';
     final cfg = ConfigScope.of(context);
     final total = OsService.total(c);
@@ -521,6 +542,24 @@ class _ComandaPageState extends State<ComandaPage> {
           content: SingleChildScrollView(
            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('Total: ${brl(total)}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+            if (mudou.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(color: laranja.withAlpha(30), borderRadius: BorderRadius.circular(10), border: Border.all(color: laranja)),
+                child: Text('Créditos do pacote acabaram:\n${mudou.map((m) => '• $m').join('\n')}', style: const TextStyle(fontWeight: FontWeight.w700)),
+              ),
+            ],
+            if (semComissao.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(color: vermelho.withAlpha(25), borderRadius: BorderRadius.circular(10), border: Border.all(color: vermelho)),
+                child: Text('Atenção: comissão do pacote vai sair R\$ 0,00 para ${semComissao.join(', ')}. '
+                    'Configure o % de comissão em Menu › Equipe antes de fechar.',
+                    style: const TextStyle(fontWeight: FontWeight.w700)),
+              ),
+            ],
             if (agPago != null) ...[
               const SizedBox(height: 8),
               Container(
@@ -856,6 +895,7 @@ class _SugestaoCreditoState extends State<_SugestaoCredito> {
         clienteNome: str(c['clienteNome']),
         servicoId: str(i['servicoId']),
         jaLancados: lancados,
+        excetoComanda: widget.comandaId,
       );
       if (cr == null) continue;
       final k = '${cr.$1.id}|${i['servicoId']}';

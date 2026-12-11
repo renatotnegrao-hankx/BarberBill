@@ -446,12 +446,18 @@ try {
   confere('Pacote: crédito não cobra de novo no caixa (só o avulso, R$ 50)', l2.valor === 50, String(l2.valor));
   // 3) sem duplicidade: a O.S. fechada não lança de novo
   confere('Pacote: O.S. fechada não mostra "Fechar O.S." (sem uso duplicado)', !(await rotulos(p)).includes('Fechar comanda'));
-  // 4) saldo insuficiente: tenta usar 10 créditos quando restam 9
+  // 4) saldo insuficiente: tenta usar 10 créditos quando restam 9 → 9 com crédito e 1 passa a ser cobrado
   await B.doc('BT/comandas/OSP3').set({ ...base, numero: 3003, itens: [{ k: 1, ...cred, qtd: 10 }] });
   await espera(1500);
-  await fecharOsUI(p, 3003, 1200);
-  confere('Pacote: avisa créditos insuficientes', await tem(p, /Créditos insuficientes/, 4));
-  confere('Pacote: saldo nunca fica negativo (bloqueia 10 usos com 9 créditos)', (await db.doc('barbearias/BT/comandas/OSP3').get()).data().status === 'aberta' && (await db.doc('barbearias/BT/pacotes_vendidos/os_OSP1_1').get()).data().itens[0].usados === 1);
+  await toque(p, 'Comandas', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
+  await toque(p, 'Comanda nº 3003', { espera: 2500 });
+  await toque(p, 'Fechar comanda', { exato: true, espera: 3500 });
+  confere('Pacote: sem crédito suficiente avisa e passa a cobrar o que faltou', await tem(p, /passou a ser cobrado/, 4));
+  await foto(p, 'pacote-credito-acabou-cobra');
+  const it3 = (await db.doc('barbearias/BT/comandas/OSP3').get()).data().itens;
+  confere('Pacote: comanda fica com 9 no crédito e 1 cobrado pelo preço normal', it3.length === 2 && it3.some((i) => i.pacoteVendaId && i.qtd === 9) && it3.some((i) => !i.pacoteVendaId && i.qtd === 1 && i.valor > 0), JSON.stringify(it3));
+  confere('Pacote: saldo nunca fica negativo (nada consumido antes de fechar)', (await db.doc('barbearias/BT/comandas/OSP3').get()).data().status === 'aberta' && (await db.doc('barbearias/BT/pacotes_vendidos/os_OSP1_1').get()).data().itens[0].usados === 1);
+  await toque(p, 'Voltar', { exato: true, ultimo: true, espera: 1200 });
   await B.doc('BT/comandas/OSP3').update({ status: 'cancelada' });
   // 5) consumo total: usa os 9 restantes → esgota
   await B.doc('BT/comandas/OSP4').set({ ...base, numero: 3004, itens: [{ k: 1, ...cred, qtd: 9 }] });

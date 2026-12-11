@@ -81,6 +81,85 @@ class OsService {
     });
   }
 
+  /// Confere os créditos de pacote da comanda aberta ANTES de fechar. O que passar do saldo (ou de pacote vencido,
+  /// esgotado ou cancelado) vira serviço cobrado pelo preço normal, para nunca usar mais créditos do que o cliente tem
+  /// e nunca deixar de cobrar. Devolve as mensagens do que mudou (vazio = nada mudou).
+  static Future<List<String>> conferirCreditos(String comandaId) async {
+    final ref = col('comandas').doc(comandaId);
+    final c = (await ref.get()).data();
+    if (c == null || c['status'] != 'aberta') return [];
+    final itens = itensDe(c);
+    if (!itens.any(usaCredito)) return [];
+    final vendas = <String, Map<String, dynamic>?>{};
+    for (final id in itens.where(usaCredito).map((i) => str(i['pacoteVendaId'])).toSet()) {
+      vendas[id] = (await PacotesService.vendas.doc(id).get()).data();
+    }
+    final servs = {for (final d in (await col('servicos').get()).docs) d.id: d.data()};
+    final resta = <String, int>{};
+    for (final e in vendas.entries) {
+      final v = e.value;
+      if (v == null || v['status'] != 'ativo' || PacotesService.vencido(v)) continue;
+      for (final it in PacotesService.itensDe(v)) {
+        final k = '${e.key}|${it['servicoId']}';
+        resta[k] = (resta[k] ?? 0) + toInt(it['qtd']) - toInt(it['usados']);
+      }
+    }
+    final msgs = <String>[];
+    final novos = <Map<String, dynamic>>[];
+    for (final i in itens) {
+      if (!usaCredito(i)) {
+        novos.add(i);
+        continue;
+      }
+      final k = '${i['pacoteVendaId']}|${i['servicoId']}';
+      final q = qtdItem(i).round();
+      final usa = (resta[k] ?? 0).clamp(0, q);
+      resta[k] = (resta[k] ?? 0) - usa;
+      if (usa > 0) novos.add({...i, 'qtd': usa});
+      final sobra = q - usa;
+      if (sobra > 0) {
+        final nome = str(i['servicoNome']).isEmpty ? str(i['nome']).replaceFirst('Crédito de pacote — ', '') : str(i['servicoNome']);
+        final preco = servs[str(i['servicoId'])] != null ? toDouble(servs[str(i['servicoId'])]!['preco']) : toDouble(i['valorCredito']);
+        novos.add({
+          'tipo': 'servico',
+          'nome': nome,
+          'servicoId': str(i['servicoId']),
+          'valor': preco,
+          'qtd': sobra,
+          'desconto': 0.0,
+          'profissionalId': str(i['profissionalId']),
+          'profissionalNome': str(i['profissionalNome']),
+          'k': usa > 0 ? '${i['k']}c' : i['k'],
+        });
+        final v = vendas[str(i['pacoteVendaId'])];
+        final motivo = v == null
+            ? 'o pacote não existe mais'
+            : v['status'] == 'esgotado'
+                ? 'o pacote "${v['pacoteNome']}" já foi todo usado'
+                : v['status'] != 'ativo'
+                    ? 'o pacote "${v['pacoteNome']}" não está ativo'
+                    : PacotesService.vencido(v)
+                        ? 'o pacote "${v['pacoteNome']}" venceu'
+                        : 'não há mais crédito de $nome no pacote "${v['pacoteNome']}"';
+        msgs.add('$sobra× $nome passou a ser cobrado (${brl(r2(preco * sobra))}): $motivo.');
+      }
+    }
+    if (msgs.isEmpty) return [];
+    await db.runTransaction((t) async {
+      final s = await t.get(ref);
+      if (s.data()?['status'] != 'aberta') throw Exception('Esta comanda já foi fechada.');
+      t.update(ref, {'itens': novos, 'subtotal': subtotal({'itens': novos}), 'total': total({'itens': novos})});
+    });
+    return msgs;
+  }
+
+  /// % de comissão que vai valer para um item com crédito de pacote (null = barbeiro não encontrado).
+  static double? pctPacote(Map<String, dynamic>? prof) {
+    if (prof == null) return null;
+    if (prof['comissaoPacoteValor'] != null) return toDouble(prof['comissaoPacoteValor']) > 0 ? 1 : 0;
+    return prof['comissaoPacotePct'] != null ? toDouble(prof['comissaoPacotePct']) : toDouble(prof['comissaoPct']);
+  }
+
   /// Fecha a comanda: caixa, estoque e comissões numa única transação. Devolve o total.
   static Future<double> fechar(String comandaId, {required String formaPagamento}) async {
     // Catálogo (fora da transação): % de comissão dos barbeiros e materiais de cada serviço.
@@ -96,6 +175,14 @@ class OsService {
       final itens = itensDe(c);
       if (itens.isEmpty) throw Exception('Lance pelo menos um serviço ou produto.');
       // Crédito de pacote sempre gera a comissão de quem fez o serviço: sem barbeiro no item, usa o da comanda.
+      for (final i in itens.where((i) => i['tipo'] == 'servico' || i['tipo'] == 'gorjeta')) {
+        // barbeiro gravado com id antigo/diferente: acha pelo nome para não perder a comissão
+        final pid = str(i['profissionalId']);
+        if (pid.isNotEmpty && !profs.containsKey(pid) && str(i['profissionalNome']).isNotEmpty) {
+          final achado = profs.entries.where((e) => str(e.value['nome']).trim().toLowerCase() == str(i['profissionalNome']).trim().toLowerCase());
+          if (achado.isNotEmpty) i['profissionalId'] = achado.first.key;
+        }
+      }
       for (final i in itens.where(usaCredito)) {
         if (str(i['profissionalId']).isEmpty && str(c['profissionalId']).isNotEmpty) {
           i['profissionalId'] = str(c['profissionalId']);
@@ -140,7 +227,7 @@ class OsService {
           final it = PacotesService.itensDe(v).where((x) => x['servicoId'] == u.key).toList();
           final resta = it.isEmpty ? 0 : toInt(it.first['qtd']) - toInt(it.first['usados']);
           if (u.value > resta) {
-            throw Exception('Créditos insuficientes no pacote "${v['pacoteNome']}" para ${it.isEmpty ? 'este serviço' : it.first['nome']}: restam $resta.');
+            throw Exception('Créditos insuficientes no pacote "${v['pacoteNome']}" para ${it.isEmpty ? 'este serviço' : it.first['nome']}: restam $resta. Toque em Fechar comanda de novo: o que passar será cobrado.');
           }
         }
       }

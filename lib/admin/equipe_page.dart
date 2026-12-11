@@ -400,6 +400,14 @@ class _FechamentoState extends State<_Fechamento> {
                 }).toList()
                   ..sort((a, b) => toDate(a.data()['data'])!.compareTo(toDate(b.data()['data'])!));
                 final total = itens.fold<double>(0, (a, d) => a + toDouble(d.data()['valor']));
+                // comissões de serviço de pacote: já nascem em Contas a Pagar (uma por crédito usado), fora do fechamento
+                final dePacote = s.data!.docs.where((d) {
+                  final m = d.data();
+                  final dt = toDate(m['data']);
+                  return m['origem'] == 'pacote' && dt != null && !dt.isBefore(_ini) && dt.isBefore(limite);
+                }).toList()
+                  ..sort((a, b) => toDate(a.data()['data'])!.compareTo(toDate(b.data()['data'])!));
+                final totalPacote = dePacote.fold<double>(0, (a, d) => a + toDouble(d.data()['valor']));
                 final prof = primeiroOuNulo(profs.where((p) => p.id == _profId));
                 return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   Indicador(titulo: 'Comissão a pagar (${itens.length} itens)', valor: brl(total), icone: Icons.payments),
@@ -416,6 +424,22 @@ class _FechamentoState extends State<_Fechamento> {
                     icon: const Icon(Icons.lock),
                     label: const Text('Fechar e lançar em Contas a Pagar'),
                   ),
+                  if (dePacote.isNotEmpty) ...[
+                    const SizedBox(height: 20),
+                    Indicador(titulo: 'Comissão de pacotes no período (${dePacote.length})', valor: brl(totalPacote), icone: Icons.card_giftcard),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Text('Já lançadas em Contas a Pagar, uma por crédito usado (não entram no fechamento acima).',
+                          style: TextStyle(color: textoSuave, fontSize: 12)),
+                    ),
+                    for (final d in dePacote)
+                      ListTile(
+                        dense: true,
+                        title: Text('${fmtDataHora(toDate(d.data()['data'])!)} • ${d.data()['descricao']}'),
+                        subtitle: Text('Crédito ${brl(toDouble(d.data()['valorBase']))} • ${fmtNum(toDouble(d.data()['pct']))}%'),
+                        trailing: Text(brl(toDouble(d.data()['valor']))),
+                      ),
+                  ],
                 ]);
               },
             ),

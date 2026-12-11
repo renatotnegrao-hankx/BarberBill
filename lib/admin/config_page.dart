@@ -293,7 +293,8 @@ class _ConfigPageState extends State<ConfigPage> {
       ]),
       const SizedBox(height: 20),
       if (pagamentoAppAtivo) ConfigPagamentoApp(cfg: cfg),
-      if (whatsappAtivo) ...[const SizedBox(height: 12), ConfigWhatsapp(cfg: cfg)],
+      // WhatsApp: liberado para todos quando a Meta aprovar o app; antes disso, só nas barbearias com a IA "Liberada" no painel admin
+      if (whatsappAtivo || cfg.iaAdmin == 'liberada') ...[const SizedBox(height: 12), ConfigWhatsapp(cfg: cfg)],
       const SizedBox(height: 24),
       FilledButton.icon(
         onPressed: _salvando ? null : _salvar,
