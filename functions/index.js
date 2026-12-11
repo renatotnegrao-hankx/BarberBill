@@ -24,11 +24,13 @@ const PLANOS = {
   bb_standard_anual: { tipo: 'barbearia', plano: 'standard', ciclo: 'anual', limite: 3 },
   bb_premium_mensal: { tipo: 'barbearia', plano: 'premium', ciclo: 'mensal', limite: 10 },
   bb_premium_anual: { tipo: 'barbearia', plano: 'premium', ciclo: 'anual', limite: 10 },
+  bb_premium_wa_mensal: { tipo: 'barbearia', plano: 'premium_wa', ciclo: 'mensal', limite: 10 },
+  bb_premium_wa_anual: { tipo: 'barbearia', plano: 'premium_wa', ciclo: 'anual', limite: 10 },
   bb_barbeiro_mensal: { tipo: 'barbeiro', plano: 'barbeiro', ciclo: 'mensal' },
   bb_barbeiro_anual: { tipo: 'barbeiro', plano: 'barbeiro', ciclo: 'anual' },
 };
 const LIMITE_TESTE = 10;
-const NOME_PLANO = { basic: 'Basic', standard: 'Standard', premium: 'Premium', barbeiro: 'Barbeiro' };
+const NOME_PLANO = { basic: 'Basic', standard: 'Standard', premium: 'Premium', premium_wa: 'Premium + WhatsApp', barbeiro: 'Barbeiro' };
 const EVENTOS = {
   1: 'Assinatura recuperada', 2: 'Renovação paga', 3: 'Assinatura cancelada (vale até o vencimento)', 4: 'Assinatura contratada',
   5: 'Pagamento recusado: assinatura suspensa', 6: 'Período de carência (pagamento pendente)', 7: 'Assinatura reativada',

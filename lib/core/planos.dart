@@ -8,7 +8,8 @@ class PlanoBarbearia {
   final int limite;
   final double mensal;
   final double anual;
-  const PlanoBarbearia(this.id, this.nome, this.limite, this.mensal, this.anual);
+  final bool whatsapp; // inclui o atendente inteligente (IA) no WhatsApp
+  const PlanoBarbearia(this.id, this.nome, this.limite, this.mensal, this.anual, {this.whatsapp = false});
   String get produtoMensal => 'bb_${id}_mensal';
   String get produtoAnual => 'bb_${id}_anual';
 }
@@ -17,7 +18,11 @@ const planosBarbearia = [
   PlanoBarbearia('basic', 'Basic', 1, 14.90, 149.90),
   PlanoBarbearia('standard', 'Standard', 3, 29.90, 299.90),
   PlanoBarbearia('premium', 'Premium', 10, 39.90, 399.90),
+  PlanoBarbearia('premium_wa', 'Premium + WhatsApp', 10, 59.90, 599.90, whatsapp: true),
 ];
+
+/// Respostas do atendente inteligente por mês (Premium + WhatsApp e teste grátis). Mesmo valor do servidor.
+const limiteRespostasIA = 3000;
 
 /// Plano individual do barbeiro (agenda unificada, financeiro próprio e comissões consolidadas).
 const precoBarbeiroMensal = 9.90;
@@ -36,13 +41,13 @@ PlanoBarbearia? planoPorId(String id) {
     if (p.id == id) return p;
   }
   // assinaturas antigas gravavam só "mensal"/"anual"
-  if (id == 'mensal' || id == 'anual') return planosBarbearia.last;
+  if (id == 'mensal' || id == 'anual') return planoPorId('premium');
   return null;
 }
 
 /// Plano em vigor: assinatura ativa → plano assinado; teste → Premium (limite de teste); vencido → nenhum.
 PlanoBarbearia? planoAtual(AppConfig cfg) {
-  if (cfg.assinaturaAte?.isAfter(DateTime.now()) ?? false) return planoPorId(cfg.assinaturaPlano) ?? planosBarbearia.last;
+  if (cfg.assinaturaAte?.isAfter(DateTime.now()) ?? false) return planoPorId(cfg.assinaturaPlano) ?? planoPorId('premium');
   return null;
 }
 

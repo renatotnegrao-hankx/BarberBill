@@ -58,7 +58,8 @@ service cloud.firestore {
     // Conexão Mercado Pago: só o servidor grava
     function camposMercadoPago() { return ['mpConectado', 'mpConta', 'mpUserId', 'mpReconectar', 'mpConectadoEm']; }
     function camposCobranca() { return ['trialAte', 'trialInicio', 'assinaturaAte', 'assinaturaOrigem', 'assinaturaPlano',
-                                        'assinaturaStatus', 'assinaturaRenova', 'assinaturaInicio', 'assinaturaTokenId']; }
+                                        'assinaturaStatus', 'assinaturaRenova', 'assinaturaInicio', 'assinaturaTokenId',
+                                        'iaAdmin', 'iaUso']; }
     // Travas de 5 em 5 minutos (ID = profissional + "_" + minutos desde 1970 / 5)
     function idTrava(prof, ts) { return prof + '_' + string(ts.toMillis() / 300000); }
     function idTravaFim(prof, ts) { return prof + '_' + string((ts.toMillis() - 1) / 300000); }

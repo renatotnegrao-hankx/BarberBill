@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'config.dart';
+import 'planos.dart';
 import 'util.dart';
 import 'widgets.dart';
 
@@ -89,10 +90,22 @@ class _ConfigWhatsappState extends State<ConfigWhatsapp> {
             subtitle: Text(c.temAtendenteIA
                 ? 'Responde no WhatsApp com os serviços, preços e horários reais, agenda e cancela. '
                     'Se o cliente pedir uma pessoa, ou você responder pelo Atendimento, ele fica quieto naquela conversa por 12 horas.'
-                : 'Disponível no plano Premium.'),
+                : c.iaAdmin == 'desligada'
+                    ? 'Desativado pelo BarberBills. Fale com o suporte.'
+                    : 'Disponível no plano Premium + WhatsApp.'),
             value: c.atendenteIA && c.temAtendenteIA,
             onChanged: !c.temAtendenteIA ? null : (v) => configRef.update({'atendenteIA': v}),
           ),
+          if (c.temAtendenteIA)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                c.iaUsoMes >= limiteRespostasIA
+                    ? 'Limite do mês atingido ($limiteRespostasIA respostas). O atendente volta no próximo mês; até lá, responda pelo Atendimento.'
+                    : 'Respostas do atendente neste mês: ${c.iaUsoMes} de $limiteRespostasIA.',
+                style: TextStyle(color: c.iaUsoMes >= limiteRespostasIA ? vermelho : textoSuave, fontSize: 12.5),
+              ),
+            ),
         ]),
       ),
     );

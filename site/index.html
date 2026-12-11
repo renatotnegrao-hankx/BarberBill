@@ -145,6 +145,8 @@ header{position:fixed;inset:0 0 auto 0;z-index:50;background:var(--vidro);backdr
 
 /* planos */
 .quatro{margin-top:44px;display:grid;grid-template-columns:repeat(4,1fr);gap:18px;align-items:stretch}
+.quatro.cinco{grid-template-columns:repeat(5,1fr);gap:14px}
+@media(max-width:1280px){.quatro.cinco{grid-template-columns:repeat(3,1fr)}}
 .plano{display:flex;flex-direction:column;position:relative;padding:28px 24px}
 .plano .quem{font-weight:800;font-size:16px;margin-top:6px}
 .plano h3{font-size:32px;margin:10px 0 4px}
@@ -155,8 +157,8 @@ header{position:fixed;inset:0 0 auto 0;z-index:50;background:var(--vidro);backdr
 .eco{font-size:11.5px;font-weight:800;background:rgba(46,158,80,.16);color:#2E9E50;border-radius:99px;padding:3px 8px;margin-left:6px}
 .abas button.on .eco{background:rgba(0,0,0,.14);color:#111}
 .nota-planos{color:var(--suave);font-size:14px;margin-top:22px;text-align:center}
-@media(max-width:1060px){.quatro{grid-template-columns:repeat(2,1fr)}}
-@media(max-width:600px){.quatro{grid-template-columns:1fr}}
+@media(max-width:1060px){.quatro,.quatro.cinco{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:600px){.quatro,.quatro.cinco{grid-template-columns:1fr}}
 /* perguntas */
 .faq{margin-top:40px;display:grid;gap:12px;max-width:860px}
 .faq details{background:var(--cartao);border:1px solid var(--linha);border-radius:16px;padding:18px 22px}
@@ -360,7 +362,7 @@ footer{border-top:1px solid var(--linha);padding:44px 0 36px;color:var(--suave);
         <button data-periodo="anual" role="tab">Anual <span class="eco">economize até 24%</span></button>
       </div>
     </div>
-    <div class="quatro">
+    <div class="quatro cinco">
       <div class="perfil plano revela"><div class="num">BARBEIRO</div><p class="quem">Barbeiro individual</p>
         <h3><span data-mensal>R$ 9,90<small>/mês</small></span><span data-anual class="oculto">R$ 89,90<small>/ano</small></span></h3>
         <p class="lead"><span data-mensal>para o barbeiro autônomo ou que atende em várias barbearias</span><span data-anual class="oculto">equivale a R$ 7,49/mês · economia de 24%</span></p>
@@ -381,8 +383,13 @@ footer{border-top:1px solid var(--linha);padding:44px 0 36px;color:var(--suave);
         <p class="lead"><span data-mensal>para barbearias maiores</span><span data-anual class="oculto">equivale a R$ 33,33/mês · economia de 16%</span></p>
         <ul class="lista"><li>Até 10 barbeiros ativos</li><li>Todas as funções do Standard</li><li>Ideal para barbearias com várias cadeiras</li></ul>
         <a class="btn btn-linha plano-btn" href="https://play.google.com/store/apps/details?id=com.barberbill.pro" target="_blank" rel="noopener">Começar grátis</a></div>
+      <div class="perfil plano revela"><span class="selo-plano">COM IA</span><div class="num">PREMIUM + WHATSAPP</div><p class="quem">Até 10 barbeiros + atendente no WhatsApp</p>
+        <h3><span data-mensal>R$ 59,90<small>/mês</small></span><span data-anual class="oculto">R$ 599,90<small>/ano</small></span></h3>
+        <p class="lead"><span data-mensal>a barbearia atende e agenda no WhatsApp 24 horas</span><span data-anual class="oculto">equivale a R$ 49,99/mês · economia de 16%</span></p>
+        <ul class="lista"><li>Tudo do Premium</li><li>Atendente inteligente no WhatsApp da barbearia</li><li>Responde, agenda e cancela sozinho</li><li>Até 3.000 respostas por mês</li></ul>
+        <a class="btn btn-linha plano-btn" href="https://play.google.com/store/apps/details?id=com.barberbill.pro" target="_blank" rel="noopener">Começar grátis</a></div>
     </div>
-    <p class="nota-planos">Preços em reais, cobrados pela Google Play. Barbearia e barbeiro têm 30 dias grátis para testar. Cancele quando quiser.</p>
+    <p class="nota-planos">Preços em reais, cobrados pela Google Play. Barbearia e barbeiro têm 30 dias grátis para testar. Cancele quando quiser. No Premium + WhatsApp, as mensagens do WhatsApp são cobradas pela Meta direto no cartão da barbearia.</p>
   </div>
 </section>
 

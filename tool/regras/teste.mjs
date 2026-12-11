@@ -48,6 +48,8 @@ const amanha10 = Math.floor((agora + D) / 3600e3) * 3600e3;
 
 // ---------- Cobrança ----------
 await caso('Dono NÃO consegue se dar assinatura', () => assertFails(updateDoc(doc(dono, 'barbearias/B1'), { assinaturaAte: ts(agora + 365 * D) })));
+await caso('Dono NÃO libera a IA do WhatsApp sozinho', () => assertFails(updateDoc(doc(dono, 'barbearias/B1'), { iaAdmin: 'liberada' })));
+await caso('Dono NÃO zera o contador de respostas da IA', () => assertFails(updateDoc(doc(dono, 'barbearias/B1'), { iaUso: { mes: '2026-12', n: 0 } })));
 await caso('Dono NÃO consegue estender o teste', () => assertFails(updateDoc(doc(dono, 'barbearias/B1'), { trialAte: ts(agora + 90 * D) })));
 await caso('Dono altera o nome da barbearia', () => assertSucceeds(updateDoc(doc(dono, 'barbearias/B1'), { nome: 'Nova' })));
 await caso('Conta que já usou o teste NÃO abre outro', async () => {

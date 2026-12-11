@@ -36,8 +36,9 @@ class AdminSistemaPage extends StatelessWidget {
     await showModalBottomSheet(
       context: context,
       showDragHandle: true,
+      isScrollControlled: true,
       builder: (c) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
+        child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
           ListTile(title: Text(str(m['nome']), style: const TextStyle(fontWeight: FontWeight.w700)), subtitle: Text(str(m['donoEmail']))),
           ListTile(
             leading: Icon(Icons.more_time, color: azulAcao),
@@ -97,6 +98,36 @@ class AdminSistemaPage extends StatelessWidget {
               } catch (_) {}
             },
           ),
+          Builder(builder: (_) {
+            final cfg = AppConfig.fromMap(d.id, m);
+            final atual = str(m['iaAdmin']);
+            final pelo = cfg.assinaturaPlano == 'premium_wa' ? 'incluída no plano' : 'não incluída no plano';
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('IA no WhatsApp', style: TextStyle(fontWeight: FontWeight.w700)),
+                Text('Uso neste mês: ${cfg.iaUsoMes} de $limiteRespostasIA respostas', style: TextStyle(color: textoSuave, fontSize: 12.5)),
+                const SizedBox(height: 6),
+                SegmentedButton<String>(
+                  segments: [
+                    ButtonSegment(value: '', label: Text('Pelo plano ($pelo)', style: const TextStyle(fontSize: 12))),
+                    const ButtonSegment(value: 'liberada', label: Text('Liberada', style: TextStyle(fontSize: 12))),
+                    const ButtonSegment(value: 'desligada', label: Text('Desligada', style: TextStyle(fontSize: 12))),
+                  ],
+                  selected: {atual == 'liberada' || atual == 'desligada' ? atual : ''},
+                  onSelectionChanged: (v) {
+                    Navigator.pop(c);
+                    final novo = v.first;
+                    aplicar({'iaAdmin': novo}, novo == 'liberada'
+                        ? 'IA liberada para ${m['nome']} (cortesia).'
+                        : novo == 'desligada'
+                            ? 'IA desligada para ${m['nome']}.'
+                            : 'IA de ${m['nome']} segue o plano.');
+                  },
+                ),
+              ]),
+            );
+          }),
           ListTile(
             leading: const Icon(Icons.block, color: vermelho),
             title: const Text('Remover assinatura e teste'),
@@ -108,7 +139,7 @@ class AdminSistemaPage extends StatelessWidget {
               }
             },
           ),
-        ]),
+        ])),
       ),
     );
   }
@@ -129,7 +160,7 @@ class AdminSistemaPage extends StatelessWidget {
           final cfg = AppConfig.fromMap(d.id, d.data());
           if (cfg.assinaturaAte?.isAfter(agora) ?? false) {
             assinantes++;
-            final pl = planoAtual(cfg) ?? planosBarbearia.last;
+            final pl = planoAtual(cfg) ?? planoPorId('premium')!;
             receitaMes += cfg.assinaturaCiclo == 'anual' ? pl.anual / 12 : pl.mensal;
           } else if (cfg.emTeste) {
             teste++;

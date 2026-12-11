@@ -242,12 +242,12 @@ class _PainelAdminPageState extends State<PainelAdminPage> {
 // ---------------------------------------------------------------- visão geral
 
 double _precoBarbearia(AppConfig cfg) {
-  final p = planoAtual(cfg) ?? planosBarbearia.last;
+  final p = planoAtual(cfg) ?? planoPorId('premium')!;
   return cfg.assinaturaCiclo == 'anual' ? p.anual : p.mensal;
 }
 
 double _mensalEquivalente(AppConfig cfg) {
-  final p = planoAtual(cfg) ?? planosBarbearia.last;
+  final p = planoAtual(cfg) ?? planoPorId('premium')!;
   return cfg.assinaturaCiclo == 'anual' ? p.anual / 12 : p.mensal;
 }
 
@@ -322,7 +322,7 @@ class _VisaoGeral extends StatelessWidget {
             for (final e in ativas) {
               final origem = str(e.$1.data()['assinaturaOrigem']);
               final cortesia = origem == 'cortesia';
-              final p = planoAtual(e.$2) ?? planosBarbearia.last;
+              final p = planoAtual(e.$2) ?? planoPorId('premium')!;
               final ciclo = e.$2.assinaturaCiclo == 'anual' ? 'anual' : 'mensal';
               final rotOrigem = cortesia ? 'Cortesia' : (origem == 'pix' ? 'Pix / por fora' : 'Google Play');
               final k = '${p.nome}|$ciclo|$rotOrigem';

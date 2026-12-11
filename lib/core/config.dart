@@ -189,7 +189,10 @@ class AppConfig {
   final bool aceiteAutomatico; // agendamentos dos clientes já entram aceitos (o servidor confirma e avisa o cliente)
   final bool whatsappConectado; // número de WhatsApp da barbearia conectado (só o servidor grava)
   final String whatsappNumero;
-  final bool atendenteIA; // atendente inteligente responde no WhatsApp (plano Premium)
+  final bool atendenteIA; // atendente inteligente responde no WhatsApp (plano Premium + WhatsApp)
+  final String iaAdmin; // decisão do administrador do sistema: '' (pelo plano) | 'liberada' | 'desligada'
+  final String iaUsoMesRef; // mês da contagem (aaaa-mm)
+  final int iaUsoQtd; // respostas da IA no mês
   final String tema;
   final double? lat; // localização da barbearia no mapa
   final double? lng;
@@ -232,6 +235,9 @@ class AppConfig {
     this.whatsappConectado = false,
     this.whatsappNumero = '',
     this.atendenteIA = false,
+    this.iaAdmin = '',
+    this.iaUsoMesRef = '',
+    this.iaUsoQtd = 0,
     this.tema = 'azul',
     this.lat,
     this.lng,
@@ -248,8 +254,18 @@ class AppConfig {
   /// Atendente inteligente no WhatsApp: plano Premium (ou teste grátis em andamento). Mesma regra do servidor.
   bool get temAtendenteIA {
     final agora = DateTime.now();
-    if (assinaturaAte?.isAfter(agora) ?? false) return assinaturaPlano == 'premium';
+    if (iaAdmin == 'desligada') return false;
+    final paga = assinaturaAte?.isAfter(agora) ?? false;
+    if (iaAdmin == 'liberada') return paga || (trialAte?.isAfter(agora) ?? false);
+    if (paga) return assinaturaPlano == 'premium_wa';
     return trialAte?.isAfter(agora) ?? false;
+  }
+
+  /// Respostas da IA usadas no mês atual (o servidor conta).
+  int get iaUsoMes {
+    final agora = DateTime.now();
+    final mes = '${agora.year}-${agora.month.toString().padLeft(2, '0')}';
+    return iaUsoMesRef == mes ? iaUsoQtd : 0;
   }
 
   bool get emTeste => !(assinaturaAte?.isAfter(DateTime.now()) ?? false) && (trialAte?.isAfter(DateTime.now()) ?? false);
@@ -319,6 +335,9 @@ class AppConfig {
       whatsappConectado: m['whatsapp'] is Map && (m['whatsapp'] as Map)['conectado'] == true,
       whatsappNumero: m['whatsapp'] is Map ? str((m['whatsapp'] as Map)['numero']) : '',
       atendenteIA: m['atendenteIA'] == true,
+      iaAdmin: (m['iaAdmin'] ?? '').toString(),
+      iaUsoMesRef: ((m['iaUso'] is Map ? m['iaUso']['mes'] : null) ?? '').toString(),
+      iaUsoQtd: ((m['iaUso'] is Map ? m['iaUso']['n'] : null) as num? ?? 0).toInt(),
       tema: temasCor.containsKey(str(m['tema'])) ? str(m['tema']) : 'azul',
     );
   }

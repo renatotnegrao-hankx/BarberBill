@@ -82,12 +82,34 @@ async function exigirDono(uid, bid) {
   return b.data();
 }
 
-/** Premium (ou teste grátis em andamento): o atendente inteligente pode responder. */
+/** Premium + WhatsApp (ou teste grátis em andamento): o atendente inteligente pode responder.
+ *  O administrador do sistema pode forçar: iaAdmin 'liberada' (cortesia em qualquer plano) ou 'desligada'. */
 function temAtendente(b) {
   const agora = Date.now();
+  if (b.iaAdmin === 'desligada') return false;
   const pago = b.assinaturaAte && b.assinaturaAte.toMillis() > agora;
-  if (pago) return b.assinaturaPlano === 'premium';
-  return !!(b.trialAte && b.trialAte.toMillis() > agora);
+  const teste = !!(b.trialAte && b.trialAte.toMillis() > agora);
+  if (b.iaAdmin === 'liberada') return pago || teste;
+  if (pago) return b.assinaturaPlano === 'premium_wa';
+  return teste;
+}
+
+const LIMITE_RESPOSTAS_IA = 3000; // por barbearia, por mês (mesmo valor do app: limiteRespostasIA)
+function mesAtual() {
+  const d = new Date(Date.now() + FUSO_MIN * 60000);
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+/** Reserva uma resposta no limite do mês. false = limite atingido. */
+async function reservarResposta(bid) {
+  const ref = db.doc(`barbearias/${bid}`);
+  return db.runTransaction(async (t) => {
+    const b = (await t.get(ref)).data() || {};
+    const mes = mesAtual();
+    const n = b.iaUso && b.iaUso.mes === mes ? Number(b.iaUso.n) || 0 : 0;
+    if (n >= LIMITE_RESPOSTAS_IA) return false;
+    t.update(ref, { iaUso: { mes, n: n + 1 } });
+    return true;
+  });
 }
 
 // ---------- horários (Brasília) ----------
@@ -342,6 +364,11 @@ async function receber(bid, m, nomePerfil) {
   if (b.atendenteIA !== true || !temAtendente(b) || !configurado(ANTHROPIC_API_KEY)) return;
   const c = (await chat.get()).data() || {};
   if (c.humanoAte && c.humanoAte.toMillis() > Date.now()) return; // uma pessoa está atendendo
+  if (!(await reservarResposta(bid))) {
+    // limite do mês: a conversa fica para a barbearia responder pelo Atendimento
+    await chat.set({ precisaHumano: true }, { merge: true });
+    return;
+  }
   try {
     const resposta = await atendente(bid, b, chatId, para, c.clienteNome || nomePerfil);
     if (resposta) await responder(bid, chatId, para, resposta, 'ia');

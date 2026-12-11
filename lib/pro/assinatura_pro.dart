@@ -133,13 +133,14 @@ class _AssinaturaProPageState extends State<AssinaturaProPage> {
                 titulo: p.nome,
                 preco: _anual ? '${brl(p.anual)}/ano' : '${brl(p.mensal)}/mês',
                 detalhe: '${p.limite == 1 ? '1 barbeiro' : 'Até ${p.limite} barbeiros'}'
+                    '${p.whatsapp ? '\nAtendente inteligente no WhatsApp (até $limiteRespostasIA respostas/mês)' : ''}'
                     '${_anual ? '\nequivale a ${brl(p.anual / 12)}/mês' : ''}',
                 selecionado: _plano == p.id,
-                selo: atual?.id == p.id ? 'SEU PLANO' : (p.id == 'standard' ? 'MAIS ESCOLHIDO' : null),
+                selo: atual?.id == p.id ? 'SEU PLANO' : (p.id == 'standard' ? 'MAIS ESCOLHIDO' : (p.whatsapp ? 'COM IA' : null)),
                 onTap: () => setState(() => _plano = p.id),
               ),
           ];
-          if (box.maxWidth >= 620) {
+          if (box.maxWidth >= 760) {
             return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               for (final c in cards) Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: c)),
             ]);
