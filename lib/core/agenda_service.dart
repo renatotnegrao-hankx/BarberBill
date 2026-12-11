@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import 'config.dart';
+import 'pacotes_service.dart';
 import 'util.dart';
 
 /// Períodos de trabalho de um profissional num dia da semana (1 = segunda ... 7 = domingo).
@@ -355,7 +356,18 @@ class AgendaService {
   static Future<String> abrirComanda({String? agendamentoId, Map<String, dynamic>? ag, String clienteNome = 'Sem cadastro'}) async {
     final numero = await proximoNumeroComanda();
     final itens = <Map<String, dynamic>>[];
-    if (ag != null) {
+    // cliente com crédito de pacote para este serviço: o atendimento já entra como "Crédito de pacote — serviço" (R$ 0);
+    // sem crédito (ou créditos acabaram), cobra o preço normal
+    final credito = ag == null
+        ? null
+        : await PacotesService.creditoPara(clienteUid: str(ag['clienteUid']), clienteNome: str(ag['clienteNome']), servicoId: str(ag['servicoId']))
+            .catchError((_) => null);
+    if (ag != null && credito != null) {
+      itens.add({
+        ...PacotesService.itemCredito(credito.$1, credito.$2, profissionalId: str(ag['profissionalId']), profissionalNome: str(ag['profissionalNome'])),
+        'k': DateTime.now().microsecondsSinceEpoch,
+      });
+    } else if (ag != null) {
       itens.add({
         'tipo': 'servico',
         'nome': str(ag['servicoNome']),

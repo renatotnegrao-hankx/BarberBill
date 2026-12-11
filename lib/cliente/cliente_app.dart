@@ -736,10 +736,12 @@ class _AgendarState extends State<_Agendar> {
   DateTime _dia = inicioDia(DateTime.now());
   DateTime? _hora;
   bool _salvando = false;
+  Doc? _pacote; // pacote que o cliente quer comprar junto (paga na barbearia)
 
   late final Future<List<List<Doc>>> _dados = Future.wait([
     col('servicos').orderBy('nome').get().then((s) => s.docs.where((d) => d.data()['ativo'] != false).toList()),
     col('profissionais').orderBy('nome').get().then((s) => s.docs.where((d) => d.data()['ativo'] != false).toList()),
+    col('pacotes').get().then((s) => s.docs.where((d) => d.data()['ativo'] != false).toList()).catchError((_) => <Doc>[]),
   ]);
 
   @override
@@ -768,7 +770,9 @@ class _AgendarState extends State<_Agendar> {
     if (_servico == null || _prof == null || _hora == null) return;
     final ok = await confirmar(
       context,
-      '${_servico!.data()['nome']} com ${_prof!.data()['nome']}\n${fmtData(_hora!)} às ${fmtHora(_hora!)}\nValor: ${brl(toDouble(_servico!.data()['preco']))}',
+      '${_servico!.data()['nome']} com ${_prof!.data()['nome']}\n${fmtData(_hora!)} às ${fmtHora(_hora!)}\n'
+      '${_pacote == null ? 'Valor: ${brl(toDouble(_servico!.data()['preco']))}' : 'Pacote "${_pacote!.data()['nome']}": ${brl(toDouble(_pacote!.data()['preco']))}, pago na barbearia. '
+          'Este atendimento já usa 1 crédito do pacote.'}',
     );
     if (!ok || !mounted) return;
     final cfgB = ConfigScope.of(context);
@@ -786,6 +790,20 @@ class _AgendarState extends State<_Agendar> {
         profissionalId: _prof!.id,
         inicio: _hora!,
       );
+      if (_pacote != null) {
+        try {
+          await PacotesService.pedirPeloApp(
+            bid: barbeariaId,
+            pacote: _pacote!,
+            clienteUid: widget.uid,
+            clienteNome: str(widget.dados['nome']),
+            clienteTelefone: str(widget.dados['telefone']),
+            agendamentoId: agId,
+          );
+        } catch (e) {
+          if (mounted) aviso(context, 'Horário agendado, mas o pedido do pacote não foi registrado: $e');
+        }
+      }
       try {
         await favoritar(barbeariaId, widget.dados, true);
       } catch (_) {}
@@ -803,8 +821,14 @@ class _AgendarState extends State<_Agendar> {
         });
       } catch (_) {}
       if (!mounted) return;
-      setState(() => _hora = null);
-      if (cfgB.recebePeloApp) {
+      final comPacote = _pacote != null;
+      setState(() {
+        _hora = null;
+        _pacote = null;
+      });
+      if (comPacote) {
+        aviso(context, 'Horário agendado! Pague o pacote na barbearia: os créditos aparecem aqui assim que ela confirmar.');
+      } else if (cfgB.recebePeloApp) {
         final obrig = cfgB.pagamentoObrigatorio;
         final pagar = await showDialog<bool>(
           context: context,
@@ -839,7 +863,7 @@ class _AgendarState extends State<_Agendar> {
       builder: (c, s) {
         if (s.hasError) return ErroTela(s.error);
         if (!s.hasData) return const Center(child: CircularProgressIndicator());
-        final servicos = s.data![0], profs = s.data![1];
+        final servicos = s.data![0], profs = s.data![1], pacotes = s.data![2];
         if (servicos.isEmpty || profs.isEmpty) return const Vazio('Agendamento ainda não disponível nesta barbearia.');
         return ListView(padding: paddingFormulario(context), children: [
           const Text('1. Serviço', style: TextStyle(fontWeight: FontWeight.w700)),
@@ -854,9 +878,18 @@ class _AgendarState extends State<_Agendar> {
                 onSelected: (_) => setState(() {
                   _servico = sv;
                   _hora = null;
+                  _pacote = null;
                 }),
               ),
           ]),
+          if (_servico != null)
+            _OfertaPacote(
+              uid: widget.uid,
+              servico: _servico!,
+              pacotes: pacotes,
+              escolhido: _pacote,
+              aoEscolher: (p) => setState(() => _pacote = p),
+            ),
           const SizedBox(height: 14),
           const Text('2. Barbeiro', style: TextStyle(fontWeight: FontWeight.w700)),
           Wrap(spacing: 8, runSpacing: 4, children: [
@@ -914,6 +947,88 @@ class _AgendarState extends State<_Agendar> {
             child: Text(_hora == null ? 'Escolha um horário' : 'Agendar ${fmtData(_hora!)} às ${fmtHora(_hora!)}'),
           ),
         ]);
+      },
+    );
+  }
+}
+
+/// No agendamento: mostra se o cliente já tem crédito para o serviço escolhido; se não tiver,
+/// oferece os pacotes que incluem esse serviço (compra junto, paga na barbearia).
+class _OfertaPacote extends StatelessWidget {
+  final String uid;
+  final Doc servico;
+  final List<Doc> pacotes;
+  final Doc? escolhido;
+  final ValueChanged<Doc?> aoEscolher;
+  const _OfertaPacote({required this.uid, required this.servico, required this.pacotes, required this.escolhido, required this.aoEscolher});
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: PacotesService.vendas.where('clienteUid', isEqualTo: uid).snapshots(),
+      builder: (c, s) {
+        final meus = s.data?.docs ?? <Doc>[];
+        // já tem crédito (ou pedido aguardando pagamento) para este serviço?
+        for (final d in meus) {
+          final m = d.data();
+          final pend = m['status'] == 'pendente';
+          if (!pend && !PacotesService.utilizavel(m)) continue;
+          for (final it in PacotesService.itensDe(m)) {
+            if (str(it['servicoId']) != servico.id) continue;
+            final resta = toInt(it['qtd']) - toInt(it['usados']);
+            if (resta <= 0) continue;
+            return Card(
+              margin: const EdgeInsets.only(top: 10),
+              color: verdeOk.withAlpha(25),
+              child: ListTile(
+                leading: const Icon(Icons.confirmation_number_outlined, color: verdeOk),
+                title: Text(pend ? 'Pacote "${m['pacoteNome']}" aguardando pagamento' : 'Você tem $resta crédito(s) de ${it['nome']}',
+                    style: const TextStyle(fontWeight: FontWeight.w800)),
+                subtitle: Text(pend
+                    ? 'Pague na barbearia: este atendimento usa 1 crédito do pacote.'
+                    : 'Do pacote "${m['pacoteNome']}". Este atendimento usa 1 crédito (sem custo na comanda).'),
+              ),
+            );
+          }
+        }
+        final comServico = pacotes.where((p) => ((p.data()['itens'] as List?) ?? []).whereType<Map>().any((i) => str(i['servicoId']) == servico.id)).toList()
+          ..sort((a, b) => toDouble(a.data()['preco']).compareTo(toDouble(b.data()['preco'])));
+        if (comServico.isEmpty) return const SizedBox();
+        final avulso = toDouble(servico.data()['preco']);
+        return Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text('Economize com um pacote (opcional)', style: TextStyle(fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.primary)),
+            const SizedBox(height: 4),
+            for (final p in comServico)
+              Builder(builder: (c) {
+                final m = p.data();
+                final itens = ((m['itens'] as List?) ?? []).whereType<Map>().toList();
+                final qtdServ = itens.where((i) => str(i['servicoId']) == servico.id).fold<int>(0, (a, i) => a + toInt(i['qtd']));
+                final sel = escolhido?.id == p.id;
+                final unico = itens.length == 1 && qtdServ > 0 ? toDouble(m['preco']) / qtdServ : null;
+                return Card(
+                  margin: const EdgeInsets.only(top: 6),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    side: BorderSide(color: sel ? verdeOk : linhaCor, width: sel ? 2 : 1),
+                  ),
+                  child: CheckboxListTile(
+                    value: sel,
+                    activeColor: verdeOk,
+                    onChanged: (v) => aoEscolher(v == true ? p : null),
+                    title: Text('${m['nome']} — ${brl(toDouble(m['preco']))}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                    subtitle: Text([
+                      itens.map((i) => '${toInt(i['qtd'])}x ${i['nome']}').join(' + '),
+                      if (unico != null && unico < avulso) 'sai ${brl(unico)} cada (avulso ${brl(avulso)})',
+                      if (toInt(m['validadeDias']) > 0) 'validade ${toInt(m['validadeDias'])} dias',
+                      'Comprar junto e pagar na barbearia',
+                    ].join(' • ')),
+                  ),
+                );
+              }),
+          ]),
+        );
       },
     );
   }
@@ -1412,16 +1527,18 @@ class VitrinePacotes extends StatelessWidget {
               width: double.infinity,
               child: FilledButton(
                 onPressed: () async {
-                  if (!await confirmar(context, 'Avisar a barbearia que você quer o pacote "${m['nome']}" (${brl(preco)})?\n\nO pagamento é feito na barbearia, e os créditos aparecem aqui no app.', ok: 'Avisar')) return;
-                  await enviarMensagem(
-                    clienteUid: uid,
-                    clienteNome: nome,
-                    souAdmin: false,
-                    texto: 'Olá! Quero comprar o pacote "${m['nome']}" (${brl(preco)}).',
-                  );
-                  if (context.mounted) aviso(context, 'Pedido enviado pelo Atendimento.');
+                  if (!await confirmar(context, 'Comprar o pacote "${m['nome']}" por ${brl(preco)}?\n\nVocê paga na barbearia. Assim que ela confirmar o pagamento, os créditos aparecem aqui e são usados nos seus agendamentos.', ok: 'Comprar')) return;
+                  try {
+                    await PacotesService.pedirPeloApp(bid: barbeariaId, pacote: d, clienteUid: uid, clienteNome: nome);
+                    try {
+                      await enviarMensagem(clienteUid: uid, clienteNome: nome, souAdmin: false, texto: 'Olá! Comprei o pacote "${m['nome']}" (${brl(preco)}) pelo app e vou pagar aí na barbearia.');
+                    } catch (_) {}
+                    if (context.mounted) aviso(context, 'Pacote reservado! Pague na barbearia para liberar os créditos.');
+                  } catch (e) {
+                    if (context.mounted) aviso(context, 'Não foi possível pedir o pacote: $e');
+                  }
                 },
-                child: const Text('Quero este pacote'),
+                child: const Text('Comprar (pagar na barbearia)'),
               ),
             ),
           ]),
@@ -1441,9 +1558,28 @@ class _MeusCreditos extends StatelessWidget {
       stream: PacotesService.vendas.where('clienteUid', isEqualTo: uid).snapshots(),
       builder: (c, s) {
         final meus = (s.data?.docs ?? <Doc>[]).where((d) => PacotesService.utilizavel(d.data())).toList();
-        if (meus.isEmpty) return const SizedBox();
+        final pend = (s.data?.docs ?? <Doc>[]).where((d) => d.data()['status'] == 'pendente').toList();
+        if (meus.isEmpty && pend.isEmpty) return const SizedBox();
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const Secao('Seus créditos'),
+          for (final d in pend)
+            Card(
+              margin: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+              color: laranja.withAlpha(25),
+              child: ListTile(
+                leading: const Icon(Icons.hourglass_top, color: laranja),
+                title: Text('${d.data()['pacoteNome']} — aguardando pagamento', style: const TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: Text('Pague ${brl(toDouble(d.data()['valorVenda']))} na barbearia. Os créditos ficam disponíveis assim que ela confirmar.'),
+                trailing: TextButton(
+                  onPressed: () async {
+                    if (await confirmar(context, 'Cancelar o pedido do pacote "${d.data()['pacoteNome']}"?', ok: 'Cancelar pedido')) {
+                      await PacotesService.cancelarPedido(d.reference);
+                    }
+                  },
+                  child: const Text('Cancelar'),
+                ),
+              ),
+            ),
           for (final d in meus)
             Card(
               margin: const EdgeInsets.fromLTRB(12, 4, 12, 4),

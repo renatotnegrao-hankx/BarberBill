@@ -352,6 +352,25 @@ await caso('Histórico de pacote NÃO pode ser alterado', () => assertFails(upda
 await caso('Histórico de pacote NÃO pode ser apagado', () => assertFails(deleteDoc(doc(dono, 'barbearias/B1/pacote_movs/venda_os_OSP_1'))));
 await caso('Cliente vê o próprio pacote', () => assertSucceeds(getDoc(doc(cli2, 'barbearias/B1/pacotes_vendidos/os_OSP_1'))));
 await caso('Outro cliente NÃO vê o pacote', () => assertFails(getDoc(doc(cli1, 'barbearias/B1/pacotes_vendidos/os_OSP_1'))));
+// Pedido de pacote pelo app (pendente → pago na barbearia)
+const pedido = { status: 'pendente', origem: 'app', pacoteId: 'PK1', pacoteNome: 'Pacote 4 cortes', valorVenda: 120, itens: [{ servicoId: 'S1', nome: 'Corte', qtd: 4, usados: 0, valorCredito: 30 }], creditosTotal: 4, validadeDias: 60, clienteUid: 'u_c2', clienteId: 'u_c2', clienteNome: 'Cliente 2', clienteTelefone: '', agendamentoId: null, pedidoEm: new Date() };
+await caso('Cliente pede pacote pelo app (pendente)', () => assertSucceeds(setDoc(doc(cli2, 'barbearias/B1/pacotes_vendidos/PED1'), pedido)));
+await caso('Cliente NÃO cria pacote já ativo', () => assertFails(setDoc(doc(cli2, 'barbearias/B1/pacotes_vendidos/PED2'), { ...pedido, status: 'ativo' })));
+await caso('Cliente NÃO pede pacote em nome de outro', () => assertFails(setDoc(doc(cli1, 'barbearias/B1/pacotes_vendidos/PED3'), pedido)));
+await caso('Barbearia NÃO ativa o pedido sem lançar o pagamento', () => assertFails(updateDoc(doc(dono, 'barbearias/B1/pacotes_vendidos/PED1'), { status: 'ativo', lancamentoId: 'pac_PED1' })));
+await caso('Cliente NÃO ativa o próprio pedido', () => assertFails(updateDoc(doc(cli2, 'barbearias/B1/pacotes_vendidos/PED1'), { status: 'ativo' })));
+await caso('Barbearia marca o pedido como pago (receita + créditos)', async () => {
+  const b = writeBatch(dono);
+  b.set(doc(dono, 'barbearias/B1/lancamentos/pac_PED1'), { tipo: 'receber', valor: 120, status: 'pago', origem: 'venda_pacote', refId: 'PED1' });
+  b.update(doc(dono, 'barbearias/B1/pacotes_vendidos/PED1'), { status: 'ativo', lancamentoId: 'pac_PED1', creditosUsados: 0, vendidoEm: new Date() });
+  await assertSucceeds(b.commit());
+});
+await caso('Receita da venda de pacote NÃO pode ser apagada', () => assertFails(deleteDoc(doc(dono, 'barbearias/B1/lancamentos/pac_PED1'))));
+await caso('Pedido pago NÃO pode ser cancelado', () => assertFails(updateDoc(doc(cli2, 'barbearias/B1/pacotes_vendidos/PED1'), { status: 'cancelado' })));
+await caso('Cliente cancela o próprio pedido ainda não pago', async () => {
+  await assertSucceeds(setDoc(doc(cli2, 'barbearias/B1/pacotes_vendidos/PED4'), pedido));
+  await assertSucceeds(updateDoc(doc(cli2, 'barbearias/B1/pacotes_vendidos/PED4'), { status: 'cancelado', canceladoEm: new Date() }));
+});
 await caso('Cliente NÃO mexe no saldo do pacote', () => assertFails(updateDoc(doc(cli2, 'barbearias/B1/pacotes_vendidos/os_OSP_1'), { creditosUsados: 0 })));
 
 console.log(`\nRESULTADO: ${ok} aprovados, ${falhou} reprovados`);

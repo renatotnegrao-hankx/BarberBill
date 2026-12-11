@@ -373,10 +373,23 @@ service cloud.firestore {
       // Só mudam o saldo usado, a situação e a data de atualização.
       match /pacotes_vendidos/{id} {
         allow read: if souDono(bid) || (logado() && resource.data.get('clienteUid', '') == request.auth.uid);
-        allow create: if donoAtivo(bid) && request.resource.data.comandaId is string
-          && existsAfter(/databases/$(database)/documents/barbearias/$(bid)/lancamentos/$('os_' + request.resource.data.comandaId));
-        allow update: if donoAtivo(bid)
-          && soMuda(['itens', 'creditosUsados', 'status', 'atualizadoEm', 'estornadoEm', 'motivoEstorno']);
+        allow create: if (donoAtivo(bid) && request.resource.data.comandaId is string
+          && existsAfter(/databases/$(database)/documents/barbearias/$(bid)/lancamentos/$('os_' + request.resource.data.comandaId)))
+          // pedido do cliente pelo app (ao agendar ou na vitrine): nasce pendente, pagamento na barbearia
+          || (logado() && ativa(bid) && request.resource.data.status == 'pendente' && request.resource.data.origem == 'app'
+              && request.resource.data.clienteUid == request.auth.uid
+              && request.resource.data.keys().hasOnly(['status', 'origem', 'pacoteId', 'pacoteNome', 'valorVenda', 'itens',
+                   'creditosTotal', 'validadeDias', 'clienteUid', 'clienteId', 'clienteNome', 'clienteTelefone', 'agendamentoId', 'pedidoEm']));
+        allow update: if (donoAtivo(bid) && resource.data.status != 'pendente'
+          && soMuda(['itens', 'creditosUsados', 'status', 'atualizadoEm', 'estornadoEm', 'motivoEstorno']))
+          // pagamento recebido na barbearia: só junto com a receita no financeiro (lancamentos/pac_<id>)
+          || (donoAtivo(bid) && resource.data.status == 'pendente' && request.resource.data.status == 'ativo'
+              && request.resource.data.lancamentoId == 'pac_' + id
+              && !exists(/databases/$(database)/documents/barbearias/$(bid)/lancamentos/$('pac_' + id))
+              && existsAfter(/databases/$(database)/documents/barbearias/$(bid)/lancamentos/$('pac_' + id)))
+          // pedido ainda não pago pode ser cancelado pela barbearia ou pelo próprio cliente
+          || (resource.data.status == 'pendente' && request.resource.data.status == 'cancelado' && soMuda(['status', 'canceladoEm'])
+              && (donoAtivo(bid) || (logado() && resource.data.get('clienteUid', '') == request.auth.uid)));
         allow delete: if false;
       }
 
@@ -415,7 +428,7 @@ service cloud.firestore {
 
       // Lançamentos financeiros: os automáticos (O.S., estorno, venda) não são apagados nem alterados.
       match /lancamentos/{id} {
-        function automatico() { return resource.data.get('origem', '') in ['comanda', 'estorno', 'venda']; }
+        function automatico() { return resource.data.get('origem', '') in ['comanda', 'estorno', 'venda', 'venda_pacote']; }
         allow read: if souDono(bid);
         allow create: if donoAtivo(bid);
         allow update: if donoAtivo(bid) && (!automatico() || soMuda(['estornado', 'estornoId']));

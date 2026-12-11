@@ -375,20 +375,7 @@ class _ComandaPageState extends State<ComandaPage> {
     );
     if (esc == null || !mounted) return;
     final (venda, it, _) = esc;
-    final item = <String, dynamic>{
-      'tipo': 'servico',
-      'nome': '${it['nome']} (pacote)',
-      'servicoId': str(it['servicoId']),
-      'servicoNome': str(it['nome']),
-      'pacoteVendaId': venda.id,
-      'pacoteNome': str(venda.data()['pacoteNome']),
-      'valorCredito': toDouble(it['valorCredito']),
-      'valor': 0.0,
-      'qtd': 1,
-      'desconto': 0.0,
-      'profissionalId': str(c['profissionalId']),
-      'profissionalNome': str(c['profissionalNome']),
-    };
+    final item = PacotesService.itemCredito(venda, it, profissionalId: str(c['profissionalId']), profissionalNome: str(c['profissionalNome']));
     await _editarItem(item, novo: true);
     if (str(c['clienteNome']).isEmpty || c['clienteNome'] == 'Sem cadastro') await _ref.update({'clienteNome': str(venda.data()['clienteNome'])});
   }
@@ -734,6 +721,7 @@ class _ComandaPageState extends State<ComandaPage> {
                   if (c['status'] == 'estornada') _info('Estorno', '${fmtDataHora(toDate(c['estornadaEm'])!)} — ${str(c['motivoEstorno']).isEmpty ? 'sem motivo' : c['motivoEstorno']}'),
                 ]),
               ),
+              if (aberta) _SugestaoCredito(comandaId: widget.id, c: c),
               tabela('Serviços realizados', servicos),
               tabela('Produtos consumidos', produtos),
               if (pacotes.isNotEmpty) tabela('Pacotes vendidos', pacotes),
@@ -799,5 +787,159 @@ class _ComandaPageState extends State<ComandaPage> {
         ),
       ),
     ]);
+  }
+}
+
+/// Comanda aberta com serviço cobrado normalmente, mas o cliente tem crédito de pacote para ele:
+/// oferece trocar por "Crédito de pacote — serviço" (R$ 0). Sem crédito, nada aparece e cobra normal.
+class _SugestaoCredito extends StatefulWidget {
+  final String comandaId;
+  final Map<String, dynamic> c;
+  const _SugestaoCredito({required this.comandaId, required this.c});
+  @override
+  State<_SugestaoCredito> createState() => _SugestaoCreditoState();
+}
+
+class _SugestaoCreditoState extends State<_SugestaoCredito> {
+  Future<List<(Map<String, dynamic>, Doc, Map<String, dynamic>)>>? _f;
+  Future<List<Doc>>? _pend;
+  String _chave = '';
+
+  /// Pacotes que o cliente comprou pelo app e ainda vai pagar aqui.
+  Future<List<Doc>> _pendentes() async {
+    final uid = str(widget.c['clienteUid']);
+    if (uid.isEmpty) return [];
+    return (await PacotesService.vendas.where('clienteUid', isEqualTo: uid).get()).docs.where((d) => d.data()['status'] == 'pendente').toList();
+  }
+
+  Future<void> _receber(Doc d) async {
+    final formas = formasPagamento.where((f) => f != 'Pacote' && f != 'Pago pelo app').toList();
+    final forma = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(title: Text('Receber ${brl(toDouble(d.data()['valorVenda']))} do pacote "${d.data()['pacoteNome']}"', style: const TextStyle(fontWeight: FontWeight.w800))),
+          for (final f in formas) ListTile(leading: const Icon(Icons.payments_outlined), title: Text(f), onTap: () => Navigator.pop(c, f)),
+        ]),
+      ),
+    );
+    if (forma == null || !mounted) return;
+    try {
+      await PacotesService.confirmarPagamento(d.id, formaPagamento: forma);
+      // créditos liberados: os serviços desta comanda cobertos pelo pacote já passam a usar o crédito
+      for (final (item, venda, it) in await _buscar()) {
+        await OsService.salvarItem(widget.comandaId, {
+          ...PacotesService.itemCredito(venda, it, profissionalId: str(item['profissionalId']), profissionalNome: str(item['profissionalNome'])),
+          'k': item['k'],
+        });
+      }
+      if (mounted) aviso(context, 'Pacote pago: valor no financeiro e créditos liberados.');
+    } catch (e) {
+      if (mounted) aviso(context, '$e');
+    }
+    if (mounted) setState(() => _chave = '');
+  }
+
+  Future<List<(Map<String, dynamic>, Doc, Map<String, dynamic>)>> _buscar() async {
+    final c = widget.c;
+    final itens = OsService.itensDe(c);
+    final lancados = <String, int>{};
+    for (final i in itens.where(OsService.usaCredito)) {
+      final k = '${i['pacoteVendaId']}|${i['servicoId']}';
+      lancados[k] = (lancados[k] ?? 0) + OsService.qtdItem(i).round();
+    }
+    final out = <(Map<String, dynamic>, Doc, Map<String, dynamic>)>[];
+    for (final i in itens.where((i) => i['tipo'] == 'servico' && !OsService.usaCredito(i) && str(i['servicoId']).isNotEmpty)) {
+      final cr = await PacotesService.creditoPara(
+        clienteUid: str(c['clienteUid']),
+        clienteNome: str(c['clienteNome']),
+        servicoId: str(i['servicoId']),
+        jaLancados: lancados,
+      );
+      if (cr == null) continue;
+      final k = '${cr.$1.id}|${i['servicoId']}';
+      lancados[k] = (lancados[k] ?? 0) + 1;
+      out.add((i, cr.$1, cr.$2));
+    }
+    return out;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final itens = OsService.itensDe(widget.c);
+    final chave = '${widget.c['clienteUid']}|${widget.c['clienteNome']}|${itens.map((i) => '${i['k']}:${i['servicoId']}:${i['pacoteVendaId']}').join(',')}';
+    if (chave != _chave) {
+      _chave = chave;
+      _f = _buscar().catchError((_) => <(Map<String, dynamic>, Doc, Map<String, dynamic>)>[]);
+      _pend = _pendentes().catchError((_) => <Doc>[]);
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      FutureBuilder<List<Doc>>(
+        future: _pend,
+        builder: (c, s) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          for (final d in s.data ?? const <Doc>[])
+            Container(
+              margin: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(color: laranja.withAlpha(25), borderRadius: BorderRadius.circular(14), border: Border.all(color: laranja)),
+              child: Row(children: [
+                const Icon(Icons.card_giftcard, color: laranja),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text('Pacote "${d.data()['pacoteNome']}" comprado pelo app — receber ${brl(toDouble(d.data()['valorVenda']))}',
+                      style: const TextStyle(fontWeight: FontWeight.w700)),
+                ),
+                FilledButton(onPressed: () => _receber(d), child: const Text('Recebi')),
+              ]),
+            ),
+        ]),
+      ),
+      _sugestoes(),
+    ]);
+  }
+
+  Widget _sugestoes() {
+    return FutureBuilder<List<(Map<String, dynamic>, Doc, Map<String, dynamic>)>>(
+      future: _f,
+      builder: (c, s) {
+        final l = s.data ?? const [];
+        if (l.isEmpty) return const SizedBox();
+        return Container(
+          margin: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(color: verdeOk.withAlpha(25), borderRadius: BorderRadius.circular(14), border: Border.all(color: verdeOk)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const Row(children: [
+              Icon(Icons.confirmation_number_outlined, color: verdeOk),
+              SizedBox(width: 8),
+              Expanded(child: Text('O cliente tem crédito de pacote', style: TextStyle(fontWeight: FontWeight.w800))),
+            ]),
+            for (final (item, venda, it) in l)
+              Row(children: [
+                Expanded(
+                  child: Text('${item['nome']}: usar 1 crédito do pacote "${venda.data()['pacoteNome']}" '
+                      '(restam ${toInt(it['qtd']) - toInt(it['usados'])})'),
+                ),
+                TextButton(
+                  onPressed: () async {
+                    final novo = {
+                      ...PacotesService.itemCredito(venda, it,
+                          profissionalId: str(item['profissionalId']), profissionalNome: str(item['profissionalNome'])),
+                      'k': item['k'],
+                    };
+                    try {
+                      await OsService.salvarItem(widget.comandaId, novo);
+                    } catch (e) {
+                      if (context.mounted) aviso(context, '$e');
+                    }
+                  },
+                  child: const Text('Usar crédito'),
+                ),
+              ]),
+          ]),
+        );
+      },
+    );
   }
 }

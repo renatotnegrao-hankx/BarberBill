@@ -496,13 +496,59 @@ try {
   await p.keyboard.press('Escape'); await espera(1000);
   // 9) relatório da barbearia
   await toque(p, 'Menu', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
-  if (await toque(p, 'Pacotes e créditos', { espera: 4000 })) {
+  if (await toque(p, 'Gestão de pacotes', { espera: 4000 })) {
+    confere('Gestão de pacotes: lista o pacote ativo com o cliente e os créditos', await tem(p, /Paulo Pacote/, 6) && await tem(p, /disponíveis/, 2));
+    await foto(p, 'gestao-pacotes');
+    await toque(p, 'Encerrados / expirados', { espera: 1500 });
+    await toque(p, 'Ativos', { exato: true, espera: 1500 });
+    await toque(p, 'Relatório', { exato: true, espera: 2500 });
     confere('Relatório: total vendido, créditos disponíveis e resultado', await tem(p, /Vendido em pacotes/, 6) && await tem(p, /Créditos disponíveis/, 2) && await tem(p, /Resultado da barbearia/, 2));
-    confere('Relatório: cliente com saldo aparece', await tem(p, /Paulo Pacote/, 4));
     await foto(p, 'relatorio-pacotes');
-  } else confere('Relatório: item Pacotes e créditos no menu', false);
+  } else confere('Gestão de pacotes: item no menu', false);
   await p.close();
 } catch (e) { confere('Fluxo de pacotes sem erros', false, e.stack); }
+
+// ================= PACOTE COMPRADO PELO CLIENTE NO APP (paga na barbearia) =================
+try {
+  // cliente pede o pacote pelo app
+  const pc = await abrir('cliente');
+  await entrar(pc, 'cliente@teste.com');
+  await toque(pc, 'Barbearia Teste', { espera: 4000 });
+  if (await toque(pc, 'Comprar (pagar na barbearia)', { espera: 2000 })) {
+    await toque(pc, 'Comprar', { exato: true, ultimo: true, espera: 3000 });
+  }
+  const peds = (await db.collection('barbearias/BT/pacotes_vendidos').where('clienteUid', '==', uCli).get()).docs.filter((d) => d.data().status === 'pendente');
+  confere('Pacote pelo app: cliente compra e o pedido fica "aguardando pagamento"', peds.length === 1 && peds[0].data().origem === 'app', String(peds.length));
+  confere('Pacote pelo app: cliente vê "aguardando pagamento"', await tem(pc, /aguardando pagamento/i, 4));
+  await foto(pc, 'cliente-pacote-pendente');
+  await pc.close();
+  const pedId = peds[0]?.id || 'nenhum';
+  // barbearia recebe e marca como pago
+  const p = await abrir('barbearia');
+  await entrar(p, 'dono@teste.com');
+  await toque(p, 'Menu', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
+  await toque(p, 'Gestão de pacotes', { espera: 4000 });
+  await toque(p, 'Aguardando pagamento', { espera: 2000 });
+  confere('Gestão de pacotes: pedido do app aparece em "Aguardando pagamento"', await tem(p, /João Cliente/, 4));
+  await toque(p, 'Marcar como pago', { espera: 1500 });
+  await toque(p, 'Pix', { exato: true, ultimo: true, espera: 4000 });
+  const vp = (await db.doc(`barbearias/BT/pacotes_vendidos/${pedId}`).get()).data() || {};
+  confere('Pacote pelo app: marcado como pago libera os créditos (ativo, 10 créditos, validade)', vp.status === 'ativo' && vp.creditosTotal === 10 && !!vp.validadeAte, JSON.stringify({ s: vp.status, c: vp.creditosTotal }));
+  const lp = (await db.doc(`barbearias/BT/lancamentos/pac_${pedId}`).get()).data() || {};
+  confere('Pacote pelo app: pagamento entra no financeiro (Venda de pacotes, R$ 500, pago)', lp.valor === 500 && lp.categoria === 'Venda de pacotes' && lp.status === 'pago', JSON.stringify(lp));
+  // comanda do cliente com o serviço: oferece usar o crédito e mostra "Crédito de pacote — Corte"
+  await B.doc('BT/comandas/OSP7').set({ status: 'aberta', numero: 3007, profissionalId: 'P1', profissionalNome: 'Rafael', formaPagamento: 'Pix', criadaEm: T(agora - H),
+    clienteNome: 'João Cliente', clienteUid: uCli, itens: [{ k: 1, tipo: 'servico', nome: 'Corte', servicoId: 'S1', valor: 40, qtd: 1, desconto: 0, profissionalId: 'P1', profissionalNome: 'Rafael' }] });
+  await espera(1500);
+  await toque(p, 'Comandas', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
+  await toque(p, 'Comanda nº 3007', { espera: 3500 });
+  confere('Comanda: avisa que o cliente tem crédito de pacote', await tem(p, /tem crédito de pacote/, 6));
+  await toque(p, 'Usar crédito', { exato: true, espera: 3000 });
+  const it7 = ((await db.doc('barbearias/BT/comandas/OSP7').get()).data().itens || [])[0] || {};
+  confere('Comanda: serviço vira "Crédito de pacote — Corte" (R$ 0)', it7.nome === 'Crédito de pacote — Corte' && it7.pacoteVendaId === pedId && it7.valor === 0, JSON.stringify(it7));
+  await foto(p, 'comanda-credito-pacote');
+  await p.close();
+} catch (e) { confere('Pacote pelo app sem erros', false, e.stack); }
 
 // ================= BARBEIRO (duas barbearias) =================
 try {
