@@ -18,6 +18,15 @@ CollectionReference<Map<String, dynamic>> col(String nome) => configRef.collecti
 String? meuProfissionalId;
 bool get souBarbeiroApp => meuProfissionalId != null;
 
+/// Barbeiro com a agenda de uma barbearia aberta (a partir da área do barbeiro): enquanto estiver aberta,
+/// a tela de entrada não pode limpar o profissional (senão a agenda tenta ler a barbearia inteira).
+bool barbeiroDentroDaBarbearia = false;
+
+/// Limpa o profissional da sessão, exceto quando o barbeiro está dentro de uma barbearia.
+void limparProfissional() {
+  if (!barbeiroDentroDaBarbearia) meuProfissionalId = null;
+}
+
 /// Agendamentos visíveis: o dono vê todos; o barbeiro só os dele (as regras do banco exigem esse filtro).
 Query<Map<String, dynamic>> agendamentosQ() =>
     souBarbeiroApp ? col('agendamentos').where('profissionalId', isEqualTo: meuProfissionalId) : col('agendamentos');

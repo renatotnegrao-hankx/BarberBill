@@ -202,14 +202,23 @@ class _BarbeiroHubState extends State<BarbeiroHub> {
 /// Entra numa barbearia específica (agenda em grade, novo agendamento, bloqueios, comissões daquela casa).
 void entrarNaBarbearia(BuildContext context, Vinculo v) {
   meuProfissionalId = v.profissionalId;
-  Navigator.of(context, rootNavigator: true).push(
+  barbeiroDentroDaBarbearia = true;
+  Navigator.of(context, rootNavigator: true)
+      .push(
     MaterialPageRoute(
       builder: (_) => BarbeariaScope(
         id: v.barbeariaId,
-        builder: (context, cfg) => cfg.existe ? BarbeiroShell(key: ValueKey('b${v.barbeariaId}'), voltar: true) : const Carregando(texto: 'Carregando a barbearia...'),
+        builder: (context, cfg) {
+          meuProfissionalId = v.profissionalId; // garante o filtro do barbeiro em todas as consultas
+          return cfg.existe ? BarbeiroShell(key: ValueKey('b${v.barbeariaId}'), voltar: true) : const Carregando(texto: 'Carregando a barbearia...');
+        },
       ),
     ),
-  );
+  )
+      .whenComplete(() {
+    barbeiroDentroDaBarbearia = false;
+    meuProfissionalId = null;
+  });
 }
 
 /// Executa uma ação de agenda no contexto de uma barbearia (os serviços usam a barbearia atual).

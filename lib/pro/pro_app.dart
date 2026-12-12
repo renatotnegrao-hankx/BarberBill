@@ -67,13 +67,13 @@ class ProGate extends StatelessWidget {
             final bid = str(dados['barbeariaId']);
             // App único, perfil "Barbeiro": área do barbeiro com todas as barbearias ligadas ao e-mail dele.
             if (barbeiro) {
-              meuProfissionalId = null;
+              limparProfissional();
               return const BarbeiroHub();
             }
             // App único, perfil "Barbearia": só a barbearia de que este e-mail é dono.
             // O mesmo e-mail pode ser cliente e/ou barbeiro: isso não muda o que aparece aqui.
             if (appUnico) {
-              meuProfissionalId = null;
+              limparProfissional();
               return _BarbeariaDoDono(uid: user.uid, bidSalva: dados['role'] == 'dono' ? bid : '', sair: sair);
             }
             if (dados['role'] == 'barbeiro' && bid.isNotEmpty) {
@@ -86,7 +86,7 @@ class ProGate extends StatelessWidget {
                 },
               );
             }
-            meuProfissionalId = null;
+            limparProfissional();
             if (dados['role'] != 'dono' || bid.isEmpty) return const _SemBarbearia();
             return BarbeariaScope(
               id: bid,
@@ -135,7 +135,7 @@ class _BarbeariaDoDono extends StatelessWidget {
               if (v.hasError) return const _SemBarbearia();
               if (!v.hasData) return const Carregando(texto: 'Procurando sua barbearia...');
               if (v.data!.isNotEmpty) {
-                meuProfissionalId = null;
+                limparProfissional();
                 return const BarbeiroHub();
               }
               return const _SemBarbearia();

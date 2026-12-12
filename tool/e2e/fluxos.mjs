@@ -604,10 +604,10 @@ try {
   await foto(pz, 'gestao-recalcular-comissoes');
   // Fechamento consolidado: todas as comissões abertas do Rafael (avulsas + pacote) viram UMA conta a pagar
   await pz.close();
-  pz = await abrir('barbearia');
+  pz = await abrir('barbearia', 1400, 900); // computador: item direto no menu lateral
   await entrar(pz, 'dono@teste.com');
-  await toque(pz, 'Menu', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
-  if (await toque(pz, 'Fechamento de comissões', { espera: 4000 })) {
+  await espera(3000);
+  if (await toque(pz, 'Fechamento de comissões', { exato: true, espera: 4000 })) {
     // período amplo para pegar tudo do teste
     const abertasAntes = (await db.collection('barbearias/BT/comissoes').where('profissionalId', '==', 'P1').get()).docs.filter((d) => d.data().fechamentoId == null);
     if (await tem(pz, /em aberto de antes/, 2)) await toque(pz, 'Toque para incluir no período.', { espera: 2000 });
