@@ -209,7 +209,7 @@ class _LoginPageState extends State<LoginPage> {
                         TextFormField(
                           controller: _barbearia,
                           textCapitalization: TextCapitalization.words,
-                          decoration: rotulo('Nome da barbearia'),
+                          decoration: rotulo('Nome da barbearia', ajuda: widget.podeTrocarPerfil ? null : 'É barbeiro convidado? Pode deixar em branco.'),
                         ),
                         espaco,
                       ],

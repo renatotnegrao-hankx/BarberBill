@@ -194,6 +194,7 @@ class AppConfig {
   final String iaUsoMesRef; // mês da contagem (aaaa-mm)
   final int iaUsoQtd; // respostas da IA no mês
   final String tema;
+  final CoresUsuario? coresApp; // cores do app escolhidas pela empresa (Empresa › Cores do app)
   final double? lat; // localização da barbearia no mapa
   final double? lng;
 
@@ -239,6 +240,7 @@ class AppConfig {
     this.iaUsoMesRef = '',
     this.iaUsoQtd = 0,
     this.tema = 'azul',
+    this.coresApp,
     this.lat,
     this.lng,
   });
@@ -339,6 +341,10 @@ class AppConfig {
       iaUsoMesRef: ((m['iaUso'] is Map ? m['iaUso']['mes'] : null) ?? '').toString(),
       iaUsoQtd: ((m['iaUso'] is Map ? m['iaUso']['n'] : null) as num? ?? 0).toInt(),
       tema: temasCor.containsKey(str(m['tema'])) ? str(m['tema']) : 'azul',
+      coresApp: m['coresApp'] is Map && (m['coresApp'] as Map)['d'] is num && (m['coresApp'] as Map)['s'] is num
+          ? CoresUsuario(Color(((m['coresApp'] as Map)['d'] as num).toInt()), Color(((m['coresApp'] as Map)['s'] as num).toInt()),
+              (((m['coresApp'] as Map)['m'] ?? 1) as num).toInt())
+          : null,
     );
   }
 }
@@ -376,6 +382,16 @@ class RaizConfig extends StatelessWidget {
             final cfg = s.hasData ? AppConfig.fromSnap(s.data!) : AppConfig.padrao();
             if (cfg.existe && temaAtual.value != cfg.tema) {
               WidgetsBinding.instance.addPostFrameCallback((_) => temaAtual.value = cfg.tema);
+            }
+            // cores do app da empresa: valem em qualquer aparelho do dono dessa barbearia
+            final ca = cfg.coresApp;
+            final atual = coresUsuario.value;
+            if (cfg.existe && ca != null && cfg.donoUid == auth.currentUser?.uid &&
+                (atual == null || atual.destaque != ca.destaque || atual.secundaria != ca.secundaria || atual.mescla != ca.mescla)) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                coresUsuario.value = ca;
+                versaoCores.value++;
+              });
             }
             return ConfigScope(config: cfg, child: child);
           },

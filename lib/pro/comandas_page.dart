@@ -37,15 +37,38 @@ class ComandasPage extends StatefulWidget {
 
 class _ComandasPageState extends State<ComandasPage> {
   String _busca = '';
+  String _modo = 'dia'; // dia | mes | ano
+  DateTime _ref = inicioDia(DateTime.now());
+  String _status = 'todas'; // todas | aberta | fechada | estornada
 
   Future<void> _nova(BuildContext context) async {
     final id = await AgendaService.abrirComanda();
     if (context.mounted) Navigator.push(context, MaterialPageRoute(builder: (_) => ComandaPage(id: id)));
   }
 
+  (DateTime, DateTime) get _faixa => switch (_modo) {
+        'mes' => (DateTime(_ref.year, _ref.month), DateTime(_ref.year, _ref.month + 1)),
+        'ano' => (DateTime(_ref.year), DateTime(_ref.year + 1)),
+        _ => (inicioDia(_ref), inicioDia(_ref).add(const Duration(days: 1))),
+      };
+
+  String get _rotuloPeriodo => switch (_modo) {
+        'mes' => fmtMes(_ref),
+        'ano' => '${_ref.year}',
+        _ => mesmoDia(_ref, DateTime.now()) ? 'Hoje, ${fmtData(_ref)}' : '${fmtDiaSemana(_ref)}, ${fmtData(_ref)}',
+      };
+
+  void _andar(int passo) => setState(() {
+        _ref = switch (_modo) {
+          'mes' => DateTime(_ref.year, _ref.month + passo),
+          'ano' => DateTime(_ref.year + passo),
+          _ => _ref.add(Duration(days: passo)),
+        };
+      });
+
   @override
   Widget build(BuildContext context) {
-    final hoje = inicioDia(DateTime.now());
+    final (ini, fim) = _faixa;
     return Scaffold(
       appBar: AppBar(title: const Text('Comandas')),
       floatingActionButton: FloatingActionButton.extended(
@@ -55,58 +78,155 @@ class _ComandasPageState extends State<ComandasPage> {
         icon: const Icon(Icons.add),
         label: const Text('Nova comanda'),
       ),
+      // Abertas: todas, de qualquer dia (para não esquecer nenhuma). Fechadas/estornadas: pelo dia do fechamento, no período.
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-        stream: col('comandas').where('criadaEm', isGreaterThanOrEqualTo: Timestamp.fromDate(hoje.subtract(const Duration(days: 30)))).snapshots(),
-        builder: (c, s) {
-          if (s.hasError) return ErroTela(s.error);
-          if (!s.hasData) return const Center(child: CircularProgressIndicator());
-          bool casa(Doc d) {
-            if (_busca.isEmpty) return true;
-            final m = d.data();
-            return '${m['numero']} ${m['clienteNome']} ${m['profissionalNome']}'.toLowerCase().contains(_busca);
-          }
+        stream: col('comandas').where('status', isEqualTo: 'aberta').snapshots(),
+        builder: (c, sa) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          key: ValueKey('cmd_${_modo}_${ini.millisecondsSinceEpoch}'),
+          stream: col('comandas')
+              .where('fechadaEm', isGreaterThanOrEqualTo: Timestamp.fromDate(ini))
+              .where('fechadaEm', isLessThan: Timestamp.fromDate(fim))
+              .snapshots(),
+          builder: (c, sf) {
+            if (sa.hasError) return ErroTela(sa.error);
+            if (sf.hasError) return ErroTela(sf.error);
+            if (!sa.hasData || !sf.hasData) return const Center(child: CircularProgressIndicator());
+            bool casa(Doc d) {
+              if (_busca.isEmpty) return true;
+              final m = d.data();
+              return '${m['numero']} ${m['clienteNome']} ${m['profissionalNome']}'.toLowerCase().contains(_busca);
+            }
 
-          final docs = s.data!.docs.where(casa).toList()..sort((a, b) => toInt(b.data()['numero']).compareTo(toInt(a.data()['numero'])));
-          final abertas = docs.where((d) => d.data()['status'] == 'aberta').toList();
-          final outras = docs.where((d) => d.data()['status'] != 'aberta').toList();
-          Widget linha(Doc d) {
-            final m = d.data();
-            final aberta = m['status'] == 'aberta';
-            final quando = toDate(aberta ? m['criadaEm'] : m['fechadaEm']);
-            return LinhaBorda(
-              cor: (_statusOs[str(m['status'])] ?? ('', Colors.grey)).$2,
-              titulo: 'Comanda nº ${m['numero']} — ${str(m['clienteNome'])}',
-              subtitulo: [
-                if (str(m['profissionalNome']).isNotEmpty) str(m['profissionalNome']),
-                '${OsService.itensDe(m).length} item(ns)',
-                if (quando != null) fmtDataHora(quando),
-                if (!aberta && str(m['formaPagamento']).isNotEmpty) str(m['formaPagamento']),
-              ].join(' • '),
-              trailing: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                Text(brl(aberta ? OsService.total(m) : toDouble(m['total'])), style: const TextStyle(fontWeight: FontWeight.w700)),
-                const SizedBox(height: 3),
-                seloStatusOs(str(m['status'])),
-              ]),
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ComandaPage(id: d.id))),
-            );
-          }
+            // sem duplicar: uma comanda só aparece uma vez (pelo id)
+            final porId = <String, Doc>{for (final d in sa.data!.docs) d.id: d, for (final d in sf.data!.docs) d.id: d};
+            final docs = porId.values.where(casa).toList()..sort((a, b) => toInt(b.data()['numero']).compareTo(toInt(a.data()['numero'])));
+            final abertas = docs.where((d) => d.data()['status'] == 'aberta').toList();
+            final fechadas = docs.where((d) => d.data()['status'] == 'fechada').toList();
+            final estornadas = docs.where((d) => d.data()['status'] == 'estornada').toList();
+            final totalFechado = fechadas.fold<double>(0, (a, d) => a + toDouble(d.data()['total']));
+            final totalAberto = abertas.fold<double>(0, (a, d) => a + OsService.total(d.data()));
+            final totalEstornado = estornadas.fold<double>(0, (a, d) => a + toDouble(d.data()['total']));
 
-          return ListView(padding: const EdgeInsets.only(bottom: 90), children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
-              child: TextField(
-                decoration: rotulo('Buscar por número, cliente ou barbeiro').copyWith(prefixIcon: const Icon(Icons.search)),
-                onChanged: (v) => setState(() => _busca = v.trim().toLowerCase()),
+            Widget linha(Doc d) {
+              final m = d.data();
+              final aberta = m['status'] == 'aberta';
+              final quando = toDate(aberta ? m['criadaEm'] : m['fechadaEm']);
+              return LinhaBorda(
+                cor: (_statusOs[str(m['status'])] ?? ('', Colors.grey)).$2,
+                titulo: 'Comanda nº ${m['numero']} — ${str(m['clienteNome'])}',
+                subtitulo: [
+                  if (str(m['profissionalNome']).isNotEmpty) str(m['profissionalNome']),
+                  '${OsService.itensDe(m).length} item(ns)',
+                  if (quando != null) fmtDataHora(quando),
+                  if (!aberta && str(m['formaPagamento']).isNotEmpty) str(m['formaPagamento']),
+                ].join(' • '),
+                trailing: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                  Text(brl(aberta ? OsService.total(m) : toDouble(m['total'])), style: const TextStyle(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 3),
+                  seloStatusOs(str(m['status'])),
+                ]),
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ComandaPage(id: d.id))),
+              );
+            }
+
+            Widget resumo(String t, String v, Color cor) => Expanded(
+                  child: Container(
+                    margin: const EdgeInsets.symmetric(horizontal: 3),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    decoration: BoxDecoration(color: cor.withAlpha(22), borderRadius: BorderRadius.circular(10), border: Border.all(color: cor.withAlpha(90))),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(t, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: textoSuave, fontSize: 11.5)),
+                      FittedBox(fit: BoxFit.scaleDown, child: Text(v, style: TextStyle(color: cor, fontWeight: FontWeight.w800, fontSize: 15))),
+                    ]),
+                  ),
+                );
+
+            return ListView(padding: const EdgeInsets.only(bottom: 90), children: [
+              // período: Dia | Mês | Ano (abre sempre no dia de hoje)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+                child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  SegmentedButton<String>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: 'dia', label: Text('Dia')),
+                      ButtonSegment(value: 'mes', label: Text('Mês')),
+                      ButtonSegment(value: 'ano', label: Text('Ano')),
+                    ],
+                    selected: {_modo},
+                    onSelectionChanged: (v) => setState(() => _modo = v.first),
+                  ),
+                  Row(mainAxisSize: MainAxisSize.min, children: [
+                    IconButton(tooltip: 'Anterior', onPressed: () => _andar(-1), icon: const Icon(Icons.chevron_left)),
+                    InkWell(
+                      onTap: _modo != 'dia'
+                          ? null
+                          : () async {
+                              final d = await showDatePicker(context: context, initialDate: _ref, firstDate: DateTime(2020), lastDate: DateTime(2100));
+                              if (d != null) setState(() => _ref = inicioDia(d));
+                            },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                        child: Text(_rotuloPeriodo, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                      ),
+                    ),
+                    IconButton(tooltip: 'Próximo', onPressed: () => _andar(1), icon: const Icon(Icons.chevron_right)),
+                    if (!(_modo == 'dia' && mesmoDia(_ref, DateTime.now())))
+                      TextButton(
+                        onPressed: () => setState(() {
+                          _modo = 'dia';
+                          _ref = inicioDia(DateTime.now());
+                        }),
+                        child: const Text('Hoje'),
+                      ),
+                  ]),
+                ]),
               ),
-            ),
-            const Secao('Abertas'),
-            if (abertas.isEmpty) Padding(padding: const EdgeInsets.all(16), child: Text('Nenhuma comanda aberta.', style: TextStyle(color: textoSuave))),
-            for (final d in abertas) linha(d),
-            const Secao('Fechadas (últimos 30 dias)'),
-            if (outras.isEmpty) Padding(padding: const EdgeInsets.all(16), child: Text('Nenhuma comanda fechada.', style: TextStyle(color: textoSuave))),
-            for (final d in outras) linha(d),
-          ]);
-        },
+              Padding(
+                padding: const EdgeInsets.fromLTRB(9, 8, 9, 0),
+                child: Row(children: [
+                  resumo('Fechadas (${fechadas.length})', brl(totalFechado), verdeOk),
+                  resumo('Abertas (${abertas.length})', brl(totalAberto), const Color(0xFF3B82F6)),
+                  resumo('Estornadas (${estornadas.length})', brl(totalEstornado), vermelho),
+                ]),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                child: Wrap(spacing: 6, runSpacing: 6, children: [
+                  for (final st in const [('todas', 'Todas'), ('aberta', 'Abertas'), ('fechada', 'Fechadas'), ('estornada', 'Estornadas')])
+                    ChoiceChip(
+                      label: Text(st.$2),
+                      visualDensity: VisualDensity.compact,
+                      selected: _status == st.$1,
+                      onSelected: (_) => setState(() => _status = st.$1),
+                    ),
+                ]),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                child: TextField(
+                  decoration: rotulo('Buscar por número, cliente ou barbeiro').copyWith(prefixIcon: const Icon(Icons.search)),
+                  onChanged: (v) => setState(() => _busca = v.trim().toLowerCase()),
+                ),
+              ),
+              if (_status == 'todas' || _status == 'aberta') ...[
+                const Secao('Abertas (de qualquer dia)'),
+                if (abertas.isEmpty) Padding(padding: const EdgeInsets.all(16), child: Text('Nenhuma comanda aberta.', style: TextStyle(color: textoSuave))),
+                for (final d in abertas) linha(d),
+              ],
+              if (_status == 'todas' || _status == 'fechada') ...[
+                Secao('Fechadas — $_rotuloPeriodo'),
+                if (fechadas.isEmpty) Padding(padding: const EdgeInsets.all(16), child: Text('Nenhuma comanda fechada neste período.', style: TextStyle(color: textoSuave))),
+                for (final d in fechadas) linha(d),
+              ],
+              if ((_status == 'todas' && estornadas.isNotEmpty) || _status == 'estornada') ...[
+                Secao('Estornadas — $_rotuloPeriodo'),
+                if (estornadas.isEmpty) Padding(padding: const EdgeInsets.all(16), child: Text('Nenhuma comanda estornada neste período.', style: TextStyle(color: textoSuave))),
+                for (final d in estornadas) linha(d),
+              ],
+            ]);
+          },
+        ),
       ),
     );
   }

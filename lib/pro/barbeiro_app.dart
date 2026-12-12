@@ -8,7 +8,6 @@ import '../core/config.dart';
 import '../core/perfil.dart' show ItemTema, sairDaConta;
 import '../core/util.dart';
 import '../core/widgets.dart';
-import '../aluguel/aluguel.dart';
 import 'agenda_pro.dart';
 import 'bloqueio_page.dart';
 import 'pro_app.dart' show barraAzul, abrirTelaAzul;
@@ -101,7 +100,7 @@ class BarbeiroShell extends StatefulWidget {
 
 class _BarbeiroShellState extends State<BarbeiroShell> {
   int _aba = 0;
-  late final _pilhas = PilhasAbas(4, () {
+  late final _pilhas = PilhasAbas(3, () {
     if (mounted) setState(() {});
   });
 
@@ -137,7 +136,6 @@ class _BarbeiroShellState extends State<BarbeiroShell> {
         ]),
       ),
       Scaffold(appBar: barraAzul(context, 'Minhas comissões'), body: const MinhasComissoesPage()),
-      const LocatarioHomePage(),
       Scaffold(appBar: barraAzul(context, 'Perfil'), body: const _PerfilBarbeiro()),
     ];
     return _pilhas.comVoltar(aba: _aba, irParaPrimeira: () => setState(() => _aba = 0), child: Scaffold(
@@ -186,7 +184,6 @@ class _BarbeiroShellState extends State<BarbeiroShell> {
         destinations: const [
           NavigationDestination(icon: Icon(Icons.calendar_month_outlined), selectedIcon: Icon(Icons.calendar_month), label: 'Agenda'),
           NavigationDestination(icon: Icon(Icons.payments_outlined), selectedIcon: Icon(Icons.payments), label: 'Comissões'),
-          NavigationDestination(icon: Icon(Icons.storefront_outlined), selectedIcon: Icon(Icons.storefront), label: 'Espaços'),
           NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Perfil'),
         ],
       ),

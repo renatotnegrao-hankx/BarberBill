@@ -570,12 +570,6 @@ class _AgendaProPageState extends State<AgendaProPage> {
                       icon: const Icon(Icons.block),
                       onPressed: () => abrirTela(context, 'Bloquear agenda', BloqueioAgendaPage(profissionalId: visiveis.length == 1 ? visiveis.first.id : null, dia: _dia)),
                     ),
-                    OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(minimumSize: const Size(40, 40)),
-                      onPressed: () => abrirTela(context, 'Lembretes', const LembretesPage()),
-                      icon: const Icon(Icons.notifications_none, size: 18),
-                      label: const Text('Lembretes'),
-                    ),
                   ],
                 ]),
               ),

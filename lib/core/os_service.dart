@@ -300,9 +300,7 @@ class OsService {
               ? (base > 0 ? r2(com / base * 100) : 0.0)
               : (tipo == 'gorjeta' ? 100.0 : (credito && pctPacote != null ? toDouble(pctPacote) : toDouble(profs[profId]?['comissaoPct'])));
           final comId = 'os_${comandaId}_${i['k']}';
-          // comissão de serviço de pacote: obrigação a pagar ao barbeiro criada junto com o consumo do crédito
-          // (id fixo = um crédito consumido gera uma única conta a pagar)
-          final obrigacao = credito && com > 0 ? col('lancamentos').doc('compac_$comId') : null;
+          // comissão de serviço de pacote: entra no fechamento consolidado do barbeiro (igual às demais)
           if (com > 0) {
             t.set(col('comissoes').doc(comId), {
               'profissionalId': profId,
@@ -318,40 +316,7 @@ class OsService {
               'data': agora,
               'comandaId': comandaId,
               'osNumero': numero,
-              // a de pacote já nasce como conta a pagar (fora do fechamento por período)
-              'fechamentoId': obrigacao?.id,
-              if (obrigacao != null) 'lancamentoId': obrigacao.id,
-            });
-          }
-          if (obrigacao != null) {
-            final venda = vendasUsadas[str(i['pacoteVendaId'])];
-            t.set(obrigacao, {
-              'tipo': 'pagar',
-              'descricao': 'Comissão de pacote — ${str(i['profissionalNome'])} — '
-                  '${str(i['servicoNome']).isEmpty ? str(i['nome']) : str(i['servicoNome'])} — $cliente (Comanda $numero)',
-              'categoria': 'Comissões de pacote',
-              'fornecedor': str(i['profissionalNome']),
-              'profissionalId': profId,
-              'profissionalNome': str(i['profissionalNome']),
-              'cliente': str(venda?['clienteNome']).isEmpty ? cliente : str(venda?['clienteNome']),
-              'servicoId': str(i['servicoId']),
-              'servicoNome': str(i['servicoNome']).isEmpty ? str(i['nome']) : str(i['servicoNome']),
-              'pacoteVendaId': str(i['pacoteVendaId']),
-              'pacoteNome': str(i['pacoteNome']),
-              'comandaId': comandaId,
-              'osNumero': numero,
-              'concluidoEm': agora,
-              'valorBase': base,
-              'pctComissao': pct,
-              if (fixoPacote != null) 'valorFixo': fixoPacote,
-              'valor': com,
-              'vencimento': agora,
-              'status': 'aberto',
-              'dataPagamento': null,
-              'origem': 'comissao_pacote',
-              'refId': comId,
-              'criadoPor': usuario,
-              'criadoEm': FieldValue.serverTimestamp(),
+              'fechamentoId': null,
             });
           }
           if (credito) {
@@ -373,7 +338,6 @@ class OsService {
               'pctComissao': pct,
               'comissao': com,
               'valorBarbearia': r2(base - com),
-              if (obrigacao != null) 'lancamentoComissaoId': obrigacao.id,
               'comandaId': comandaId,
               'osNumero': numero,
               'data': agora,

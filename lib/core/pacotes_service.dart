@@ -279,7 +279,7 @@ class PacotesService {
   }
 
   /// Comissões de pacote que saíram zeradas (o barbeiro estava com 0% quando a comanda foi fechada):
-  /// recalcula com a comissão atual de cada barbeiro e lança a conta a pagar. Devolve (quantas, valor total).
+  /// recalcula com a comissão atual de cada barbeiro; a comissão entra no próximo fechamento do barbeiro. Devolve (quantas, valor total).
   /// Ids fixos: rodar de novo não duplica nada.
   static Future<(int, double)> recalcularComissoesZeradas() async {
     final profs = {for (final d in (await col('profissionais').get()).docs) d.id: d.data()};
@@ -327,39 +327,10 @@ class PacotesService {
             'data': quando,
             'comandaId': str(m['comandaId']),
             'osNumero': m['osNumero'],
-            'fechamentoId': lancRef.id,
-            'lancamentoId': lancRef.id,
+            'fechamentoId': null, // entra no próximo fechamento de comissões do barbeiro
             'recalculadaEm': agora,
           });
         }
-        t.set(lancRef, {
-          'tipo': 'pagar',
-          'descricao': 'Comissão de pacote — ${str(m['profissionalNome'])} — $servico — $cliente (Comanda ${m['osNumero'] ?? ''})',
-          'categoria': 'Comissões de pacote',
-          'fornecedor': str(m['profissionalNome']),
-          'profissionalId': profId,
-          'profissionalNome': str(m['profissionalNome']),
-          'cliente': cliente,
-          'servicoId': str(m['servicoId']),
-          'servicoNome': servico,
-          'pacoteVendaId': str(m['vendaId']),
-          'pacoteNome': str(m['pacoteNome']),
-          'comandaId': str(m['comandaId']),
-          'osNumero': m['osNumero'],
-          'concluidoEm': quando,
-          'valorBase': base,
-          'pctComissao': pct,
-          if (fixo != null) 'valorFixo': fixo,
-          'valor': com,
-          'vencimento': agora,
-          'status': 'aberto',
-          'dataPagamento': null,
-          'origem': 'comissao_pacote',
-          'refId': comId,
-          'recalculada': true,
-          'criadoPor': usuario,
-          'criadoEm': FieldValue.serverTimestamp(),
-        });
         t.set(ajRef, {
           'tipo': 'ajuste_comissao',
           'movId': d.id,
@@ -373,7 +344,6 @@ class PacotesService {
           'comissao': com,
           'pctComissao': pct,
           'valorBarbearia': r2(base - com),
-          'lancamentoComissaoId': lancRef.id,
           'data': agora,
           'usuario': usuario,
         });

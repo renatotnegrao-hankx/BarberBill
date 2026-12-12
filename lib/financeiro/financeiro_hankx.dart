@@ -600,10 +600,64 @@ class _FinanceiroHankxPageState extends State<FinanceiroHankxPage> with SingleTi
     ]);
     return ListView(padding: const EdgeInsets.only(bottom: 100), children: [
       _filtrosPeriodo(),
+      _painelContas(a, b),
       if (largo)
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: resumo), Expanded(child: proximos)])
       else ...[resumo, proximos],
     ]);
+  }
+
+  /// Visão consolidada das contas no período: previsto (em aberto) separado do realizado (pago/recebido).
+  Widget _painelContas(DateTime a, DateTime b) {
+    bool noPeriodoVenc(Lanc l) => !inicioDia(l.venc).isBefore(a) && !inicioDia(l.venc).isAfter(b);
+    bool noPeriodoReal(Lanc l) => !l.dia.isBefore(a) && !l.dia.isAfter(b);
+    final abertas = _vivos.where((l) => !l.pago && noPeriodoVenc(l)).toList();
+    final aPagar = _soma(abertas, false), aReceber = _soma(abertas, true);
+    final vencidas = _vivos.where((l) => !l.pago && inicioDia(l.venc).isBefore(_hoje)).toList();
+    final aVencer = abertas.where((l) => !inicioDia(l.venc).isBefore(_hoje)).toList();
+    final pagas = _soma(_vivos.where((l) => l.pago && noPeriodoReal(l)), false);
+    final recebidas = _soma(_vivos.where((l) => l.pago && noPeriodoReal(l)), true);
+    // saldo projetado do período = realizado no período + o que ainda está previsto para o período
+    final projetado = r2(recebidas - pagas + aReceber - aPagar);
+    Widget ind(String t, double v, Color cor, IconData ic, String sub, VoidCallback? onTap) => SizedBox(
+          width: 180,
+          child: _cartao(
+            margem: EdgeInsets.zero,
+            onTap: onTap,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Icon(ic, color: cor, size: 17),
+                const SizedBox(width: 5),
+                Expanded(child: Text(t, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: textoSuave, fontSize: 12.5))),
+              ]),
+              FittedBox(fit: BoxFit.scaleDown, child: Text(brl(v), style: TextStyle(color: cor, fontWeight: FontWeight.w900, fontSize: 17))),
+              Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: textoSuave, fontSize: 11.5)),
+            ]),
+          ),
+        );
+    void ver(String tipo, String status) => setState(() {
+          _tipo = tipo;
+          _status = status;
+          _tabs.animateTo(2);
+        });
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const Text('Contas do período', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+        const SizedBox(height: 6),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          ind('Contas a pagar', aPagar, vermelho, Icons.credit_card, '${abertas.where((l) => !l.receita).length} em aberto', () => ver('pagar', 'pendentes')),
+          ind('Contas a receber', aReceber, corEntrada, Icons.download_for_offline_outlined, '${abertas.where((l) => l.receita).length} em aberto',
+              () => ver('receber', 'pendentes')),
+          ind('Vencidas', r2(_soma(vencidas, false) + _soma(vencidas, true)), vermelho, Icons.warning_amber,
+              '${vencidas.where((l) => !l.receita).length} a pagar • ${vencidas.where((l) => l.receita).length} a receber', () => ver('todos', 'pendentes')),
+          ind('A vencer', r2(_soma(aVencer, false) + _soma(aVencer, true)), laranja, Icons.schedule, '${aVencer.length} conta(s)', () => ver('todos', 'pendentes')),
+          ind('Pagas', pagas, textoApp, Icons.task_alt, 'saídas realizadas', () => ver('pagar', 'realizados')),
+          ind('Recebidas', recebidas, verdeOk, Icons.savings_outlined, 'entradas realizadas', () => ver('receber', 'realizados')),
+          ind('Saldo projetado', projetado, corSaldo(projetado), Icons.trending_up, 'realizado + previsto no período', null),
+        ]),
+      ]),
+    );
   }
 
   Future<void> _informarSaldo() async {
@@ -783,7 +837,7 @@ class _FinanceiroHankxPageState extends State<FinanceiroHankxPage> with SingleTi
       _filtrosPeriodo(comCancelados: true),
       Padding(
         padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
-        child: _seg<String>([('todos', 'Todos'), ('receber', 'A receber'), ('pagar', 'A pagar')], _tipo, (v) => _tipo = v),
+        child: _seg<String>([('todos', 'Todas'), ('receber', 'Contas a receber'), ('pagar', 'Contas a pagar')], _tipo, (v) => _tipo = v),
       ),
       Padding(
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
@@ -1255,7 +1309,9 @@ Future<void> baixarLancamento(BuildContext context, Doc d) async {
 Future<void> marcarComissoesPagas(DocumentReference<Map<String, dynamic>> barbearia, String fechamentoId, Timestamp? quando) async {
   final q = await barbearia.collection('comissoes').where('fechamentoId', isEqualTo: fechamentoId).get();
   final b = db.batch();
+  // só muda quem precisa: pagar o que está em aberto, ou desfazer o que está pago (nunca paga duas vezes)
   for (final c in q.docs) {
+    if ((quando == null) == (c.data()['pagaEm'] == null)) continue;
     b.update(c.reference, {'pagaEm': quando});
   }
   b.update(barbearia.collection('fechamentos').doc(fechamentoId), {'pagoEm': quando});

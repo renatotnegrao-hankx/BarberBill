@@ -286,7 +286,13 @@ try {
     await foto(p, 'desktop-estoque');
   }
   confere('Computador: "Venda de consumíveis" saiu do menu lateral (fica no Caixa)', !(await rotulos(p)).some((x) => /^Venda de consumíveis$/.test(x)));
-  confere('Menu lateral: "Atendimento" no lugar de "Chat"', (await rotulos(p)).some((x) => /^Atendimento$/.test(x)) && !(await rotulos(p)).some((x) => /^Chat$/.test(x)));
+  {
+    const r = await rotulos(p);
+    confere('Menu lateral: sem Atendimento, Lembretes, Aluguel e itens duplicados do financeiro',
+      !r.some((x) => /^(Atendimento|Chat|Lembretes|Aluguel de espaço|Aluguel|Contas a receber|Contas a pagar|Cores do app|Recorrência de clientes)$/.test(x)), JSON.stringify(r.slice(0, 40)));
+    confere('Menu lateral: Financeiro, Fechamento de comissões e Relatório do contador',
+      ['Financeiro', 'Fechamento de comissões', 'Relatório do contador', 'Empresa'].every((t) => r.includes(t)), JSON.stringify(r.slice(0, 40)));
+  }
   await toque(p, 'Caixa', { exato: true, espera: 3500 });
   if (await toque(p, 'Vender produto', { exato: true, espera: 3000 })) {
     await toque(p, 'Mais 1 Pomada', { exato: true, espera: 800 });
@@ -303,12 +309,17 @@ try {
     await ag('BT', 'REC3', 'P1', 'Rafael', dia(-90, 10), 'Sumido 2', null, { ...cli(2), clienteNome: 'Sumido 2' });
     await ag('BT', 'REC4', 'P1', 'Rafael', dia(-70, 10), 'Sumido 2', null, { ...cli(2), clienteNome: 'Sumido 2' });
   }
-  if (await toque(p, 'Recorrência de clientes', { exato: true, espera: 4000 })) {
+  await toque(p, 'Empresa', { exato: true, espera: 3500 });
+  confere('Empresa: reúne Cores do app, Horário de trabalho, Bloqueio de agenda e Recorrência',
+    await tem(p, /Cores do app/, 6) && await tem(p, /Horário de trabalho/, 2) && await tem(p, /Bloqueio de agenda/, 2) && await tem(p, /Recorrência de clientes/, 2));
+  if (await toque(p, 'Recorrência de clientes', { espera: 4000 })) {
     confere('Recorrência: painel mostra taxa de retorno e quem chamar de volta', await tem(p, /Taxa de retorno/, 8) && await tem(p, /Chamar de volta/, 4));
     confere('Recorrência: cliente sumido aparece para chamar no WhatsApp', await tem(p, /Sumido 2/, 6));
     await foto(p, 'desktop-recorrencia');
+    await p.keyboard.press('Escape'); await espera(800);
+    await toque(p, 'Voltar', { exato: true, ultimo: true, semRolar: true, espera: 1500 });
     await toque(p, 'Estoque', { exato: true, espera: 2500 }); // sai da tela (ela também tem uma coluna "Clientes")
-  } else confere('Recorrência: item no menu', false);
+  } else confere('Recorrência: item em Empresa', false);
   // Empresa: opção de aceitar agendamentos automaticamente (o servidor confirma e avisa o cliente)
   if (await toque(p, 'Empresa', { exato: true, espera: 3500 })) {
     await toque(p, 'Aceitar agendamentos automaticamente', { espera: 2500 });
@@ -348,20 +359,23 @@ try {
     await toque(p, 'Entendi', { exato: true, espera: 1000 });
     const diego = await db.doc('barbearias/BT/profissionais/P2').get();
     confere('Barbeiros: Diego continua cadastrado', diego.exists);
-    // Cadastrar barbeiro novo (sem acesso ao app: barbeiro não tem login)
+    // Cadastrar barbeiro novo com e-mail de acesso ao app
     await toque(p, 'Profissional', { exato: true, ultimo: true, espera: 1500 });
     await digitar(p, 'Nome', 'Bruno Novo');
-    confere('Barbeiros: cadastro não pede e-mail de acesso ao app', !(await tem(p, /E-mail de acesso ao app/, 1)));
+    await digitar(p, 'E-mail de acesso ao app (opcional)', 'bruno.novo@teste.com');
     await toque(p, 'Salvar', { exato: true, ultimo: true, espera: 4000 });
     const bruno = await db.collection('barbearias/BT/profissionais').where('nome', '==', 'Bruno Novo').get();
-    confere('Barbeiros: cadastrar barbeiro novo', bruno.size === 1, JSON.stringify({ prof: bruno.size }));
+    const vinc = await db.doc('vinculos/bruno.novo@teste.com/barbearias/BT').get();
+    confere('Barbeiros: cadastrar barbeiro novo com e-mail (salva e libera o acesso ao app)', bruno.size === 1 && vinc.exists && vinc.data().profissionalId === bruno.docs[0]?.id,
+      JSON.stringify({ prof: bruno.size, vinculo: vinc.exists }));
     await foto(p, 'barbeiro-cadastrado');
     // Editar e excluir o barbeiro novo (sem atendimentos)
     await toque(p, 'Opções de Bruno Novo', { exato: true, espera: 1200 });
     await toque(p, 'Excluir', { exato: true, espera: 2500 });
     await toque(p, 'Excluir', { exato: true, ultimo: true, espera: 3500 });
     const bruno2 = await db.collection('barbearias/BT/profissionais').where('nome', '==', 'Bruno Novo').get();
-    confere('Barbeiros: excluir barbeiro sem atendimentos', bruno2.size === 0, JSON.stringify({ prof: bruno2.size }));
+    const vinc2 = await db.doc('vinculos/bruno.novo@teste.com/barbearias/BT').get();
+    confere('Barbeiros: excluir barbeiro sem atendimentos (e tira o acesso ao app)', bruno2.size === 0 && !vinc2.exists, JSON.stringify({ prof: bruno2.size, vinculo: vinc2.exists }));
   } else confere('Barbeiros: tela de barbeiros', false);
   // Tablet: menu lateral compacto
   await p.setViewport({ width: 1180, height: 820, deviceScaleFactor: 1 });
@@ -437,9 +451,8 @@ try {
   const c2 = (await db.collection('barbearias/BT/comissoes').where('comandaId', '==', 'OSP2').get()).docs.map((d) => d.data());
   confere('Comissão: serviço do pacote usa o % de pacote (40% → R$ 20)', c2.some((c) => c.origem === 'pacote' && c.pct === 40 && c.valor === 20), JSON.stringify(c2));
   confere('Comissão: serviço avulso usa o % normal (50% → R$ 25)', c2.some((c) => c.origem === 'servico' && c.pct === 50 && c.valor === 25), JSON.stringify(c2));
-  const ob2 = (await db.doc('barbearias/BT/lancamentos/compac_os_OSP2_1').get()).data() || {};
-  confere('Financeiro: uso do crédito gera conta a pagar ao barbeiro (pendente, R$ 20, com cliente/serviço/pacote/comanda)',
-    ob2.tipo === 'pagar' && ob2.status === 'aberto' && ob2.valor === 20 && ob2.origem === 'comissao_pacote' && ob2.profissionalId === 'P1' && ob2.servicoId === 'S1' && ob2.pacoteNome === '10 cortes' && ob2.comandaId === 'OSP2' && ob2.pctComissao === 40 && ob2.valorBase === 50, JSON.stringify(ob2));
+  confere('Financeiro: comissão do pacote NÃO vira conta a pagar individual (vai para o fechamento consolidado)',
+    !(await db.doc('barbearias/BT/lancamentos/compac_os_OSP2_1').get()).exists && c2.some((c) => c.origem === 'pacote' && c.fechamentoId === null), JSON.stringify(c2));
   confere('Financeiro: serviço avulso não gera conta a pagar individual (vai para o fechamento)', !(await db.doc('barbearias/BT/lancamentos/compac_os_OSP2_2').get()).exists);
   confere('Financeiro: venda do pacote não gerou conta a pagar de comissão', (await db.collection('barbearias/BT/lancamentos').where('comandaId', '==', 'OSP1').where('origem', '==', 'comissao_pacote').get()).size === 0);
   const l2 = (await db.doc('barbearias/BT/lancamentos/os_OSP2').get()).data();
@@ -477,8 +490,6 @@ try {
   const orig = await db.doc('barbearias/BT/pacote_movs/os_OSP4_1').get();
   const est = (await db.doc('barbearias/BT/pacote_movs/estorno_os_OSP4_1').get()).data() || {};
   confere('Estorno: histórico original mantido e lançamento de estorno negativo', orig.exists && est.creditos === -9 && est.comissao === -180, JSON.stringify(est));
-  const ob4 = (await db.doc('barbearias/BT/lancamentos/compac_os_OSP4_1').get()).data() || {};
-  confere('Estorno: conta a pagar da comissão de pacote é cancelada (fica no histórico)', ob4.status === 'cancelado' && ob4.valor === 180, JSON.stringify(ob4));
   const c4 = (await db.collection('barbearias/BT/comissoes').where('comandaId', '==', 'OSP4').get()).docs.map((d) => d.data().valor);
   confere('Estorno: comissão do barbeiro é estornada (soma zero)', c4.length >= 2 && c4.reduce((a, b) => a + b, 0) === 0, JSON.stringify(c4));
   // 7) venda com créditos já usados não pode ser estornada
@@ -560,9 +571,8 @@ try {
   const com7 = await db.collection('barbearias/BT/comissoes').where('comandaId', '==', 'OSP7').get();
   confere('Pacote pelo app: ao fechar, gera a comissão do barbeiro sobre o valor do crédito', com7.size === 1 && com7.docs[0].data().valor > 0 && com7.docs[0].data().origem === 'pacote',
     JSON.stringify(com7.docs.map((d) => d.data())));
-  const cp7 = await db.doc('barbearias/BT/lancamentos/compac_os_OSP7_1').get();
-  confere('Pacote pelo app: comissão vai para o contas a pagar do barbeiro', cp7.exists && cp7.data().tipo === 'pagar' && cp7.data().status === 'aberto' && cp7.data().valor > 0,
-    JSON.stringify(cp7.data() || {}));
+  confere('Pacote pelo app: comissão fica em aberto para o fechamento do barbeiro', com7.docs[0]?.data().fechamentoId === null,
+    JSON.stringify(com7.docs.map((d) => d.data())));
   const vp2 = (await db.doc(`barbearias/BT/pacotes_vendidos/${pedId}`).get()).data() || {};
   confere('Pacote pelo app: crédito consumido baixa o saldo', (vp2.itens || []).some((i) => i.usados === 1), JSON.stringify(vp2.itens));
   await p.close();
@@ -586,24 +596,101 @@ try {
   confere('Gestão de pacotes: avisa crédito usado com comissão zerada', await tem(pz, /comissão R\$ 0,00/, 6));
   await toque(pz, 'Recalcular comissões zeradas', { espera: 1500 });
   await toque(pz, 'Recalcular', { exato: true, ultimo: true, espera: 5000 });
-  const cz = await db.doc('barbearias/BT/lancamentos/compac_os_OSZ_1').get();
-  confere('Recalcular comissões zeradas: lança no contas a pagar com o % atual (40% de R$ 50 = R$ 20)', cz.exists && cz.data().valor === 20 && cz.data().status === 'aberto',
+  const cz = await db.doc('barbearias/BT/comissoes/os_OSZ_1').get();
+  confere('Recalcular comissões zeradas: comissão com o % atual (40% de R$ 50 = R$ 20) entra no fechamento', cz.exists && cz.data().valor === 20 && cz.data().fechamentoId === null,
     JSON.stringify(cz.data() || {}));
   const ajz = await db.doc('barbearias/BT/pacote_movs/ajuste_os_OSZ_1').get();
   confere('Recalcular comissões zeradas: histórico original intacto, ajuste registrado à parte', ajz.exists && (await db.doc('barbearias/BT/pacote_movs/os_OSZ_1').get()).data().comissao === 0);
   await foto(pz, 'gestao-recalcular-comissoes');
+  // Fechamento consolidado: todas as comissões abertas do Rafael (avulsas + pacote) viram UMA conta a pagar
+  await toque(pz, 'Menu', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
+  if (await toque(pz, 'Fechamento de comissões', { espera: 4000 })) {
+    // período amplo para pegar tudo do teste
+    const abertasAntes = (await db.collection('barbearias/BT/comissoes').where('profissionalId', '==', 'P1').get()).docs.filter((d) => d.data().fechamentoId == null);
+    if (await tem(pz, /em aberto de antes/, 2)) await toque(pz, 'Toque para incluir no período.', { espera: 2000 });
+    confere('Fechamento: mostra o Rafael com o total consolidado', await tem(pz, /Rafael/, 6));
+    await foto(pz, 'fechamento-comissoes');
+    await toque(pz, 'Fechar e lançar', { exato: true, espera: 1500 });
+    await toque(pz, 'Fechar e lançar', { exato: true, ultimo: true, semRolar: true, espera: 6000 });
+    const fechs = (await db.collection('barbearias/BT/fechamentos').where('profissionalId', '==', 'P1').get()).docs;
+    const f = fechs[0]?.data() || {};
+    const lf = (await db.doc(`barbearias/BT/lancamentos/fech_${fechs[0]?.id}`).get()).data() || {};
+    const fechadas = (await db.collection('barbearias/BT/comissoes').where('fechamentoId', '==', fechs[0]?.id || 'x').get()).size;
+    confere('Fechamento: um fechamento com o detalhe (comissões avulsas e de pacote) e UMA conta a pagar',
+      fechs.length === 1 && (f.comissaoIds || []).length === abertasAntes.length && fechadas === abertasAntes.length && f.valorPacote > 0
+        && lf.tipo === 'pagar' && lf.origem === 'fechamento' && Math.abs(lf.valor - f.valorComissao) < 0.01,
+      JSON.stringify({ n: fechs.length, ids: (f.comissaoIds || []).length, abertas: abertasAntes.length, fechadas, f, lf }));
+    confere('Fechamento: comissões do Rafael saem da lista "A fechar" (não fecham duas vezes)', !(await tem(pz, /^Rafael$/, 2)));
+    await toque(pz, 'Fechamentos e pagamentos', { exato: true, espera: 2500 });
+    confere('Fechamento: histórico mostra o fechamento a pagar', await tem(pz, /A pagar/, 4));
+    await foto(pz, 'fechamento-historico');
+  } else confere('Fechamento de comissões: item no menu', false);
   await pz.close();
 } catch (e) { confere('Pacote pelo app sem erros', false, e.stack); }
 
-// ================= BARBEIRO SEM ACESSO =================
+// ================= BARBEIRO (duas barbearias) =================
 try {
-  // Barbeiro não tem login: o e-mail dele entrando como Barbearia só vê o cadastro de barbearia
+  // "Barbeiro" saiu da escolha de perfil: o barbeiro entra por "Barbearia" e cai na área dele
   const p = await abrir('barbearia');
   await entrar(p, 'multi@teste.com');
-  confere('Barbeiro sem acesso: e-mail do barbeiro não abre área do barbeiro', await tem(p, /Cadastre sua barbearia/, 10) && !(await tem(p, /Minha agenda|Alugar cadeira/, 1)));
-  await foto(p, 'barbeiro-sem-acesso');
+  confere('Barbeiro: abre no Início com os ícones (sem aluguel de cadeira)', await tem(p, /Minha agenda/) && await tem(p, /Novo agendamento/) && !(await tem(p, /Alugar cadeira/, 1)));
+  await foto(p, 'barbeiro-inicio-icones');
+  await toque(p, 'Agenda', { exato: true, ultimo: true, semRolar: true, espera: 3000 });
+  confere('Barbeiro: entra na área do barbeiro', await tem(p, /Minha agenda/));
+  confere('Barbeiro: agenda unificada mostra a Barbearia Teste', await tem(p, /Barbearia Teste/));
+  confere('Barbeiro: agenda unificada mostra a Barbearia Centro', await tem(p, /Barbearia Centro/));
+  confere('Barbeiro: agenda abre no dia de hoje', await tem(p, /Hoje/));
+  await foto(p, 'barbeiro-inicio-dia');
+  confere('Barbeiro: agenda do dia mostra as horas livres mesmo sem atendimento', await tem(p, /Livre — toque para agendar|Sem atendimento/));
+  confere('Barbeiro: início mostra as barbearias vinculadas e atalhos', await tem(p, /Minhas barbearias/) && await tem(p, /Abrir agenda/) && await tem(p, /Bloquear/));
+  await p.mouse.move(200, 500); await p.mouse.wheel({ deltaY: 700 }); await espera(2500);
+  await toque(p, '7 dias', { exato: true, semRolar: true, espera: 2500 }); // os atendimentos de teste ficam nos próximos dias
+  confere('Barbeiro: atendimentos das duas barbearias', await tem(p, /Lucas Centro/) && await tem(p, /João Cliente/));
+  await foto(p, 'barbeiro-agenda-unificada');
+  const conta = await db.doc(`barbeiros/${uBarb}`).get();
+  confere('Barbeiro: conta própria criada com 30 dias de teste', conta.exists && conta.data().trialAte.toMillis() > agora + 29 * D);
+  confere('Barbeiro: pedido do cliente em destaque no topo da agenda', await tem(p, /1 agendamento aguardando sua resposta/));
+  await foto(p, 'barbeiro-pendentes');
+  if (await toque(p, 'Aceitar', { exato: true, espera: 3500 })) {
+    const a2 = await db.doc('barbearias/BT/agendamentos/A2').get();
+    confere('Barbeiro: aceita direto no cartão (agenda da barbearia atualizada e aviso ao cliente)', a2.data().confirmado === true && a2.data().avisoCliente === true);
+  } else confere('Barbeiro: botão Aceitar no cartão de pendentes', false);
+  await toque(p, 'Lucas Centro', { espera: 2500 });
+  if (await toque(p, 'Recusar atendimento', { espera: 2000 })) {
+    await toque(p, 'Imprevisto pessoal', { espera: 800 });
+    await foto(p, 'barbeiro-recusar');
+    await toque(p, 'Recusar', { exato: true, espera: 3000 });
+    const c1 = await db.doc('barbearias/BC/agendamentos/C1').get();
+    confere('Barbeiro: recusa com motivo (horário liberado)', c1.data().status === 'recusado' && c1.data().motivoRecusa === 'Imprevisto pessoal');
+  } else confere('Barbeiro: opção Recusar atendimento', false);
+  await toque(p, 'Financeiro', { exato: true, ultimo: true, semRolar: true, espera: 4000 });
+  confere('Barbeiro: financeiro individual com a comissão da O.S. (R$ 25,00)', await tem(p, /Saldo acumulado/) && await tem(p, /25,00/));
+  await toque(p, 'Comissões', { semRolar: true, espera: 3000 });
+  confere('Barbeiro: comissões consolidadas por barbearia', await tem(p, /Corte — Bruno Balcão/) && await tem(p, /Barbearia Teste/));
+  confere('Barbeiro: comissões separadas em serviços avulsos e de pacote', await tem(p, /Serviços avulsos/, 4) && await tem(p, /Serviços de pacote/, 2));
+  await foto(p, 'barbeiro-comissoes');
+  await toque(p, 'Fechamentos e pagamentos', { exato: true, semRolar: true, espera: 2500 });
+  confere('Barbeiro: vê os fechamentos e pagamentos dele', await tem(p, /Fechado, a receber/, 4) && await tem(p, /Barbearia Teste/, 3));
+  await foto(p, 'barbeiro-fechamentos');
+  await toque(p, 'Voltar', { exato: true, semRolar: true, espera: 1500 });
+  await foto(p, 'barbeiro-financeiro');
+  await toque(p, 'Início', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
+  await toque(p, 'Perfil', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
+  confere('Barbeiro: área do barbeiro grátis (sem plano para assinar)', await tem(p, /grátis/i) && !(await tem(p, /9,90/, 1)));
+  // Abrir a agenda de uma barbearia a partir da área do barbeiro (não pode ficar em "Carregando a barbearia")
+  await toque(p, 'Barbearias', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
+  await toque(p, 'Abrir agenda', { espera: 8000 });
+  await foto(p, 'barbeiro-abre-agenda-barbearia');
+  confere('Barbeiro: "Abrir agenda" entra na agenda da barbearia (sem ficar carregando)', !(await tem(p, /Carregando a barbearia/, 1)) && await tem(p, /Semana|Mês|Dia|Agenda/, 6));
+  await toque(p, 'Voltar', { exato: true, semRolar: true, espera: 2000 });
+  await toque(p, 'Início', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
+  await toque(p, 'Agenda da barbearia', { espera: 3000 });
+  if (await tem(p, /Abrir a agenda de qual barbearia/, 2)) await toque(p, 'Barbearia Centro', { ultimo: true, espera: 8000 });
+  await foto(p, 'barbeiro-abre-agenda-barbearia-2');
+  confere('Barbeiro: ícone "Agenda da barbearia" abre a agenda (sem ficar carregando)', !(await tem(p, /Carregando a barbearia/, 1)) && await tem(p, /Semana|Mês|Dia|Agenda/, 6));
+  await foto(p, 'barbeiro-perfil-plano');
   await p.close();
-} catch (e) { confere('Barbeiro sem acesso sem erros', false, e.stack); }
+} catch (e) { confere('Fluxo do barbeiro sem erros', false, e.stack); }
 
 // ================= MESMO E-MAIL, PERFIS DIFERENTES =================
 try {
@@ -615,6 +702,13 @@ try {
   await foto(p, 'perfil-dono-como-cliente');
   await p.close();
 } catch (e) { confere('Perfis: dono como cliente sem erros', false, e.stack); }
+try {
+  const p = await abrir('barbearia');
+  await entrar(p, 'multi@teste.com');
+  confere('Perfis: e-mail do barbeiro entrando como Barbearia abre a área do barbeiro (não o cadastro de barbearia)', await tem(p, /Minha agenda/, 10) && !(await tem(p, /Cadastre sua barbearia/, 1)));
+  await foto(p, 'perfil-barbeiro-como-barbearia');
+  await p.close();
+} catch (e) { confere('Perfis: barbeiro como barbearia sem erros', false, e.stack); }
 try {
   const p = await abrir('barbearia');
   await tem(p, /E-mail|Entrar|cadastro/i, 10);
@@ -648,8 +742,6 @@ try {
 
 // ================= CLIENTE =================
 try {
-  // A barbearia aceitou o pedido (antes era o barbeiro pelo app dele)
-  await db.doc('barbearias/BT/agendamentos/A2').set({ confirmado: true, avisoCliente: true, resposta: 'aceito', respondidoPor: 'barbearia', respondidoEm: new Date() }, { merge: true });
   const p = await abrir('cliente');
   await entrar(p, 'cliente@teste.com');
   confere('Cliente: entra e vê a barbearia', await tem(p, /Barbearia Teste/, 15));
@@ -704,10 +796,11 @@ try {
   await B.doc('BT').update({ agendaInicial: false });
   const p = await abrir('barbearia');
   await entrar(p, 'dono@teste.com');
-  confere('Barbearia: sem a opção, abre no Início com os atalhos e a agenda logo abaixo', await tem(p, /Contas a receber/, 10) && await tem(p, /Mais atalhos/, 4) && await tem(p, /Hoje na barbearia/, 6));
+  confere('Barbearia (celular): Início igual ao computador — agenda do barbeiro e movimento de hoje', await tem(p, /Agenda de /, 10) && await tem(p, /Movimento de hoje/, 6));
+  confere('Barbearia (celular): atalhos sem Contas a receber/pagar e Lembretes', await tem(p, /Acesso rápido/, 6) && !(await tem(p, /^Lembretes$/, 1)));
   await foto(p, 'barbearia-inicio-icones');
   await toque(p, 'Mais atalhos', { espera: 1500 });
-  confere('Barbearia: "Mais atalhos" mostra todos os ícones', await tem(p, /Relatório do contador/, 6) && await tem(p, /Contas a pagar/, 3));
+  confere('Barbearia: "Mais atalhos" mostra o Relatório do contador e o Fechamento de comissões', await tem(p, /Relatório do contador/, 6) && await tem(p, /Fechamento de comissões/, 3));
   await toque(p, 'Agenda', { exato: true, ultimo: true, semRolar: true, espera: 3000 });
   confere('Barbearia: a Agenda fica no botão ao lado do Início', await tem(p, /Semana|Mês|Dia/, 8));
   await p.close();

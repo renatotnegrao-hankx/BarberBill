@@ -355,22 +355,22 @@ class _Barras extends StatelessWidget {
   }
 }
 
-/// Contas a pagar das comissões de pacote (uma por crédito consumido): pendentes e pagas, hoje.
+/// Comissões de pacote ainda não pagas (entram no fechamento de comissões de cada barbeiro).
 class _ComissoesAPagar extends StatelessWidget {
   final double largura;
   const _ComissoesAPagar({required this.largura});
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-      stream: col('lancamentos').where('origem', isEqualTo: 'comissao_pacote').snapshots(),
+      stream: col('comissoes').where('origem', isEqualTo: 'pacote').snapshots(),
       builder: (c, s) {
         final l = s.data?.docs ?? <Doc>[];
-        final pend = l.where((d) => d.data()['status'] == 'aberto').fold<double>(0, (a, d) => a + toDouble(d.data()['valor']));
-        final pagas = l.where((d) => d.data()['status'] == 'pago').fold<double>(0, (a, d) => a + toDouble(d.data()['valor']));
+        final pend = l.where((d) => d.data()['pagaEm'] == null).fold<double>(0, (a, d) => a + toDouble(d.data()['valor']));
+        final pagas = l.where((d) => d.data()['pagaEm'] != null).fold<double>(0, (a, d) => a + toDouble(d.data()['valor']));
         return SizedBox(
           width: largura,
           child: Tooltip(
-            message: 'Contas a pagar das comissões de pacote (Financeiro › Contas a pagar). Já pagas: ${brl(pagas)}',
+            message: 'Comissões de pacote ainda não pagas (vão para o Fechamento de comissões de cada barbeiro). Já pagas: ${brl(pagas)}',
             child: _Kpi(titulo: 'Comissões a pagar', valor: s.hasData ? brl(pend) : '…', icone: Icons.pending_actions, cor: laranja),
           ),
         );

@@ -295,7 +295,6 @@ class InicioBarbeiroPage extends StatelessWidget {
       }),
       ('Minhas comissões', Icons.paid_outlined, const Color(0xFFF2B01E), () => abrirTelaAzul(context, 'Minhas comissões', ComissoesBarbeiroPage(vinculos: vinculos))),
       ('Meu financeiro', Icons.account_balance_wallet_outlined, const Color(0xFF047857), () => irPara(3)),
-      ('Alugar cadeira', Icons.chair_outlined, const Color(0xFFB45309), () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LocatarioHomePage()))),
       ('Plano e perfil', Icons.workspace_premium_outlined, const Color(0xFFBE123C), () => irPara(4)),
     ];
     return Scaffold(
@@ -1305,7 +1304,7 @@ class _SemVinculo extends StatelessWidget {
           Text('Nenhuma barbearia ligada ao seu e-mail ainda', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
           const SizedBox(height: 8),
           Text('Peça para cada barbearia onde você trabalha cadastrar o e-mail ${emailAtual()} em Equipe › Profissional. '
-              'Assim que cadastrarem, a agenda delas aparece aqui automaticamente.\n\nEnquanto isso, você pode procurar cadeiras para alugar e usar o seu financeiro.',
+              'Assim que cadastrarem, a agenda delas aparece aqui automaticamente.\n\nEnquanto isso, você pode usar o seu financeiro.',
               textAlign: TextAlign.center, style: TextStyle(color: textoSuave)),
         ]),
       );
@@ -1396,7 +1395,9 @@ class _ComissoesBarbeiroPageState extends State<ComissoesBarbeiroPage> {
   String _barb = '';
   String _sit = 'todas'; // todas | pendentes | pagas
   String _origem = 'todas'; // todas | avulso | pacote
+  String _vista = 'comissoes'; // comissoes | fechamentos
   final _dados = <String, List<Doc>>{};
+  final _fechs = <String, List<Doc>>{};
   final _subs = <StreamSubscription>[];
 
   @override
@@ -1406,8 +1407,68 @@ class _ComissoesBarbeiroPageState extends State<ComissoesBarbeiroPage> {
       _subs.add(v.colecao('comissoes').where('profissionalId', isEqualTo: v.profissionalId).snapshots().listen((q) {
         if (mounted) setState(() => _dados[v.barbeariaId] = q.docs);
       }, onError: (_) {}));
+      // fechamentos que a barbearia fez para este barbeiro (o barbeiro só lê os dele)
+      _subs.add(v.colecao('fechamentos').where('profissionalId', isEqualTo: v.profissionalId).snapshots().listen((q) {
+        if (mounted) setState(() => _fechs[v.barbeariaId] = q.docs);
+      }, onError: (_) {}));
     }
   }
+
+  Widget _seletorVista() => Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+        child: SegmentedButton<String>(
+          showSelectedIcon: false,
+          segments: const [
+            ButtonSegment(value: 'comissoes', label: Text('Comissões'), icon: Icon(Icons.payments_outlined)),
+            ButtonSegment(value: 'fechamentos', label: Text('Fechamentos e pagamentos'), icon: Icon(Icons.receipt_long_outlined)),
+          ],
+          selected: {_vista},
+          onSelectionChanged: (s) => setState(() => _vista = s.first),
+        ),
+      );
+
+  Widget _fechamentos() {
+    final l = <(Vinculo, Doc)>[
+      for (final v in widget.vinculos)
+        if (_barb.isEmpty || v.barbeariaId == _barb)
+          for (final d in _fechs[v.barbeariaId] ?? const <Doc>[]) (v, d)
+    ]..sort((a, b) => (toDate(b.$2.data()['criadoEm']) ?? DateTime(2000)).compareTo(toDate(a.$2.data()['criadoEm']) ?? DateTime(2000)));
+    final aReceber = l.where((e) => e.$2.data()['pagoEm'] == null).fold<double>(0, (a, e) => a + toDouble(e.$2.data()['valorComissao']));
+    final recebido = l.where((e) => e.$2.data()['pagoEm'] != null).fold<double>(0, (a, e) => a + toDouble(e.$2.data()['valorComissao']));
+    return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
+      _seletorVista(),
+      _chipsBarbearias(),
+      Row(children: [
+        Expanded(child: Indicador(titulo: 'Fechado, a receber', valor: brl(aReceber), icone: Icons.schedule, cor: laranja)),
+        Expanded(child: Indicador(titulo: 'Já recebido', valor: brl(recebido), icone: Icons.check, cor: verdeOk)),
+      ]),
+      if (l.isEmpty) const Vazio('Nenhum fechamento ainda.', icone: Icons.receipt_long_outlined),
+      for (final (v, d) in l)
+        LinhaBorda(
+          cor: d.data()['pagoEm'] != null ? verdeOk : laranja,
+          titulo: '${v.barbeariaNome} — ${fmtData(toDate(d.data()['periodoIni']) ?? DateTime.now())} a ${fmtData(toDate(d.data()['periodoFim']) ?? DateTime.now())}',
+          subtitulo: '${toInt(d.data()['qtdAtendimentos'])} comissão(ões)'
+              '${d.data()['valorPacote'] != null ? ' • pacotes ${brl(toDouble(d.data()['valorPacote']))}' : ''}\n'
+              '${d.data()['pagoEm'] != null ? 'Pago em ${fmtData(toDate(d.data()['pagoEm'])!)}' : 'Aguardando pagamento${toDate(d.data()['vencimento']) != null ? ' — previsto ${fmtData(toDate(d.data()['vencimento'])!)}' : ''}'}',
+          trailing: Text(brl(toDouble(d.data()['valorComissao'])), style: const TextStyle(fontWeight: FontWeight.w800)),
+        ),
+    ]);
+  }
+
+  Widget _chipsBarbearias() => widget.vinculos.length <= 1
+      ? const SizedBox.shrink()
+      : SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+          child: Row(children: [
+            Padding(padding: const EdgeInsets.only(right: 6), child: ChoiceChip(label: const Text('Todas'), selected: _barb.isEmpty, onSelected: (_) => setState(() => _barb = ''))),
+            for (final v in widget.vinculos)
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: ChoiceChip(label: Text(v.barbeariaNome), selected: _barb == v.barbeariaId, onSelected: (_) => setState(() => _barb = v.barbeariaId)),
+              ),
+          ]),
+        );
 
   @override
   void dispose() {
@@ -1419,6 +1480,7 @@ class _ComissoesBarbeiroPageState extends State<ComissoesBarbeiroPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (_vista == 'fechamentos') return _fechamentos();
     final fim = proximoMes(_mes);
     final itens = <(Vinculo, Doc)>[];
     for (final v in widget.vinculos) {
@@ -1443,21 +1505,15 @@ class _ComissoesBarbeiroPageState extends State<ComissoesBarbeiroPage> {
     itens.sort((a, b) => toDate(b.$2.data()['data'])!.compareTo(toDate(a.$2.data()['data'])!));
     final total = itens.fold<double>(0, (a, e) => a + toDouble(e.$2.data()['valor']));
     final pagas = itens.where((e) => e.$2.data()['pagaEm'] != null).fold<double>(0, (a, e) => a + toDouble(e.$2.data()['valor']));
+    // visão consolidada: total do mês em cada barbearia
+    final porBarbearia = <String, double>{};
+    for (final (v, d) in itens) {
+      porBarbearia[v.barbeariaNome] = (porBarbearia[v.barbeariaNome] ?? 0) + toDouble(d.data()['valor']);
+    }
     return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
+      _seletorVista(),
       SeletorMes(mes: _mes, onChanged: (m) => setState(() => _mes = m)),
-      if (widget.vinculos.length > 1)
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Row(children: [
-            Padding(padding: const EdgeInsets.only(right: 6), child: ChoiceChip(label: const Text('Todas'), selected: _barb.isEmpty, onSelected: (_) => setState(() => _barb = ''))),
-            for (final v in widget.vinculos)
-              Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: ChoiceChip(label: Text(v.barbeariaNome), selected: _barb == v.barbeariaId, onSelected: (_) => setState(() => _barb = v.barbeariaId)),
-              ),
-          ]),
-        ),
+      _chipsBarbearias(),
       Padding(
         padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
         child: SegmentedButton<String>(
@@ -1483,6 +1539,22 @@ class _ComissoesBarbeiroPageState extends State<ComissoesBarbeiroPage> {
         Expanded(child: Indicador(titulo: 'Pagas', valor: brl(pagas), icone: Icons.check, cor: verdeOk)),
         Expanded(child: Indicador(titulo: 'A receber', valor: brl(total - pagas), icone: Icons.schedule, cor: laranja)),
       ]),
+      if (_barb.isEmpty && porBarbearia.length > 1)
+        Card(
+          margin: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('Por barbearia', style: TextStyle(fontWeight: FontWeight.w800)),
+              const SizedBox(height: 6),
+              for (final e in porBarbearia.entries)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Row(children: [Expanded(child: Text(e.key)), Text(brl(e.value), style: const TextStyle(fontWeight: FontWeight.w700))]),
+                ),
+            ]),
+          ),
+        ),
       if (itens.isEmpty) const Vazio('Nenhuma comissão neste mês.', icone: Icons.payments_outlined),
       for (final (v, d) in itens)
         LinhaBorda(
@@ -1582,7 +1654,6 @@ class _PerfilBarbeiroHubState extends State<_PerfilBarbeiroHub> {
                 'Agenda unificada de todas as barbearias',
                 'Financeiro individual: contas a pagar e a receber',
                 'Comissões consolidadas por período e barbearia',
-                'Aluguel de cadeiras e salas',
               ])
                 Row(children: [const Icon(Icons.check, color: verdeOk, size: 18), const SizedBox(width: 6), Expanded(child: Text(t))]),
               if (pago && !kIsWeb) ...[
@@ -1611,12 +1682,6 @@ class _PerfilBarbeiroHubState extends State<_PerfilBarbeiroHub> {
               onChanged: salvarPrefBarbeiro,
             ),
           ),
-        ),
-        ListTile(
-          leading: const Icon(Icons.chair_outlined),
-          title: const Text('Alugar cadeira'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LocatarioHomePage())),
         ),
         const ItemTema(),
         const ItensConta(),

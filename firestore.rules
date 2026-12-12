@@ -404,9 +404,28 @@ service cloud.firestore {
       // O barbeiro vê só as próprias comissões (em qualquer barbearia ligada ao e-mail dele)
       match /comissoes/{id} {
         allow read: if souDono(bid) || souProf(bid, resource.data.profissionalId);
-        allow create: if donoAtivo(bid);
-        // o valor de uma comissão não muda; só o fechamento/pagamento
-        allow update: if donoAtivo(bid) && soMuda(['fechamentoId', 'pagaEm']);
+        allow create: if donoAtivo(bid) && request.resource.data.get('pagaEm', null) == null;
+        // o valor de uma comissão não muda; só o fechamento/pagamento.
+        // Fechamento: só entra se ainda não estava em nenhum, e o fechamento (criado na mesma operação) é do mesmo barbeiro.
+        // Pagamento: só depois de fechada; marca uma vez (ou desfaz), nunca troca uma data de pagamento por outra.
+        allow update: if donoAtivo(bid) && soMuda(['fechamentoId', 'pagaEm'])
+          && (request.resource.data.get('fechamentoId', null) == resource.data.get('fechamentoId', null)
+              || (resource.data.get('fechamentoId', null) == null
+                  && request.resource.data.get('fechamentoId', null) is string
+                  && getAfter(/databases/$(database)/documents/barbearias/$(bid)/fechamentos/$(request.resource.data.fechamentoId)).data.profissionalId
+                     == resource.data.profissionalId))
+          && (request.resource.data.get('pagaEm', null) == resource.data.get('pagaEm', null)
+              || request.resource.data.get('pagaEm', null) == null
+              || (resource.data.get('pagaEm', null) == null && resource.data.get('fechamentoId', null) != null));
+        allow delete: if false;
+      }
+
+      // Fechamentos de comissão: o barbeiro vê os dele; o dono cria; depois só muda a data de pagamento; nunca apaga.
+      match /fechamentos/{id} {
+        allow read: if souDono(bid) || souProf(bid, resource.data.profissionalId);
+        allow create: if donoAtivo(bid) && request.resource.data.profissionalId is string
+          && request.resource.data.get('pagoEm', null) == null;
+        allow update: if donoAtivo(bid) && soMuda(['pagoEm']);
         allow delete: if false;
       }
 
@@ -432,7 +451,9 @@ service cloud.firestore {
         function automatico() { return resource.data.get('origem', '') in ['comanda', 'estorno', 'venda', 'venda_pacote']; }
         allow read: if souDono(bid);
         allow create: if donoAtivo(bid);
-        allow update: if donoAtivo(bid) && (!automatico() || soMuda(['estornado', 'estornoId']));
+        allow update: if donoAtivo(bid) && (!automatico() || soMuda(['estornado', 'estornoId']))
+          // conta do fechamento de comissões: o valor é o do fechamento e não muda
+          && !(resource.data.get('origem', '') == 'fechamento' && request.resource.data.get('valor', 0) != resource.data.get('valor', 0));
         allow delete: if donoAtivo(bid) && !automatico() && !(resource.data.get('origem', '') in ['fechamento', 'comissao_pacote', 'comissao_pacote_estorno']);
       }
 
@@ -451,8 +472,8 @@ service cloud.firestore {
 
       // Área exclusiva da barbearia. Sem teste/assinatura: só consulta (como no Appsico).
       match /{colecao}/{id} {
-        allow read: if souDono(bid) && colecao in ['caixas', 'estoque_itens', 'notas_entrada', 'fechamentos', 'fin_config'];
-        allow write: if donoAtivo(bid) && colecao in ['caixas', 'estoque_itens', 'notas_entrada', 'fechamentos', 'fin_config'];
+        allow read: if souDono(bid) && colecao in ['caixas', 'estoque_itens', 'notas_entrada', 'fin_config'];
+        allow write: if donoAtivo(bid) && colecao in ['caixas', 'estoque_itens', 'notas_entrada', 'fin_config'];
       }
     }
   }

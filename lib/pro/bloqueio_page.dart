@@ -92,7 +92,7 @@ class _BloqueioAgendaPageState extends State<BloqueioAgendaPage> {
       context,
       'Bloquear a agenda de $nomeProf em $resumo?\nMotivo: $_motivo'
       '${conflitos.isEmpty ? '' : '\n\nAtenção: já há ${conflitos.length} atendimento(s) marcado(s) nesse período. '
-          'Eles continuam na agenda — remarque ou cancele em Lembretes/Agenda.'}',
+          'Eles continuam na agenda — remarque ou cancele na Agenda.'}',
       ok: 'Bloquear',
     );
     if (!ok) return;

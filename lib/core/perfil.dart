@@ -4,7 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'config.dart';
 import 'navegar_stub.dart' if (dart.library.js_interop) 'navegar_web.dart';
-import 'util.dart' show auth;
+import 'util.dart' show auth, configRef;
 import 'widgets.dart';
 
 /// Perfil escolhido no menu de entrada do app único: barbearia, barbeiro ou cliente.
@@ -111,6 +111,15 @@ class _CoresPageState extends State<CoresPage> {
   void _aplicar() {
     _mudou = true;
     salvarCores(CoresUsuario(_destaque, _secundaria, _mescla));
+    _salvarNaEmpresa({'d': _destaque.toARGB32(), 's': _secundaria.toARGB32(), 'm': _mescla});
+  }
+
+  /// Dono da barbearia: as cores ficam gravadas na empresa (valem em todos os aparelhos dele).
+  void _salvarNaEmpresa(Map<String, dynamic>? cores) {
+    if (!mounted) return;
+    final cfg = ConfigScope.of(context);
+    if (!cfg.existe || cfg.donoUid == null || cfg.donoUid != auth.currentUser?.uid) return;
+    configRef.update({'coresApp': cores}).catchError((_) {});
   }
 
   @override
@@ -261,6 +270,7 @@ class _CoresPageState extends State<CoresPage> {
           onPressed: () async {
             _mudou = true;
             await salvarCores(null);
+            _salvarNaEmpresa(null);
             if (mounted) {
               setState(() {
                 _destaque = esquemasCores.first.$2;
@@ -326,7 +336,7 @@ class InfoPerfil {
 const infoPerfis = {
   Perfil.cliente: InfoPerfil(Icons.person_outline, Color(0xFF2F80ED), 'Cliente', 'Quero marcar meu corte ou barba.',
       ['Encontrar barbearias perto de mim', 'Agendar, remarcar e cancelar horários', 'Grátis']),
-  Perfil.barbearia: InfoPerfil(Icons.storefront, Color(0xFFF5B014), 'Barbearia', 'Dono da barbearia: agenda, caixa e gestão.',
+  Perfil.barbearia: InfoPerfil(Icons.storefront, Color(0xFFF5B014), 'Barbearia', 'Dono ou barbeiro da equipe: agenda, caixa e gestão.',
       ['Agenda da equipe, caixa e financeiro', 'Barbeiros, serviços, produtos e clientes', '30 dias grátis']),
   Perfil.barbeiro: InfoPerfil(Icons.content_cut, Color(0xFF2FAE5D), 'Sou barbeiro', 'Atendo em uma ou mais barbearias.',
       ['Minha agenda e meus atendimentos', 'Comissões e aluguel de cadeiras', 'Convite feito pela barbearia']),

@@ -22,7 +22,7 @@ import '../core/conta.dart';
 import '../core/pendentes.dart';
 import '../core/agenda_service.dart';
 import '../core/config.dart';
-import '../core/perfil.dart' show CoresPage, ItemTema, BotaoTema, BotaoTrocarPerfilDestaque, perfilAtual, escolherPerfil, sairDaConta;
+import '../core/perfil.dart' show BotaoTrocarPerfilDestaque, perfilAtual, escolherPerfil, sairDaConta;
 import '../core/planos.dart';
 import '../core/vinculos.dart';
 import '../core/demo.dart';
@@ -65,9 +65,14 @@ class ProGate extends StatelessWidget {
             if (!us.hasData || !us.data!.exists) return Carregando(texto: 'Preparando sua conta...', acao: sair);
             final dados = us.data!.data()!;
             final bid = str(dados['barbeariaId']);
-            // Acesso ao app só para cliente e barbearia (dono): o barbeiro da equipe não tem login próprio.
+            // App único, perfil "Barbeiro": área do barbeiro com todas as barbearias ligadas ao e-mail dele.
+            if (barbeiro) {
+              meuProfissionalId = null;
+              return const BarbeiroHub();
+            }
             // App único, perfil "Barbearia": só a barbearia de que este e-mail é dono.
-            if (appUnico || barbeiro) {
+            // O mesmo e-mail pode ser cliente e/ou barbeiro: isso não muda o que aparece aqui.
+            if (appUnico) {
               meuProfissionalId = null;
               return _BarbeariaDoDono(uid: user.uid, bidSalva: dados['role'] == 'dono' ? bid : '', sair: sair);
             }
@@ -121,8 +126,22 @@ class _BarbeariaDoDono extends StatelessWidget {
       builder: (c, s) {
         if (s.hasError) return Carregando(texto: 'Erro ao abrir sua barbearia.', acao: sair);
         if (!s.hasData) return const Carregando(texto: 'Procurando sua barbearia...');
-        // Sem barbearia própria: cadastro da barbearia (o barbeiro da equipe não tem acesso ao app).
-        if (s.data!.docs.isEmpty) return const CriarBarbeariaPage();
+        // Sem barbearia própria: barbeiro ligado a alguma barbearia abre a área do barbeiro
+        // (a opção "Sou barbeiro" saiu da escolha de perfil); senão, convite ou cadastro da barbearia.
+        if (s.data!.docs.isEmpty) {
+          return StreamBuilder<List<Vinculo>>(
+            stream: meusVinculos(),
+            builder: (c, v) {
+              if (v.hasError) return const _SemBarbearia();
+              if (!v.hasData) return const Carregando(texto: 'Procurando sua barbearia...');
+              if (v.data!.isNotEmpty) {
+                meuProfissionalId = null;
+                return const BarbeiroHub();
+              }
+              return const _SemBarbearia();
+            },
+          );
+        }
         final bid = s.data!.docs.first.id;
         // Guarda no cadastro para as próximas entradas (o e-mail continua podendo ser cliente/barbeiro).
         usersRef.doc(uid).set({'role': 'dono', 'barbeariaId': bid}, SetOptions(merge: true)).catchError((_) {});
@@ -323,25 +342,17 @@ class _ProShellState extends State<ProShell> {
       (null, 'Agendas', Icons.calendar_month, () => AgendaInicialPage(assinatura: _assinatura)),
       (null, 'Comandas', Icons.receipt_long_outlined, () => const ComandasPage()),
       (null, 'Caixa', Icons.attach_money, () => const CaixaPage()),
-      (null, 'Lembretes', Icons.notifications_none, () => const LembretesPage()),
-      (null, 'Atendimento', Icons.chat_bubble_outline, () => const ChatListaAdminPage()),
       ('GESTÃO', 'Barbeiros', Icons.groups_outlined, () => const EquipePage()),
       (null, 'Clientes', Icons.people_outline, () => const ClientesPage()),
-      (null, 'Recorrência de clientes', Icons.insights_outlined, () => const RecorrenciaPage()),
       (null, 'Gestão de pacotes', Icons.card_giftcard, () => const GestaoPacotesPage()),
       (null, 'Serviços', Icons.content_cut, () => const ServicosSoPage()),
       (null, 'Pacotes', Icons.card_giftcard, () => const PacotesPage()),
       (null, 'Produtos', Icons.sell_outlined, () => const ProdutosPage()),
       (null, 'Estoque', Icons.inventory_2_outlined, () => const EstoquePage()),
-      ('FINANCEIRO', 'Financeiro', Icons.event_note, () => const FluxoCaixaPage()),
-      (null, 'Contas a receber', Icons.download_for_offline_outlined, () => const FinanceiroPage(inicial: 0)),
-      (null, 'Contas a pagar', Icons.credit_card, () => const FinanceiroPage(inicial: 1)),
+      ('FINANCEIRO', 'Financeiro', Icons.account_balance_wallet_outlined, () => const FluxoCaixaPage()),
+      (null, 'Fechamento de comissões', Icons.price_check, () => const FechamentoComissoesPage()),
       (null, 'Relatório do contador', Icons.insert_chart_outlined, () => const FaturamentoPage()),
-      ('ESPAÇOS', 'Aluguel de Espaços', Icons.chair_outlined, () => const DonoCadeirasPage()),
-      ('AJUSTES', 'Horário de trabalho', Icons.schedule, () => const JornadaPage()),
-      (null, 'Bloquear agenda', Icons.block, () => const BloqueioAgendaPage()),
-      (null, 'Empresa', Icons.info_outline, () => const ConfigPage()),
-      (null, 'Cores do app', Icons.palette_outlined, () => const CoresPage()),
+      ('AJUSTES', 'Empresa', Icons.storefront_outlined, () => const ConfigPage()),
       (null, 'Assinatura', Icons.workspace_premium_outlined, () => AssinaturaProPage(servico: _assinatura)),
     ];
     if (_secao >= secoes.length) _secao = 0;
@@ -474,8 +485,6 @@ class _ProShellState extends State<ProShell> {
                         onPressed: () => setState(() => _secao = secoes.length - 1),
                       ),
                     ),
-                  const BotaoTema(),
-                  const SizedBox(width: 6),
                   OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(minimumSize: const Size(40, 42)),
                     onPressed: () async {
@@ -713,14 +722,9 @@ class InicioProPage extends StatelessWidget {
       ('Comandas', Icons.receipt_long, _azul, () => irPara(2)),
       ('Caixa', Icons.attach_money, _azul, () => irPara(3)),
       ('Estoque', Icons.inventory_2_outlined, _azul, () => abrirTelaAzul(context, 'Estoque', const EstoquePage())),
-      ('Contas a receber', Icons.download_for_offline_outlined, _verde, () => abrirTelaAzul(context, 'Contas a receber', const FinanceiroPage(inicial: 0))),
-      ('Contas a pagar', Icons.credit_card, _vermelho, () => abrirTelaAzul(context, 'Contas a pagar', const FinanceiroPage(inicial: 1))),
-      ('Financeiro', Icons.event_note, _azul, () => abrirTelaAzul(context, 'Calendário financeiro', const FluxoCaixaPage())),
-      ('Lembretes', Icons.notifications_none, _azul, () => abrirTelaAzul(context, 'Lembretes', const LembretesPage())),
+      ('Financeiro', Icons.account_balance_wallet_outlined, _azul, () => abrirTelaAzul(context, 'Financeiro', const FluxoCaixaPage())),
       ('Relatório do contador', Icons.insert_chart_outlined, _azul, () => abrirTelaAzul(context, 'Relatório do contador', const FaturamentoPage())),
-      ('Comissões', Icons.groups_outlined, _azul, () => abrirTelaAzul(context, 'Equipe e comissões', const EquipePage())),
-      ('Jornada dos barbeiros', Icons.schedule, _azul, () => abrirTelaAzul(context, 'Horário de trabalho', const JornadaPage())),
-      ('Bloquear agenda', Icons.block, _azul, () => abrirTelaAzul(context, 'Bloquear agenda', const BloqueioAgendaPage())),
+      ('Fechamento de comissões', Icons.price_check, _azul, () => abrirTelaAzul(context, 'Fechamento de comissões', const FechamentoComissoesPage())),
       ('Serviços e pacotes', Icons.content_cut, _azul, () => abrirTelaAzul(context, 'Serviços e pacotes', const ServicosPage())),
       ('Configurações', Icons.settings_outlined, _azul, () => irPara(4)),
     ];
@@ -829,9 +833,6 @@ class InicioProPage extends StatelessWidget {
           builder: (c, s) {
             final docs = (s.data?.docs ?? <Doc>[]).where((d) => d.data()['status'] != 'cancelado' && d.data()['tipo'] != 'bloqueio').toList();
             final deHoje = docs.where((d) => mesmoDia(toDate(d.data()['data'])!, hoje)).toList();
-            final amanha = hoje.add(const Duration(days: 1));
-            final pend = docs.where((d) =>
-                mesmoDia(toDate(d.data()['data'])!, amanha) && d.data()['status'] == 'agendado' && d.data()['confirmado'] != true).length;
             final indicadores = Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               child: Align(alignment: Alignment.centerLeft, child: ConstrainedBox(constraints: BoxConstraints(maxWidth: largo ? double.infinity : 760), child: IntrinsicHeight(
@@ -870,27 +871,15 @@ class InicioProPage extends StatelessWidget {
             );
             final alertas = <Widget>[
               AlertaEstoque(onTap: () => abrirTelaAzul(context, 'Estoque', const EstoquePage())),
-              if (pend > 0)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                  child: Material(
-                    color: tintVerde,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: tintVerde)),
-                    child: ListTile(
-                      onTap: () => abrirTelaAzul(context, 'Lembretes', const LembretesPage()),
-                      leading: const CircleAvatar(backgroundColor: Color(0xFF25D366), child: Icon(Icons.notifications, color: Colors.white)),
-                      title: Text('$pend lembrete(s) para enviar', style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF1D6B38))),
-                      subtitle: const Text('Clientes de amanhã ainda sem confirmação'),
-                    ),
-                  ),
-                ),
             ];
             if (!largo) {
-              return Column(children: [
-                _BarbeirosHoje(agendamentosHoje: deHoje),
+              // Celular: mesma organização do computador, uma coluna só
+              return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                _ProximosPorBarbeiro(agendamentosHoje: deHoje),
                 const _AgendaDoBarbeiroEmFoco(),
-                indicadores,
+                const _PacotesHojeCard(),
                 ...alertas,
+                const _MovimentoDoDia(),
               ]);
             }
             // Computador: próximos clientes de cada barbeiro em cima; embaixo a agenda do dia e, ao lado,
@@ -918,9 +907,9 @@ class InicioProPage extends StatelessWidget {
             if (faixaTeste != null) faixaTeste,
             saudacaoW,
             pendentes,
-            gradeAtalhos,
-            tituloSecao('Hoje na barbearia'),
             painel,
+            tituloSecao('Acesso rápido'),
+            gradeAtalhos,
           ]);
         }
         return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 28), children: [
@@ -1141,27 +1130,19 @@ class _MenuProPageState extends State<MenuProPage> {
           onTap: () => abrir('Assinatura', AssinaturaProPage(servico: widget.assinatura)),
         ),
         const _TituloMenu('Gestão'),
-        CartaoMenu(cor: const Color(0xFFC2412D), icone: Icons.groups_outlined, titulo: 'Barbeiros', subtitulo: 'Equipe, fotos, comissões e acessos', onTap: () => abrir('Barbeiros', const EquipePage())),
+        CartaoMenu(cor: const Color(0xFFC2412D), icone: Icons.groups_outlined, titulo: 'Barbeiros', subtitulo: 'Equipe, fotos, comissões e acesso dos barbeiros', onTap: () => abrir('Barbeiros', const EquipePage())),
         CartaoMenu(cor: const Color(0xFF1B4A7A), icone: Icons.people_outline, titulo: 'Clientes', subtitulo: 'Clientes da barbearia', onTap: () => abrir('Clientes', const ClientesPage())),
-        CartaoMenu(cor: const Color(0xFF7A3FB5), icone: Icons.insights_outlined, titulo: 'Recorrência de clientes', subtitulo: 'Quem volta, quem está sumindo e a fidelidade a cada barbeiro', onTap: () => abrir('Recorrência de clientes', const RecorrenciaPage())),
         CartaoMenu(cor: const Color(0xFFB8820A), icone: Icons.card_giftcard, titulo: 'Gestão de pacotes', subtitulo: 'Pacotes dos clientes, pagamentos pendentes, créditos usados e relatório', onTap: () => abrir('Gestão de pacotes', const GestaoPacotesPage())),
         CartaoMenu(cor: const Color(0xFF8FB33A), icone: Icons.content_cut, titulo: 'Serviços', subtitulo: 'Preço, duração e descrição', onTap: () => abrir('Serviços', const ServicosSoPage())),
         CartaoMenu(cor: const Color(0xFFD08A1E), icone: Icons.card_giftcard, titulo: 'Pacotes', subtitulo: 'Combos de serviços com condições', onTap: () => abrir('Pacotes', const PacotesPage())),
         CartaoMenu(cor: const Color(0xFF0E7C86), icone: Icons.sell_outlined, titulo: 'Produtos', subtitulo: 'Produtos à venda e materiais', onTap: () => abrir('Produtos', const ProdutosPage())),
         CartaoMenu(cor: const Color(0xFF1F6FBF), icone: Icons.inventory_2_outlined, titulo: 'Estoque', subtitulo: 'Nota fiscal, entrada manual e baixa de consumo', onTap: () => abrir('Estoque', const EstoquePage())),
         const _TituloMenu('Financeiro'),
-        CartaoMenu(cor: const Color(0xFF6B2FB5), icone: Icons.attach_money, titulo: 'Financeiro', subtitulo: 'Calendário financeiro, contas a pagar e a receber', onTap: () => abrir('Financeiro', const FluxoCaixaPage())),
+        CartaoMenu(cor: const Color(0xFF6B2FB5), icone: Icons.account_balance_wallet_outlined, titulo: 'Financeiro', subtitulo: 'Contas a pagar, contas a receber e visão consolidada', onTap: () => abrir('Financeiro', const FluxoCaixaPage())),
+        CartaoMenu(cor: const Color(0xFFC2412D), icone: Icons.price_check, titulo: 'Fechamento de comissões', subtitulo: 'Um valor consolidado por barbeiro e período', onTap: () => abrir('Fechamento de comissões', const FechamentoComissoesPage())),
         CartaoMenu(cor: const Color(0xFFD08A1E), icone: Icons.insert_chart_outlined, titulo: 'Relatório do contador', subtitulo: 'Recebimentos e despesas do mês', onTap: () => abrir('Relatório do contador', const FaturamentoPage())),
-        const _TituloMenu('Espaços'),
-        CartaoMenu(cor: const Color(0xFF0F9D9A), icone: Icons.chair_outlined, titulo: 'Aluguel de Espaços', subtitulo: 'Anuncie cadeiras e salas e aprove pedidos', onTap: () => abrir('Aluguel de Espaços', const DonoCadeirasPage())),
-        const _TituloMenu('Atendimento'),
-        CartaoMenu(cor: const Color(0xFF25A55A), icone: Icons.notifications_none, titulo: 'Lembretes', subtitulo: 'Confirme os horários pelo WhatsApp', onTap: () => abrir('Lembretes', const LembretesPage())),
-        CartaoMenu(cor: const Color(0xFF0E7C86), icone: Icons.chat_bubble_outline, titulo: 'Atendimento', subtitulo: 'Mensagens dos clientes pelo app', onTap: () => abrir('Atendimento', const ChatListaAdminPage())),
         const _TituloMenu('Ajustes'),
-        CartaoMenu(cor: const Color(0xFF2E5A2F), icone: Icons.schedule, titulo: 'Horário de trabalho', subtitulo: 'Jornada de cada barbeiro', onTap: () => abrir('Horário de trabalho', const JornadaPage())),
-        CartaoMenu(cor: const Color(0xFF3F3F46), icone: Icons.block, titulo: 'Bloquear agenda', subtitulo: 'Folga, férias ou compromisso', onTap: () => abrir('Bloquear agenda', const BloqueioAgendaPage())),
-        CartaoMenu(cor: const Color(0xFF3AA64C), icone: Icons.info_outline, titulo: 'Empresa', subtitulo: 'Nome, logo, endereço, horário e localização', onTap: () => abrir('Empresa', const ConfigPage())),
-        const ItemTema(),
+        CartaoMenu(cor: const Color(0xFF3AA64C), icone: Icons.storefront_outlined, titulo: 'Empresa', subtitulo: 'Dados, cores do app, horário de trabalho, bloqueios e recorrência', onTap: () => abrir('Empresa', const ConfigPage())),
         const ItensConta(),
         if (_admin)
           CartaoMenu(cor: const Color(0xFF3F3F46), icone: Icons.admin_panel_settings_outlined, titulo: 'Painel do administrador', subtitulo: 'Barbearias, testes, assinaturas e cortesias', onTap: () => abrir('Painel do administrador', const AdminSistemaPage())),
@@ -1475,7 +1456,7 @@ class _ProximosPorBarbeiroState extends State<_ProximosPorBarbeiro> {
               child: LayoutBuilder(builder: (context, box) {
                 const gap = 10.0;
                 final n = profs.length;
-                final w = ((box.maxWidth - gap * (n - 1)) / n).clamp(200.0, 300.0);
+                final w = box.maxWidth < 600 ? box.maxWidth * .82 : ((box.maxWidth - gap * (n - 1)) / n).clamp(220.0, 320.0);
                 final linha = Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   for (var i = 0; i < n; i++) ...[
                     if (i > 0) const SizedBox(width: gap),
@@ -1510,7 +1491,7 @@ class _ProximosPorBarbeiroState extends State<_ProximosPorBarbeiro> {
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Row(children: [
-            sel ? _AnelGoogle(child: AvatarProf(p.data(), raio: 34)) : Padding(padding: const EdgeInsets.all(5.5), child: AvatarProf(p.data(), raio: 34)),
+            sel ? _AnelGoogle(child: AvatarProf(p.data(), raio: 42)) : Padding(padding: const EdgeInsets.all(5.5), child: AvatarProf(p.data(), raio: 42)),
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

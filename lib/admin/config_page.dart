@@ -4,6 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../core/config.dart';
+import '../core/perfil.dart' show CoresPage;
+import '../pro/bloqueio_page.dart' show BloqueioAgendaPage;
+import '../pro/jornada_page.dart' show JornadaPage;
+import '../pro/pro_app.dart' show abrirTelaAzul;
+import '../pro/recorrencia_page.dart' show RecorrenciaPage;
 import '../core/localizacao.dart';
 import '../core/pagamento_app.dart';
 import '../core/whatsapp_config.dart';
@@ -133,6 +138,30 @@ class _ConfigPageState extends State<ConfigPage> {
         ]),
       ),
       const SizedBox(height: 16),
+      // Configurações centralizadas da empresa (valem só para esta barbearia)
+      Card(
+        margin: EdgeInsets.zero,
+        child: Column(children: [
+          for (final (icone, cor, titulo, sub, abrir) in <(IconData, Color, String, String, VoidCallback)>[
+            (Icons.palette_outlined, const Color(0xFF7A3FB5), 'Cores do app', 'Cor de destaque e cor secundária da empresa',
+                () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CoresPage()))),
+            (Icons.schedule, const Color(0xFF2E5A2F), 'Horário de trabalho', 'Jornada de cada barbeiro',
+                () => abrirTelaAzul(context, 'Horário de trabalho', const JornadaPage())),
+            (Icons.block, const Color(0xFF3F3F46), 'Bloqueio de agenda', 'Folga, férias ou compromisso',
+                () => abrirTelaAzul(context, 'Bloqueio de agenda', const BloqueioAgendaPage())),
+            (Icons.insights_outlined, const Color(0xFF1B4A7A), 'Recorrência de clientes', 'Quem volta, quem está sumindo e a fidelidade a cada barbeiro',
+                () => abrirTelaAzul(context, 'Recorrência de clientes', const RecorrenciaPage())),
+          ])
+            ListTile(
+              leading: CircleAvatar(backgroundColor: cor.withAlpha(30), child: Icon(icone, color: cor)),
+              title: Text(titulo, style: const TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: Text(sub),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: abrir,
+            ),
+        ]),
+      ),
+      const SizedBox(height: 12),
       Card(
         margin: EdgeInsets.zero,
         child: SwitchListTile(

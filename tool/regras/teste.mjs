@@ -215,7 +215,43 @@ await caso('E-mail removido do profissional: acesso acaba na hora', async () => 
   await assertFails(getDoc(doc(multi, 'barbearias/B3/agendamentos/M2')));
 });
 await caso('Valor da comissão NÃO pode ser alterado', () => assertFails(updateDoc(doc(dono, 'barbearias/B1/comissoes/K1'), { valor: 999 })));
-await caso('Dono marca a comissão como paga', () => assertSucceeds(updateDoc(doc(dono, 'barbearias/B1/comissoes/K1'), { pagaEm: serverTimestamp() })));
+await caso('Comissão NÃO pode ser marcada paga antes de entrar num fechamento', () =>
+  assertFails(updateDoc(doc(dono, 'barbearias/B1/comissoes/K1'), { pagaEm: serverTimestamp() })));
+await caso('Fechamento consolidado: fechamento + comissão na mesma gravação', async () => {
+  const b = writeBatch(dono);
+  b.set(doc(dono, 'barbearias/B1/fechamentos/F1'), { profissionalId: 'P3', profissionalNome: 'Marcos', valorComissao: 20, comissaoIds: ['K1'], pagoEm: null });
+  b.set(doc(dono, 'barbearias/B1/lancamentos/fech_F1'), { tipo: 'pagar', valor: 20, status: 'aberto', origem: 'fechamento', refId: 'F1' });
+  b.update(doc(dono, 'barbearias/B1/comissoes/K1'), { fechamentoId: 'F1' });
+  await assertSucceeds(b.commit());
+});
+await caso('Mesma comissão NÃO entra em um segundo fechamento', async () => {
+  const b = writeBatch(dono);
+  b.set(doc(dono, 'barbearias/B1/fechamentos/F2'), { profissionalId: 'P3', profissionalNome: 'Marcos', valorComissao: 20, comissaoIds: ['K1'], pagoEm: null });
+  b.update(doc(dono, 'barbearias/B1/comissoes/K1'), { fechamentoId: 'F2' });
+  await assertFails(b.commit());
+});
+await caso('Comissão NÃO entra em fechamento de outro barbeiro', async () => {
+  await env.withSecurityRulesDisabled(async (c) =>
+    setDoc(doc(c.firestore(), 'barbearias/B1/comissoes/K2'), { profissionalId: 'P3', valor: 10, valorBase: 20, pct: 50, fechamentoId: null }));
+  const b = writeBatch(dono);
+  b.set(doc(dono, 'barbearias/B1/fechamentos/F3'), { profissionalId: 'P1', profissionalNome: 'Outro', valorComissao: 10, pagoEm: null });
+  b.update(doc(dono, 'barbearias/B1/comissoes/K2'), { fechamentoId: 'F3' });
+  await assertFails(b.commit());
+});
+await caso('Comissão NÃO entra em fechamento que não existe', () =>
+  assertFails(updateDoc(doc(dono, 'barbearias/B1/comissoes/K2'), { fechamentoId: 'NAOEXISTE' })));
+await caso('Dono marca a comissão fechada como paga', () => assertSucceeds(updateDoc(doc(dono, 'barbearias/B1/comissoes/K1'), { pagaEm: serverTimestamp() })));
+await caso('Pagamento NÃO é registrado duas vezes', () =>
+  assertFails(updateDoc(doc(dono, 'barbearias/B1/comissoes/K1'), { pagaEm: Timestamp.fromMillis(Date.now() - 1000) })));
+await caso('Comissão fechada NÃO sai do fechamento', () => assertFails(updateDoc(doc(dono, 'barbearias/B1/comissoes/K1'), { fechamentoId: null })));
+await caso('Fechamento: só a data de pagamento muda', () => assertFails(updateDoc(doc(dono, 'barbearias/B1/fechamentos/F1'), { valorComissao: 1 })));
+await caso('Fechamento NÃO pode ser apagado', () => assertFails(deleteDoc(doc(dono, 'barbearias/B1/fechamentos/F1'))));
+await caso('Dono marca o fechamento como pago', () => assertSucceeds(updateDoc(doc(dono, 'barbearias/B1/fechamentos/F1'), { pagoEm: serverTimestamp() })));
+await caso('Barbeiro vê o próprio fechamento', () => assertSucceeds(getDoc(doc(multi, 'barbearias/B1/fechamentos/F1'))));
+await caso('Barbeiro NÃO vê fechamento de outro barbeiro', async () => {
+  await env.withSecurityRulesDisabled(async (c) => setDoc(doc(c.firestore(), 'barbearias/B1/fechamentos/F9'), { profissionalId: 'P1', valorComissao: 5 }));
+  await assertFails(getDoc(doc(multi, 'barbearias/B1/fechamentos/F9')));
+});
 
 // ---------- O.S., caixa e estoque ----------
 await env.withSecurityRulesDisabled(async (c) => {

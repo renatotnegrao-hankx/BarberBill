@@ -20,7 +20,7 @@ class EquipePage extends StatelessWidget {
       length: 3,
       child: Column(children: [
         TabBar(tabs: [Tab(text: 'Profissionais'), Tab(text: 'Fechamento'), Tab(text: 'Histórico')]),
-        Expanded(child: TabBarView(children: [_Profissionais(), _Fechamento(), _Historico()])),
+        Expanded(child: TabBarView(children: [_Profissionais(), FechamentoAbertas(), FechamentoHistorico()])),
       ]),
     );
   }
@@ -95,7 +95,7 @@ class _Profissionais extends StatelessWidget {
     bool ativo = m['ativo'] != false;
     String foto = str(m['fotoB64']);
     Future<void> escolher(ImageSource origem, void Function(void Function()) setS) async {
-      final img = await ImagePicker().pickImage(source: origem, maxWidth: 320, maxHeight: 320, imageQuality: 80);
+      final img = await ImagePicker().pickImage(source: origem, maxWidth: 480, maxHeight: 480, imageQuality: 85);
       if (img == null) return;
       final bytes = await img.readAsBytes();
       if (bytes.length > 300 * 1024) {
@@ -153,6 +153,12 @@ class _Profissionais extends StatelessWidget {
                     ajuda: 'Se preenchido, vale no lugar do %: cada serviço feito com crédito gera esse valor de comissão.'),
               ),
               espaco,
+              TextField(
+                controller: email,
+                keyboardType: TextInputType.emailAddress,
+                decoration: rotulo('E-mail de acesso ao app (opcional)',
+                    ajuda: 'O barbeiro cria a conta no BarberBills Pro com este e-mail e vê só a agenda e as comissões dele. Apague para tirar o acesso.'),
+              ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Ativo'),
@@ -242,7 +248,7 @@ class _Profissionais extends StatelessWidget {
       aviso(context, d == null ? 'Barbeiro cadastrado.' : 'Barbeiro atualizado.');
     }
     if (novoEmail.isNotEmpty && novoEmail != emailAntigo && context.mounted) {
-      aviso(context, 'Barbeiro salvo.');
+      aviso(context, 'Acesso liberado! Peça para ${nome.text.trim()} instalar o BarberBills Pro e criar a conta com $novoEmail.');
     }
   }
 
@@ -272,7 +278,7 @@ class _Profissionais extends StatelessWidget {
                       '${d.data()['comissaoPacoteValor'] != null ? '${brl(toDouble(d.data()['comissaoPacoteValor']))} por serviço de pacote' : (d.data()['comissaoPacotePct'] == null ? 'mesmo % em pacotes' : '${fmtNum(toDouble(d.data()['comissaoPacotePct']))}% em pacotes')}'
                       '${str(d.data()['pix']).isEmpty ? '' : ' • Pix: ${d.data()['pix']}'}'
                       '${d.data()['ativo'] == false ? ' • INATIVO' : ''}'
-                      ''),
+                      '${str(d.data()['email']).isEmpty ? '' : '\nAcesso ao app: ${d.data()['email']}'}'),
                   trailing: MenuCadastro(
                     nome: str(d.data()['nome']),
                     onEditar: () => _form(context, d),
@@ -283,7 +289,7 @@ class _Profissionais extends StatelessWidget {
               ),
             Padding(
               padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
-              child: Text('Toque no barbeiro para editar nome, foto, telefone, Pix e comissão (ou use ⋮ para excluir). '
+              child: Text('Toque no barbeiro para editar nome, foto, telefone, Pix, comissão e acesso ao app (ou use ⋮ para excluir). '
                   'A nova comissão vale para os próximos atendimentos; os já lançados não mudam.',
                   style: TextStyle(color: textoSuave, fontSize: 12)),
             ),
@@ -294,185 +300,303 @@ class _Profissionais extends StatelessWidget {
   }
 }
 
-class _Fechamento extends StatefulWidget {
-  const _Fechamento();
+/// Fechamento de comissões (menu Financeiro): uma obrigação por barbeiro e período, com o detalhe guardado.
+class FechamentoComissoesPage extends StatelessWidget {
+  const FechamentoComissoesPage({super.key});
   @override
-  State<_Fechamento> createState() => _FechamentoState();
+  Widget build(BuildContext context) {
+    return const DefaultTabController(
+      length: 2,
+      child: Column(children: [
+        TabBar(tabs: [Tab(text: 'A fechar'), Tab(text: 'Fechamentos e pagamentos')]),
+        Expanded(child: TabBarView(children: [FechamentoAbertas(), FechamentoHistorico()])),
+      ]),
+    );
+  }
 }
 
-class _FechamentoState extends State<_Fechamento> {
-  String? _profId;
+String _origemComissao(Map<String, dynamic> m) => switch (str(m['origem'])) {
+      'pacote' => 'Pacote',
+      'gorjeta' => 'Gorjeta',
+      'produto' => 'Produto',
+      _ => 'Serviço',
+    };
+
+/// Comissões ainda não fechadas, agrupadas por barbeiro (serviços avulsos + pacotes + gorjetas juntos).
+class FechamentoAbertas extends StatefulWidget {
+  const FechamentoAbertas({super.key});
+  @override
+  State<FechamentoAbertas> createState() => _FechamentoAbertasState();
+}
+
+class _FechamentoAbertasState extends State<FechamentoAbertas> {
   DateTime _ini = inicioMes(DateTime.now());
   DateTime _fim = inicioDia(DateTime.now());
   DateTime _venc = inicioDia(DateTime.now());
-  bool _salvando = false;
+  final Set<String> _abertos = {};
+  String? _salvando;
 
-  Future<void> _fechar(Doc prof, List<Doc> itens, double total) async {
+  /// Fecha numa transação: cada comissão é relida e só entra se ainda não estiver em nenhum fechamento.
+  /// Assim duas telas abertas (ou dois cliques) nunca fecham a mesma comissão duas vezes.
+  Future<void> _fechar(String profId, String nome, List<Doc> itens) async {
+    final total = r2(itens.fold<double>(0, (a, d) => a + toDouble(d.data()['valor'])));
     if (itens.isEmpty) return;
+    if (total <= 0) {
+      aviso(context, 'O total das comissões de $nome no período é ${brl(total)} — nada a pagar.');
+      return;
+    }
     final ok = await confirmar(
       context,
-      'Fechar ${itens.length} atendimento(s) de ${prof.data()['nome']} no total de ${brl(total)}?\n\n'
-      'Será lançado automaticamente em Contas a Pagar com vencimento em ${fmtData(_venc)}.',
+      'Fechar ${itens.length} comissão(ões) de $nome (${fmtData(_ini)} a ${fmtData(_fim)}) no total de ${brl(total)}?\n\n'
+      'Vira UMA conta a pagar em Contas a Pagar, com vencimento em ${fmtData(_venc)}. O detalhe de cada comissão fica guardado no fechamento.',
       ok: 'Fechar e lançar',
     );
-    if (!ok) return;
-    setState(() => _salvando = true);
+    if (!ok || !mounted) return;
+    setState(() => _salvando = profId);
     try {
-      final batch = db.batch();
       final fech = col('fechamentos').doc();
-      final lanc = col('lancamentos').doc();
-      final bruto = itens.fold<double>(0, (a, d) => a + toDouble(d.data()['valorBase']));
-      batch.set(fech, {
-        'profissionalId': prof.id,
-        'profissionalNome': prof.data()['nome'],
-        'periodoIni': Timestamp.fromDate(_ini),
-        'periodoFim': Timestamp.fromDate(_fim),
-        'qtdAtendimentos': itens.length,
-        'valorServicos': bruto,
-        'valorComissao': total,
-        'lancamentoId': lanc.id,
-        'criadoEm': FieldValue.serverTimestamp(),
+      final lanc = col('lancamentos').doc('fech_${fech.id}');
+      final usuario = str(auth.currentUser?.email);
+      final n = await db.runTransaction<int>((t) async {
+        final atuais = <DocumentSnapshot<Map<String, dynamic>>>[];
+        for (final d in itens) {
+          atuais.add(await t.get(d.reference));
+        }
+        final livres = atuais.where((x) => x.exists && x.data()!['fechamentoId'] == null && x.data()!['profissionalId'] == profId).toList();
+        if (livres.length != itens.length) {
+          throw Exception('Algumas comissões já entraram em outro fechamento. A lista foi atualizada; confira e feche de novo.');
+        }
+        double soma(bool Function(Map<String, dynamic>) f) => r2(livres.where((x) => f(x.data()!)).fold<double>(0, (a, x) => a + toDouble(x.data()!['valor'])));
+        final valor = soma((_) => true);
+        final bruto = r2(livres.fold<double>(0, (a, x) => a + toDouble(x.data()!['valorBase'])));
+        t.set(fech, {
+          'profissionalId': profId,
+          'profissionalNome': nome,
+          'periodoIni': Timestamp.fromDate(_ini),
+          'periodoFim': Timestamp.fromDate(_fim),
+          'qtdAtendimentos': livres.length,
+          'qtdPacote': livres.where((x) => x.data()!['origem'] == 'pacote').length,
+          'valorServicos': bruto,
+          'valorComissao': valor,
+          'valorPacote': soma((m) => m['origem'] == 'pacote'),
+          'valorAvulso': soma((m) => m['origem'] != 'pacote'),
+          'comissaoIds': [for (final x in livres) x.id],
+          'lancamentoId': lanc.id,
+          'vencimento': Timestamp.fromDate(_venc),
+          'pagoEm': null,
+          'criadoPor': usuario,
+          'criadoEm': FieldValue.serverTimestamp(),
+        });
+        t.set(lanc, {
+          'tipo': 'pagar',
+          'descricao': 'Comissão $nome (${fmtData(_ini)} a ${fmtData(_fim)})',
+          'categoria': 'Comissões de terceiros',
+          'fornecedor': nome,
+          'profissionalId': profId,
+          'valor': valor,
+          'vencimento': Timestamp.fromDate(_venc),
+          'status': 'aberto',
+          'dataPagamento': null,
+          'origem': 'fechamento',
+          'refId': fech.id,
+          'criadoPor': usuario,
+          'criadoEm': FieldValue.serverTimestamp(),
+        });
+        for (final x in livres) {
+          t.update(x.reference, {'fechamentoId': fech.id});
+        }
+        return livres.length;
       });
-      batch.set(lanc, {
-        'tipo': 'pagar',
-        'descricao': 'Comissão ${prof.data()['nome']} (${fmtData(_ini)} a ${fmtData(_fim)})',
-        'categoria': 'Comissões de terceiros',
-        'fornecedor': prof.data()['nome'],
-        'valor': total,
-        'vencimento': Timestamp.fromDate(_venc),
-        'status': 'aberto',
-        'dataPagamento': null,
-        'origem': 'fechamento',
-        'refId': fech.id,
-        'criadoEm': FieldValue.serverTimestamp(),
-      });
-      for (final d in itens) {
-        batch.update(d.reference, {'fechamentoId': fech.id});
-      }
-      await batch.commit();
-      if (mounted) aviso(context, 'Fechamento feito e lançado em Contas a Pagar.');
+      if (mounted) aviso(context, 'Fechamento de $nome feito: $n comissão(ões), ${brl(total)} em Contas a Pagar.');
     } catch (e) {
-      if (mounted) aviso(context, 'Erro: $e');
+      if (mounted) aviso(context, e.toString().replaceFirst('Exception: ', ''));
     } finally {
-      if (mounted) setState(() => _salvando = false);
+      if (mounted) setState(() => _salvando = null);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final limite = _fim.add(const Duration(days: 1));
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-      stream: col('profissionais').orderBy('nome').snapshots(),
-      builder: (c, ps) {
-        final profs = ps.data?.docs ?? <Doc>[];
-        return ListView(padding: paddingFormulario(context), children: [
-          DropdownButtonFormField<String>(
-            initialValue: _profId,
-            isExpanded: true,
-            decoration: rotulo('Profissional'),
-            items: [for (final p in profs) DropdownMenuItem(value: p.id, child: Text(str(p.data()['nome'])))],
-            onChanged: (v) => setState(() => _profId = v),
-          ),
-          espaco,
-          Row(children: [
-            Expanded(child: CampoData(rotulo: 'De', data: _ini, onChanged: (d) => setState(() => _ini = inicioDia(d)))),
-            const SizedBox(width: 8),
-            Expanded(child: CampoData(rotulo: 'Até', data: _fim, onChanged: (d) => setState(() => _fim = inicioDia(d)))),
-          ]),
-          espaco,
-          CampoData(rotulo: 'Vencimento do pagamento', data: _venc, onChanged: (d) => setState(() => _venc = inicioDia(d))),
-          espaco,
-          if (_profId == null)
-            const Vazio('Escolha o profissional para ver as comissões em aberto.', icone: Icons.payments)
-          else
-            StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-              stream: col('comissoes').where('profissionalId', isEqualTo: _profId).snapshots(),
-              builder: (c, s) {
-                if (s.hasError) return ErroTela(s.error);
-                if (!s.hasData) return const Center(child: CircularProgressIndicator());
-                final limite = _fim.add(const Duration(days: 1));
-                final itens = s.data!.docs.where((d) {
-                  final m = d.data();
-                  final dt = toDate(m['data']);
-                  return (m['fechamentoId'] == null) &&
-                      dt != null &&
-                      !dt.isBefore(_ini) &&
-                      dt.isBefore(limite);
-                }).toList()
-                  ..sort((a, b) => toDate(a.data()['data'])!.compareTo(toDate(b.data()['data'])!));
-                final total = itens.fold<double>(0, (a, d) => a + toDouble(d.data()['valor']));
-                // comissões de serviço de pacote: já nascem em Contas a Pagar (uma por crédito usado), fora do fechamento
-                final dePacote = s.data!.docs.where((d) {
-                  final m = d.data();
-                  final dt = toDate(m['data']);
-                  return m['origem'] == 'pacote' && dt != null && !dt.isBefore(_ini) && dt.isBefore(limite);
-                }).toList()
-                  ..sort((a, b) => toDate(a.data()['data'])!.compareTo(toDate(b.data()['data'])!));
-                final totalPacote = dePacote.fold<double>(0, (a, d) => a + toDouble(d.data()['valor']));
-                final prof = primeiroOuNulo(profs.where((p) => p.id == _profId));
-                return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  Indicador(titulo: 'Comissão a pagar (${itens.length} itens)', valor: brl(total), icone: Icons.payments),
-                  for (final d in itens)
-                    ListTile(
-                      dense: true,
-                      title: Text('${fmtDataHora(toDate(d.data()['data'])!)} • ${d.data()['descricao']}'),
-                      subtitle: Text('Base ${brl(toDouble(d.data()['valorBase']))} • ${fmtNum(toDouble(d.data()['pct']))}%'),
-                      trailing: Text(brl(toDouble(d.data()['valor']))),
-                    ),
-                  const SizedBox(height: 12),
-                  FilledButton.icon(
-                    onPressed: (_salvando || itens.isEmpty || prof == null) ? null : () => _fechar(prof, itens, total),
-                    icon: const Icon(Icons.lock),
-                    label: const Text('Fechar e lançar em Contas a Pagar'),
+      stream: col('comissoes').where('fechamentoId', isNull: true).snapshots(),
+      builder: (c, s) {
+        if (s.hasError) return ErroTela(s.error);
+        if (!s.hasData) return const Center(child: CircularProgressIndicator());
+        bool noPeriodo(Doc d) {
+          final dt = toDate(d.data()['data']);
+          return dt != null && !dt.isBefore(_ini) && dt.isBefore(limite);
+        }
+
+        final abertas = s.data!.docs.where((d) => str(d.data()['profissionalId']).isNotEmpty).toList();
+        final antes = abertas.where((d) => (toDate(d.data()['data']) ?? DateTime.now()).isBefore(_ini)).toList();
+        final porProf = <String, List<Doc>>{};
+        for (final d in abertas.where(noPeriodo)) {
+          porProf.putIfAbsent(str(d.data()['profissionalId']), () => []).add(d);
+        }
+        for (final l in porProf.values) {
+          l.sort((a, b) => (toDate(a.data()['data']) ?? DateTime(2000)).compareTo(toDate(b.data()['data']) ?? DateTime(2000)));
+        }
+        final ordem = porProf.keys.toList()
+          ..sort((a, b) => str(porProf[a]!.first.data()['profissionalNome']).compareTo(str(porProf[b]!.first.data()['profissionalNome'])));
+        final totalGeral = r2(porProf.values.expand((l) => l).fold<double>(0, (a, d) => a + toDouble(d.data()['valor'])));
+
+        Widget cartao(String pid) {
+          final itens = porProf[pid]!;
+          final nome = str(itens.first.data()['profissionalNome']);
+          double soma(bool Function(Map<String, dynamic>) f) => r2(itens.where((d) => f(d.data())).fold<double>(0, (a, d) => a + toDouble(d.data()['valor'])));
+          final total = soma((_) => true);
+          final pac = soma((m) => m['origem'] == 'pacote');
+          final aberto = _abertos.contains(pid);
+          return Card(
+            margin: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              ListTile(
+                leading: AvatarProf({'nome': nome}, raio: 20),
+                title: Text(nome, style: const TextStyle(fontWeight: FontWeight.w800)),
+                subtitle: Text('${itens.length} comissão(ões) • serviços ${brl(r2(total - pac))} • pacotes ${brl(pac)}'),
+                trailing: Text(brl(total), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+                onTap: () => setState(() => aberto ? _abertos.remove(pid) : _abertos.add(pid)),
+              ),
+              if (aberto)
+                for (final d in itens)
+                  ListTile(
+                    dense: true,
+                    visualDensity: VisualDensity.compact,
+                    title: Text(str(d.data()['descricao']), maxLines: 1, overflow: TextOverflow.ellipsis),
+                    subtitle: Text('${fmtDataHora(toDate(d.data()['data'])!)} • ${_origemComissao(d.data())} • '
+                        'base ${brl(toDouble(d.data()['valorBase']))} • ${fmtNum(toDouble(d.data()['pct']))}%'),
+                    trailing: Text(brl(toDouble(d.data()['valor'])), style: TextStyle(color: toDouble(d.data()['valor']) < 0 ? vermelho : null)),
                   ),
-                  if (dePacote.isNotEmpty) ...[
-                    const SizedBox(height: 20),
-                    Indicador(titulo: 'Comissão de pacotes no período (${dePacote.length})', valor: brl(totalPacote), icone: Icons.card_giftcard),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: Text('Já lançadas em Contas a Pagar, uma por crédito usado (não entram no fechamento acima).',
-                          style: TextStyle(color: textoSuave, fontSize: 12)),
-                    ),
-                    for (final d in dePacote)
-                      ListTile(
-                        dense: true,
-                        title: Text('${fmtDataHora(toDate(d.data()['data'])!)} • ${d.data()['descricao']}'),
-                        subtitle: Text('Crédito ${brl(toDouble(d.data()['valorBase']))} • ${fmtNum(toDouble(d.data()['pct']))}%'),
-                        trailing: Text(brl(toDouble(d.data()['valor']))),
-                      ),
-                  ],
-                ]);
-              },
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                child: Row(children: [
+                  TextButton(
+                    onPressed: () => setState(() => aberto ? _abertos.remove(pid) : _abertos.add(pid)),
+                    child: Text(aberto ? 'Esconder detalhes' : 'Ver detalhes'),
+                  ),
+                  const Spacer(),
+                  FilledButton.icon(
+                    onPressed: _salvando != null ? null : () => _fechar(pid, nome, itens),
+                    icon: _salvando == pid ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.lock, size: 18),
+                    label: const Text('Fechar e lançar'),
+                  ),
+                ]),
+              ),
+            ]),
+          );
+        }
+
+        return ListView(padding: const EdgeInsets.only(bottom: 30), children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+            child: Wrap(spacing: 8, runSpacing: 8, children: [
+              SizedBox(width: 170, child: CampoData(rotulo: 'De', data: _ini, onChanged: (d) => setState(() => _ini = inicioDia(d)))),
+              SizedBox(width: 170, child: CampoData(rotulo: 'Até', data: _fim, onChanged: (d) => setState(() => _fim = inicioDia(d)))),
+              SizedBox(width: 210, child: CampoData(rotulo: 'Vencimento do pagamento', data: _venc, onChanged: (d) => setState(() => _venc = inicioDia(d)))),
+            ]),
+          ),
+          if (antes.isNotEmpty)
+            Card(
+              color: tintAmarelo,
+              margin: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+              child: ListTile(
+                leading: const Icon(Icons.warning_amber, color: laranja),
+                title: Text('${antes.length} comissão(ões) em aberto de antes de ${fmtData(_ini)}'),
+                subtitle: const Text('Toque para incluir no período.'),
+                onTap: () => setState(() => _ini = inicioDia(antes.map((d) => toDate(d.data()['data']) ?? _ini).reduce((a, b) => a.isBefore(b) ? a : b))),
+              ),
             ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+            child: Indicador(titulo: 'Total a fechar no período (${ordem.length} barbeiro(s))', valor: brl(totalGeral), icone: Icons.payments),
+          ),
+          if (ordem.isEmpty) const Vazio('Nenhuma comissão em aberto neste período.', icone: Icons.task_alt),
+          for (final pid in ordem) cartao(pid),
         ]);
       },
     );
   }
 }
 
-class _Historico extends StatelessWidget {
-  const _Historico();
+/// Fechamentos feitos (nunca apagados): pagos e pendentes, com o detalhe das comissões de cada um.
+class FechamentoHistorico extends StatefulWidget {
+  const FechamentoHistorico({super.key});
+  @override
+  State<FechamentoHistorico> createState() => _FechamentoHistoricoState();
+}
+
+class _FechamentoHistoricoState extends State<FechamentoHistorico> {
+  String? _aberto;
+  String _filtro = 'todos';
 
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-      stream: col('fechamentos').orderBy('criadoEm', descending: true).limit(100).snapshots(),
+      stream: col('fechamentos').orderBy('criadoEm', descending: true).limit(200).snapshots(),
       builder: (c, s) {
         if (s.hasError) return ErroTela(s.error);
         if (!s.hasData) return const Center(child: CircularProgressIndicator());
-        final docs = s.data!.docs;
-        if (docs.isEmpty) return const Vazio('Nenhum fechamento ainda.', icone: Icons.history);
-        return ListView(children: [
-          for (final d in docs)
-            Card(
-              child: ListTile(
-                title: Text(str(d.data()['profissionalNome'])),
-                subtitle: Text('${fmtData(toDate(d.data()['periodoIni'])!)} a ${fmtData(toDate(d.data()['periodoFim'])!)}'
-                    ' • ${toInt(d.data()['qtdAtendimentos'])} atendimentos'),
-                trailing: Text(brl(toDouble(d.data()['valorComissao'])), style: const TextStyle(fontWeight: FontWeight.bold)),
-              ),
-            ),
+        final docs = s.data!.docs.where((d) {
+          final pago = d.data()['pagoEm'] != null;
+          return _filtro == 'todos' || (_filtro == 'pagos') == pago;
+        }).toList();
+        return ListView(padding: const EdgeInsets.only(bottom: 30), children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+            child: Wrap(spacing: 6, children: [
+              for (final f in const [('todos', 'Todos'), ('pendentes', 'A pagar'), ('pagos', 'Pagos')])
+                ChoiceChip(label: Text(f.$2), selected: _filtro == f.$1, onSelected: (_) => setState(() => _filtro = f.$1)),
+            ]),
+          ),
+          if (docs.isEmpty) const Vazio('Nenhum fechamento aqui.', icone: Icons.history),
+          for (final d in docs) _linha(d),
         ]);
       },
+    );
+  }
+
+  Widget _linha(Doc d) {
+    final m = d.data();
+    final pago = m['pagoEm'] != null;
+    final aberto = _aberto == d.id;
+    return Card(
+      margin: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        ListTile(
+          onTap: () => setState(() => _aberto = aberto ? null : d.id),
+          title: Text(str(m['profissionalNome']), style: const TextStyle(fontWeight: FontWeight.w700)),
+          subtitle: Text('${fmtData(toDate(m['periodoIni']) ?? DateTime.now())} a ${fmtData(toDate(m['periodoFim']) ?? DateTime.now())}'
+              ' • ${toInt(m['qtdAtendimentos'])} comissão(ões)'
+              '${m['valorPacote'] != null ? ' • pacotes ${brl(toDouble(m['valorPacote']))}' : ''}'
+              '\n${pago ? 'Pago em ${fmtData(toDate(m['pagoEm'])!)}' : 'A pagar${toDate(m['vencimento']) != null ? ' — vence ${fmtData(toDate(m['vencimento'])!)}' : ''}'}'),
+          isThreeLine: true,
+          trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Text(brl(toDouble(m['valorComissao'])), style: const TextStyle(fontWeight: FontWeight.w900)),
+            Text(pago ? 'Pago' : 'A pagar', style: TextStyle(color: pago ? verdeOk : laranja, fontWeight: FontWeight.w700, fontSize: 12)),
+          ]),
+        ),
+        if (aberto)
+          StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+            stream: col('comissoes').where('fechamentoId', isEqualTo: d.id).snapshots(),
+            builder: (c, s) {
+              final l = (s.data?.docs ?? <Doc>[])
+                ..sort((a, b) => (toDate(a.data()['data']) ?? DateTime(2000)).compareTo(toDate(b.data()['data']) ?? DateTime(2000)));
+              if (!s.hasData) return const Padding(padding: EdgeInsets.all(12), child: LinearProgressIndicator());
+              return Column(children: [
+                for (final x in l)
+                  ListTile(
+                    dense: true,
+                    visualDensity: VisualDensity.compact,
+                    title: Text(str(x.data()['descricao']), maxLines: 1, overflow: TextOverflow.ellipsis),
+                    subtitle: Text('${fmtDataHora(toDate(x.data()['data'])!)} • ${_origemComissao(x.data())} • ${fmtNum(toDouble(x.data()['pct']))}%'),
+                    trailing: Text(brl(toDouble(x.data()['valor']))),
+                  ),
+                const SizedBox(height: 6),
+              ]);
+            },
+          ),
+      ]),
     );
   }
 }
