@@ -336,6 +336,7 @@ class AgendaService {
     };
     if (status == 'confirmado') {
       dados['confirmado'] = true;
+      dados['confirmadoEm'] = FieldValue.serverTimestamp();
     } else {
       dados['status'] = status;
     }

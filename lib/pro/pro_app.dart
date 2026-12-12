@@ -893,25 +893,23 @@ class InicioProPage extends StatelessWidget {
                 ...alertas,
               ]);
             }
-            return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(
-                flex: 3,
-                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  _BarbeirosHoje(agendamentosHoje: deHoje),
-                  const _AgendaDoBarbeiroEmFoco(),
-                ]),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                flex: 2,
-                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  tituloSecao('Resumo do dia'),
-                  indicadores,
-                  ...alertas,
-                  tituloSecao('Acesso rápido'),
-                  gradeAtalhos,
-                ]),
-              ),
+            // Computador: próximos clientes de cada barbeiro em cima; embaixo a agenda do dia e, ao lado,
+            // vendas de pacotes, avisos e o movimento do dia (novos agendamentos e confirmações).
+            return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              _ProximosPorBarbeiro(agendamentosHoje: deHoje),
+              const SizedBox(height: 6),
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Expanded(flex: 3, child: _AgendaDoBarbeiroEmFoco()),
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 2,
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    const _PacotesHojeCard(),
+                    ...alertas,
+                    const _MovimentoDoDia(),
+                  ]),
+                ),
+              ]),
             ]);
           },
         );
@@ -1419,6 +1417,262 @@ class ProximoClienteCard extends StatelessWidget {
           ]),
         );
       },
+    );
+  }
+}
+
+
+/// Início no computador: um cartão por barbeiro com a foto grande e o próximo cliente dele.
+/// Tocar no cartão escolhe o barbeiro da agenda logo abaixo.
+class _ProximosPorBarbeiro extends StatefulWidget {
+  final List<Doc> agendamentosHoje;
+  const _ProximosPorBarbeiro({required this.agendamentosHoje});
+  @override
+  State<_ProximosPorBarbeiro> createState() => _ProximosPorBarbeiroState();
+}
+
+class _ProximosPorBarbeiroState extends State<_ProximosPorBarbeiro> {
+  void _mudou() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    barbeiroEmFoco.addListener(_mudou);
+  }
+
+  @override
+  void dispose() {
+    barbeiroEmFoco.removeListener(_mudou);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final agora = DateTime.now();
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: col('profissionais').orderBy('nome').snapshots(),
+      builder: (c, sp) {
+        final profs = (sp.data?.docs ?? <Doc>[]).where((d) => d.data()['ativo'] != false).toList();
+        if (profs.isEmpty) return const SizedBox();
+        final idFoco = profs.any((p) => p.id == barbeiroEmFoco.value) ? barbeiroEmFoco.value! : profs.first.id;
+        if (barbeiroEmFoco.value != idFoco) {
+          WidgetsBinding.instance.addPostFrameCallback((_) => barbeiroEmFoco.value = idFoco);
+        }
+        return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: agendamentosQ()
+              .where('data', isGreaterThanOrEqualTo: Timestamp.fromDate(agora.subtract(const Duration(minutes: 1))))
+              .orderBy('data')
+              .limit(400)
+              .snapshots(),
+          builder: (c, sa) {
+            final futuros = (sa.data?.docs ?? <Doc>[])
+                .where((d) => d.data()['tipo'] != 'bloqueio' && d.data()['status'] == 'agendado' && toDate(d.data()['data'])!.isAfter(agora))
+                .toList();
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+              child: LayoutBuilder(builder: (context, box) {
+                const gap = 10.0;
+                final n = profs.length;
+                final w = ((box.maxWidth - gap * (n - 1)) / n).clamp(200.0, 300.0);
+                final linha = Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  for (var i = 0; i < n; i++) ...[
+                    if (i > 0) const SizedBox(width: gap),
+                    SizedBox(width: w, child: _cartao(profs[i], i, profs[i].id == idFoco, futuros, agora)),
+                  ],
+                ]);
+                final cabe = w * n + gap * (n - 1) <= box.maxWidth + .5;
+                return cabe ? linha : SingleChildScrollView(scrollDirection: Axis.horizontal, child: linha);
+              }),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _cartao(Doc p, int i, bool sel, List<Doc> futuros, DateTime agora) {
+    final (fundo, forte) = _coresGoogle[i % _coresGoogle.length];
+    final hoje = widget.agendamentosHoje.where((a) => a.data()['profissionalId'] == p.id).toList();
+    final prox = primeiroOuNulo(futuros.where((a) => a.data()['profissionalId'] == p.id));
+    String quando(DateTime d) {
+      final dd = inicioDia(d).difference(inicioDia(agora)).inDays;
+      return '${dd == 0 ? 'Hoje' : (dd == 1 ? 'Amanhã' : '${fmtDiaSemana(d)} ${fmtDataCurta(d)}')} às ${fmtHora(d)}';
+    }
+
+    return Material(
+      color: sel ? fundo : superficie,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: sel ? forte : linhaCor, width: sel ? 2 : 1)),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: () => barbeiroEmFoco.value = p.id,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(children: [
+            sel ? _AnelGoogle(child: AvatarProf(p.data(), raio: 34)) : Padding(padding: const EdgeInsets.all(5.5), child: AvatarProf(p.data(), raio: 34)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(str(p.data()['nome']), maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15.5, color: sel ? forte : textoApp)),
+                Text('${hoje.length} atendimento(s) hoje', style: TextStyle(color: textoSuave, fontSize: 12)),
+                const SizedBox(height: 6),
+                if (prox == null)
+                  const Text('Sem próximo cliente', style: TextStyle(color: verdeOk, fontWeight: FontWeight.w700, fontSize: 13))
+                else ...[
+                  Text('Próximo: ${str(prox.data()['clienteNome'])}', maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5)),
+                  Text('${quando(toDate(prox.data()['data'])!)} • ${str(prox.data()['servicoNome'])}', maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: azulAcao, fontWeight: FontWeight.w700, fontSize: 12.5)),
+                ],
+              ]),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// Aviso de vendas de pacotes no Início: vendidos hoje e pedidos do app esperando pagamento.
+class _PacotesHojeCard extends StatelessWidget {
+  const _PacotesHojeCard();
+  @override
+  Widget build(BuildContext context) {
+    final hoje = inicioDia(DateTime.now());
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: col('pacote_movs').where('data', isGreaterThanOrEqualTo: Timestamp.fromDate(hoje)).snapshots(),
+      builder: (c, sm) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: col('pacotes_vendidos').where('status', isEqualTo: 'pendente').snapshots(),
+        builder: (c, sp) {
+          final vendas = (sm.data?.docs ?? <Doc>[]).where((d) => d.data()['tipo'] == 'venda').toList();
+          final usos = (sm.data?.docs ?? <Doc>[]).where((d) => d.data()['tipo'] == 'consumo').fold<int>(0, (a, d) => a + toInt(d.data()['creditos']));
+          final total = vendas.fold<double>(0, (a, d) => a + toDouble(d.data()['valorVenda']));
+          final pend = sp.data?.docs ?? <Doc>[];
+          final cor = pend.isNotEmpty ? laranja : const Color(0xFFB8820A);
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+            child: Material(
+              color: cor.withAlpha(22),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: cor.withAlpha(120))),
+              child: ListTile(
+                onTap: () => abrirTelaAzul(context, 'Gestão de pacotes', const GestaoPacotesPage()),
+                leading: CircleAvatar(backgroundColor: cor, child: const Icon(Icons.card_giftcard, color: Colors.white)),
+                title: Text(
+                  vendas.isEmpty ? 'Nenhum pacote vendido hoje' : '${vendas.length} pacote(s) vendido(s) hoje • ${brl(total)}',
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+                subtitle: Text([
+                  if (pend.isNotEmpty) '${pend.length} pedido(s) do app aguardando pagamento',
+                  '$usos crédito(s) usado(s) hoje',
+                ].join(' • ')),
+                trailing: const Icon(Icons.chevron_right),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Movimento do dia: novos agendamentos e confirmações, o mais recente em cima, com o barbeiro.
+/// Só mostra o que aconteceu hoje (no dia seguinte começa vazia).
+class _MovimentoDoDia extends StatelessWidget {
+  const _MovimentoDoDia();
+  @override
+  Widget build(BuildContext context) {
+    final hoje = Timestamp.fromDate(inicioDia(DateTime.now()));
+    Stream<QuerySnapshot<Map<String, dynamic>>> desde(String campo) => col('agendamentos').where(campo, isGreaterThanOrEqualTo: hoje).snapshots();
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: desde('criadoEm'),
+      builder: (c, s1) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: desde('respondidoEm'),
+        builder: (c, s2) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: desde('confirmadoEm'),
+          builder: (c, s3) {
+            final eventos = <(DateTime, String, Map<String, dynamic>)>[];
+            final novos = (s1.data?.docs ?? <Doc>[]).where((d) => d.data()['tipo'] != 'bloqueio').toList();
+            for (final d in novos) {
+              final t = toDate(d.data()['criadoEm']);
+              if (t != null) eventos.add((t, 'novo', d.data()));
+            }
+            for (final d in s2.data?.docs ?? <Doc>[]) {
+              final t = toDate(d.data()['respondidoEm']);
+              if (t != null) eventos.add((t, d.data()['resposta'] == 'recusado' ? 'recusado' : 'confirmado', d.data()));
+            }
+            for (final d in s3.data?.docs ?? <Doc>[]) {
+              final t = toDate(d.data()['confirmadoEm']);
+              if (t != null && toDate(d.data()['respondidoEm']) == null) eventos.add((t, 'confirmado', d.data()));
+            }
+            eventos.sort((a, b) => b.$1.compareTo(a.$1));
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+              child: Container(
+                decoration: BoxDecoration(color: superficie, borderRadius: BorderRadius.circular(16), border: Border.all(color: linhaCor)),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
+                    child: Row(children: [
+                      const Expanded(child: Text('Movimento de hoje', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15))),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                        decoration: BoxDecoration(color: azulAcao.withAlpha(28), borderRadius: BorderRadius.circular(20)),
+                        child: Text('${novos.length} agendamento(s) hoje',
+                            style: TextStyle(color: azulAcao, fontWeight: FontWeight.w800, fontSize: 12)),
+                      ),
+                    ]),
+                  ),
+                  if (eventos.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
+                      child: Text('Nenhum agendamento ou confirmação hoje. Aparecem aqui assim que acontecerem.', style: TextStyle(color: textoSuave)),
+                    ),
+                  for (final e in eventos.take(30)) ...[
+                    Divider(height: 1, color: linhaCor),
+                    _linha(e.$1, e.$2, e.$3),
+                  ],
+                  const SizedBox(height: 4),
+                ]),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _linha(DateTime quando, String tipo, Map<String, dynamic> m) {
+    final (cor, icone, rotulo) = switch (tipo) {
+      'confirmado' => (verdeOk, Icons.check_circle, 'Confirmou'),
+      'recusado' => (vermelho, Icons.cancel, 'Recusado'),
+      _ => (azulAcao, Icons.event_available, 'Agendou'),
+    };
+    final horario = toDate(m['data']);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      child: Row(children: [
+        Icon(icone, color: cor, size: 20),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('$rotulo: ${str(m['clienteNome']).isEmpty ? 'Cliente' : str(m['clienteNome'])}',
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5)),
+            Text(
+              [
+                if (str(m['profissionalNome']).isNotEmpty) str(m['profissionalNome']),
+                if (str(m['servicoNome']).isNotEmpty) str(m['servicoNome']),
+                if (horario != null) '${fmtDataCurta(horario)} às ${fmtHora(horario)}',
+              ].join(' • '),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: textoSuave, fontSize: 12.5),
+            ),
+          ]),
+        ),
+        Text(fmtHora(quando), style: TextStyle(color: textoSuave, fontSize: 12, fontWeight: FontWeight.w700)),
+      ]),
     );
   }
 }
