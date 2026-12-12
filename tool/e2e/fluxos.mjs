@@ -603,6 +603,7 @@ try {
   confere('Recalcular comissões zeradas: histórico original intacto, ajuste registrado à parte', ajz.exists && (await db.doc('barbearias/BT/pacote_movs/os_OSZ_1').get()).data().comissao === 0);
   await foto(pz, 'gestao-recalcular-comissoes');
   // Fechamento consolidado: todas as comissões abertas do Rafael (avulsas + pacote) viram UMA conta a pagar
+  await toque(pz, 'Voltar', { exato: true, ultimo: true, semRolar: true, espera: 1500 });
   await toque(pz, 'Menu', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
   if (await toque(pz, 'Fechamento de comissões', { espera: 4000 })) {
     // período amplo para pegar tudo do teste
@@ -664,7 +665,13 @@ try {
     confere('Barbeiro: recusa com motivo (horário liberado)', c1.data().status === 'recusado' && c1.data().motivoRecusa === 'Imprevisto pessoal');
   } else confere('Barbeiro: opção Recusar atendimento', false);
   await toque(p, 'Financeiro', { exato: true, ultimo: true, semRolar: true, espera: 4000 });
-  confere('Barbeiro: financeiro individual com a comissão da O.S. (R$ 25,00)', await tem(p, /Saldo acumulado/) && await tem(p, /25,00/));
+  {
+    const saldo = await tem(p, /Saldo acumulado/);
+    let viu25 = await tem(p, /25,00/, 2);
+    for (let i = 0; i < 5 && !viu25; i++) { await p.mouse.move(200, 500); await p.mouse.wheel({ deltaY: 500 }); await espera(700); viu25 = await tem(p, /25,00/, 1); }
+    confere('Barbeiro: financeiro individual com a comissão da O.S. (R$ 25,00)', saldo && viu25);
+    await p.mouse.move(200, 500); await p.mouse.wheel({ deltaY: -5000 }); await espera(800);
+  }
   await toque(p, 'Comissões', { semRolar: true, espera: 3000 });
   confere('Barbeiro: comissões consolidadas por barbearia', await tem(p, /Corte — Bruno Balcão/) && await tem(p, /Barbearia Teste/));
   confere('Barbeiro: comissões separadas em serviços avulsos e de pacote', await tem(p, /Serviços avulsos/, 4) && await tem(p, /Serviços de pacote/, 2));
@@ -800,6 +807,7 @@ try {
   confere('Barbearia (celular): atalhos sem Contas a receber/pagar e Lembretes', await tem(p, /Acesso rápido/, 6) && !(await tem(p, /^Lembretes$/, 1)));
   await foto(p, 'barbearia-inicio-icones');
   await toque(p, 'Mais atalhos', { espera: 1500 });
+  await rolarFim(p);
   confere('Barbearia: "Mais atalhos" mostra o Relatório do contador e o Fechamento de comissões', await tem(p, /Relatório do contador/, 6) && await tem(p, /Fechamento de comissões/, 3));
   await toque(p, 'Agenda', { exato: true, ultimo: true, semRolar: true, espera: 3000 });
   confere('Barbearia: a Agenda fica no botão ao lado do Início', await tem(p, /Semana|Mês|Dia/, 8));
