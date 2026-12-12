@@ -589,7 +589,7 @@ try {
   await B.doc('BT/pacote_movs/os_OSZ_1').set({ tipo: 'consumo', vendaId: pedId, pacoteNome: 'Pacote 10 cortes', clienteNome: 'João Cliente',
     servicoId: 'S1', servicoNome: 'Corte', creditos: 1, valorCredito: 50, valorConsumido: 50, profissionalId: 'P1', profissionalNome: 'Rafael',
     pctComissao: 0, comissao: 0, valorBarbearia: 50, comandaId: 'OSZ', osNumero: 3099, data: T(agora - 2 * H) });
-  const pz = await abrir('barbearia');
+  let pz = await abrir('barbearia');
   await entrar(pz, 'dono@teste.com');
   await toque(pz, 'Menu', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
   await toque(pz, 'Gestão de pacotes', { espera: 4000 });
@@ -603,7 +603,9 @@ try {
   confere('Recalcular comissões zeradas: histórico original intacto, ajuste registrado à parte', ajz.exists && (await db.doc('barbearias/BT/pacote_movs/os_OSZ_1').get()).data().comissao === 0);
   await foto(pz, 'gestao-recalcular-comissoes');
   // Fechamento consolidado: todas as comissões abertas do Rafael (avulsas + pacote) viram UMA conta a pagar
-  await toque(pz, 'Voltar', { exato: true, ultimo: true, semRolar: true, espera: 1500 });
+  await pz.close();
+  pz = await abrir('barbearia');
+  await entrar(pz, 'dono@teste.com');
   await toque(pz, 'Menu', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
   if (await toque(pz, 'Fechamento de comissões', { espera: 4000 })) {
     // período amplo para pegar tudo do teste
@@ -806,9 +808,11 @@ try {
   confere('Barbearia (celular): Início igual ao computador — agenda do barbeiro e movimento de hoje', await tem(p, /Agenda de /, 10) && await tem(p, /Movimento de hoje/, 6));
   confere('Barbearia (celular): atalhos sem Contas a receber/pagar e Lembretes', await tem(p, /Acesso rápido/, 6) && !(await tem(p, /^Lembretes$/, 1)));
   await foto(p, 'barbearia-inicio-icones');
-  await toque(p, 'Mais atalhos', { espera: 1500 });
   await rolarFim(p);
-  confere('Barbearia: "Mais atalhos" mostra o Relatório do contador e o Fechamento de comissões', await tem(p, /Relatório do contador/, 6) && await tem(p, /Fechamento de comissões/, 3));
+  await toque(p, 'Mais atalhos', { semRolar: true, espera: 1500 });
+  await rolarFim(p);
+  confere('Barbearia: "Mais atalhos" mostra o Relatório do contador e o Fechamento de comissões', await tem(p, /Relatório do contador/, 6) && await tem(p, /Fechamento de comissões/, 3),
+    JSON.stringify((await rotulos(p)).slice(-25)));
   await toque(p, 'Agenda', { exato: true, ultimo: true, semRolar: true, espera: 3000 });
   confere('Barbearia: a Agenda fica no botão ao lado do Início', await tem(p, /Semana|Mês|Dia/, 8));
   await p.close();
