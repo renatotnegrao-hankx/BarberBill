@@ -35,6 +35,8 @@ class _ListaPacotes extends StatefulWidget {
 class _ListaPacotesState extends State<_ListaPacotes> {
   String _filtro = 'ativos'; // ativos | pendentes | encerrados | todos
   String _busca = '';
+  final _abertos = <String>{};
+  int _limite = 50;
 
   Future<void> _marcarPago(Doc d) async {
     final formas = formasPagamento.where((f) => f != 'Pacote' && f != 'Pago pelo app').toList();
@@ -114,294 +116,349 @@ class _ListaPacotesState extends State<_ListaPacotes> {
                 }
                 return quando(b.data()).compareTo(quando(a.data()));
               });
-            return ListView(padding: const EdgeInsets.fromLTRB(12, 12, 12, 32), children: [
-              // 1) Resumo
-              LayoutBuilder(builder: (c, cx) {
-                final w = cx.maxWidth >= 700 ? (cx.maxWidth - 24) / 4 : (cx.maxWidth - 8) / 2;
-                return Wrap(spacing: 8, runSpacing: 8, children: [
-                  _resumo(w, Icons.people_alt_outlined, '${ativos.length}', 'pacotes ativos', verdeOk),
-                  _resumo(w, Icons.confirmation_number_outlined, '$creditosDisp', 'créditos a usar (${brl(valorAberto)})', azulMarinho),
-                  _resumo(w, Icons.hourglass_top, '${pend.length}', 'esperando pagamento (${brl(aReceber)})', laranja),
-                  _resumo(w, Icons.payments_outlined, brl(comissoes), 'comissão de pacotes', textoSuave),
-                ]);
-              }),
-              // 2) O que precisa de atenção
-              if (pend.isNotEmpty && _filtro != 'pendentes')
-                _alerta(
-                  laranja,
-                  Icons.hourglass_top,
-                  '${pend.length} pacote(s) pedido(s) pelo app esperando o pagamento na barbearia',
-                  'Ao receber, toque em "Marcar como pago": o valor entra no financeiro e os créditos são liberados.',
-                  TextButton(onPressed: () => setState(() => _filtro = 'pendentes'), child: const Text('Ver pedidos')),
-                ),
-              if (zeradas > 0)
-                _alerta(
-                  vermelho,
-                  Icons.calculate_outlined,
-                  '$zeradas crédito(s) usado(s) com comissão R\$ 0,00',
-                  'Foram fechados quando o barbeiro estava sem % de comissão. Recalcule com a comissão atual de Equipe e lance no contas a pagar.',
-                  FilledButton(
-                    onPressed: () async {
-                      if (!await confirmar(context,
-                          'Recalcular as comissões zeradas com a comissão atual de cada barbeiro (Equipe) e lançar no contas a pagar?',
-                          ok: 'Recalcular')) return;
-                      try {
-                        final (n, v) = await PacotesService.recalcularComissoesZeradas();
-                        if (!context.mounted) return;
-                        aviso(context, n == 0
-                            ? 'Nada para recalcular: confira se o barbeiro tem % de comissão em Equipe.'
-                            : '$n comissão(ões) recalculada(s): ${brl(v)} lançado(s) no contas a pagar.');
-                      } catch (e) {
-                        if (context.mounted) aviso(context, '$e');
-                      }
-                    },
-                    child: const Text('Recalcular comissões zeradas'),
+            final recalcular = TextButton(
+              onPressed: () async {
+                if (!await confirmar(context,
+                    'Recalcular as comissões zeradas com a comissão atual de cada barbeiro (Equipe) e lançar no contas a pagar?',
+                    ok: 'Recalcular')) return;
+                try {
+                  final (n, v) = await PacotesService.recalcularComissoesZeradas();
+                  if (!context.mounted) return;
+                  aviso(context, n == 0
+                      ? 'Nada para recalcular: confira se o barbeiro tem % de comissão em Equipe.'
+                      : '$n comissão(ões) recalculada(s): ${brl(v)} lançado(s) no contas a pagar.');
+                } catch (e) {
+                  if (context.mounted) aviso(context, '$e');
+                }
+              },
+              child: const Text('Recalcular comissões zeradas'),
+            );
+            return LayoutBuilder(builder: (context, cx) {
+              final largo = cx.maxWidth >= 900;
+              final mostrar = lista.take(_limite).toList();
+              return ListView(padding: const EdgeInsets.fromLTRB(12, 10, 12, 32), children: [
+                // 1) Resumo numa linha
+                Wrap(spacing: 8, runSpacing: 6, children: [
+                  _pilula(Icons.people_alt_outlined, '${ativos.length} ativos', verdeOk),
+                  _pilula(Icons.confirmation_number_outlined, '$creditosDisp créditos a usar • ${brl(valorAberto)}', azulMarinho),
+                  _pilula(Icons.hourglass_top, '${pend.length} aguardando • ${brl(aReceber)}', laranja),
+                  _pilula(Icons.payments_outlined, 'Comissões ${brl(comissoes)}', textoSuave),
+                ]),
+                // 2) Avisos (uma linha cada)
+                if (pend.isNotEmpty && _filtro != 'pendentes')
+                  _alerta(laranja, Icons.hourglass_top, '${pend.length} pacote(s) pedido(s) pelo app esperando o pagamento na barbearia',
+                      TextButton(onPressed: () => setState(() => _filtro = 'pendentes'), child: const Text('Ver pedidos'))),
+                if (zeradas > 0) _alerta(vermelho, Icons.calculate_outlined, '$zeradas crédito(s) usado(s) com comissão R\$ 0,00', recalcular),
+                const SizedBox(height: 10),
+                // 3) Filtros e busca
+                Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  for (final f in [
+                    ('ativos', 'Ativos (${ativos.length})'),
+                    ('pendentes', 'Aguardando pagamento (${pend.length})'),
+                    ('encerrados', 'Encerrados / expirados${encerrados > 0 ? ' ($encerrados)' : ''}'),
+                    ('todos', 'Todos (${todas.length})'),
+                  ])
+                    ChoiceChip(
+                      label: Text(f.$2),
+                      visualDensity: VisualDensity.compact,
+                      selected: _filtro == f.$1,
+                      onSelected: (_) => setState(() {
+                        _filtro = f.$1;
+                        _limite = 50;
+                      }),
+                    ),
+                  SizedBox(
+                    width: largo ? 320 : cx.maxWidth - 24,
+                    child: TextField(
+                      decoration: rotulo('Buscar cliente, telefone ou pacote').copyWith(prefixIcon: const Icon(Icons.search), isDense: true),
+                      onChanged: (v) => setState(() {
+                        _busca = v.trim().toLowerCase();
+                        _limite = 50;
+                      }),
+                    ),
                   ),
-                ),
-              const SizedBox(height: 12),
-              // 3) Filtros e busca
-              Wrap(spacing: 8, runSpacing: 6, children: [
-                for (final f in [
-                  ('ativos', 'Ativos (${ativos.length})'),
-                  ('pendentes', 'Aguardando pagamento (${pend.length})'),
-                  ('encerrados', 'Encerrados / expirados'),
-                  ('todos', 'Todos (${todas.length})'),
-                ])
-                  ChoiceChip(
-                    label: Text(f.$1 == 'encerrados' && encerrados > 0 ? '${f.$2} ($encerrados)' : f.$2),
-                    selected: _filtro == f.$1,
-                    onSelected: (_) => setState(() => _filtro = f.$1),
+                ]),
+                const SizedBox(height: 10),
+                // 4) Lista compacta (tabela no computador)
+                if (lista.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      switch (_filtro) {
+                        'pendentes' => 'Nenhum pacote aguardando pagamento.',
+                        'encerrados' => 'Nenhum pacote encerrado.',
+                        'ativos' => 'Nenhum pacote ativo. Os pacotes vendidos na comanda ou comprados pelo app aparecem aqui.',
+                        _ => 'Nenhum pacote vendido ainda.',
+                      },
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: textoSuave),
+                    ),
+                  )
+                else
+                  Container(
+                    decoration: BoxDecoration(color: superficie, borderRadius: BorderRadius.circular(12), border: Border.all(color: linhaCor)),
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(children: [
+                      if (largo) _cabecalho(),
+                      for (var i = 0; i < mostrar.length; i++) ...[
+                        if (i > 0 || largo) Divider(height: 1, color: linhaCor),
+                        _linha(mostrar[i], usos[mostrar[i].id] ?? const [], reservados, largo),
+                      ],
+                    ]),
                   ),
-              ]),
-              const SizedBox(height: 8),
-              TextField(
-                decoration: rotulo('Buscar cliente, telefone ou pacote').copyWith(prefixIcon: const Icon(Icons.search)),
-                onChanged: (v) => setState(() => _busca = v.trim().toLowerCase()),
-              ),
-              const SizedBox(height: 8),
-              if (lista.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Text(
-                    switch (_filtro) {
-                      'pendentes' => 'Nenhum pacote aguardando pagamento.',
-                      'encerrados' => 'Nenhum pacote encerrado.',
-                      'ativos' => 'Nenhum pacote ativo. Os pacotes vendidos na comanda ou comprados pelo app aparecem aqui.',
-                      _ => 'Nenhum pacote vendido ainda.',
-                    },
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: textoSuave),
+                if (lista.length > mostrar.length)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Center(
+                      child: OutlinedButton(
+                        onPressed: () => setState(() => _limite += 50),
+                        child: Text('Mostrar mais (${lista.length - mostrar.length} restantes)'),
+                      ),
+                    ),
                   ),
-                ),
-              for (final d in lista) _cartao(d, usos[d.id] ?? const [], reservados),
-            ]);
+              ]);
+            });
           },
         ),
       ),
     );
   }
 
-  Widget _resumo(double w, IconData ic, String v, String t, Color cor) => SizedBox(
-        width: w,
-        child: Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(color: cor.withAlpha(22), borderRadius: BorderRadius.circular(14), border: Border.all(color: cor.withAlpha(90))),
-          child: Row(children: [
-            Icon(ic, color: cor),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(v, style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: cor)),
-                Text(t, style: TextStyle(fontSize: 11.5, color: textoSuave)),
-              ]),
-            ),
-          ]),
-        ),
-      );
-
-  Widget _alerta(Color cor, IconData ic, String titulo, String texto, Widget acao) => Container(
-        margin: const EdgeInsets.only(top: 10),
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(color: cor.withAlpha(22), borderRadius: BorderRadius.circular(14), border: Border.all(color: cor)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Row(children: [
-            Icon(ic, color: cor),
-            const SizedBox(width: 8),
-            Expanded(child: Text(titulo, style: const TextStyle(fontWeight: FontWeight.w800))),
-          ]),
-          const SizedBox(height: 4),
-          Text(texto, style: const TextStyle(fontSize: 13)),
-          const SizedBox(height: 6),
-          Align(alignment: Alignment.centerRight, child: acao),
+  Widget _pilula(IconData ic, String t, Color cor) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(color: cor.withAlpha(22), borderRadius: BorderRadius.circular(20), border: Border.all(color: cor.withAlpha(90))),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(ic, size: 16, color: cor),
+          const SizedBox(width: 6),
+          Text(t, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5, color: cor == textoSuave ? textoApp : cor)),
         ]),
       );
 
-  Widget _cartao(Doc d, List<Map<String, dynamic>> usos, Map<String, int> reservados) {
+  Widget _alerta(Color cor, IconData ic, String titulo, Widget acao) => Container(
+        margin: const EdgeInsets.only(top: 8),
+        padding: const EdgeInsets.fromLTRB(12, 2, 4, 2),
+        decoration: BoxDecoration(color: cor.withAlpha(22), borderRadius: BorderRadius.circular(10), border: Border.all(color: cor)),
+        child: Row(children: [
+          Icon(ic, color: cor, size: 18),
+          const SizedBox(width: 8),
+          Expanded(child: Text(titulo, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13))),
+          acao,
+        ]),
+      );
+
+  static const _flex = [26, 22, 22, 13, 13, 4];
+
+  Widget _cabecalho() {
+    Widget h(String t, int f, {bool fim = false}) => Expanded(
+          flex: f,
+          child: Text(t, textAlign: fim ? TextAlign.right : TextAlign.left, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: textoSuave)),
+        );
+    return Container(
+      color: linhaCor.withAlpha(90),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      child: Row(children: [
+        h('Cliente', _flex[0]),
+        h('Pacote', _flex[1]),
+        h('Créditos disponíveis', _flex[2]),
+        h('Validade', _flex[3]),
+        h('Situação', _flex[4]),
+        const SizedBox(width: 28),
+      ]),
+    );
+  }
+
+  Widget _situacao(Map<String, dynamic> m, Color cor) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        decoration: BoxDecoration(color: cor.withAlpha(28), borderRadius: BorderRadius.circular(20)),
+        child: Text(PacotesService.statusTexto(m), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: cor, fontWeight: FontWeight.w800, fontSize: 11.5)),
+      );
+
+  Widget _barraCreditos(int usados, int total) {
+    final resta = total - usados;
+    return Row(children: [
+      Expanded(
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(4),
+          child: LinearProgressIndicator(
+            value: total <= 0 ? 0 : usados / total,
+            minHeight: 6,
+            backgroundColor: verdeOk.withAlpha(45),
+            color: resta > 0 ? azulMarinho : vermelho,
+          ),
+        ),
+      ),
+      const SizedBox(width: 8),
+      Text('$resta de $total', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+    ]);
+  }
+
+  Widget _linha(Doc d, List<Map<String, dynamic>> usos, Map<String, int> reservados, bool largo) {
     final m = d.data();
     final pend = m['status'] == 'pendente';
     final enc = PacotesService.encerrado(m);
     final cor = pend ? laranja : (enc ? textoSuave : verdeOk);
     final total = PacotesService.creditosTotais(m), usados = PacotesService.creditosUsados(m);
-    final ordenados = [...usos]..sort((a, b) => (toDate(b['data']) ?? DateTime(2000)).compareTo(toDate(a['data']) ?? DateTime(2000)));
     final validade = toDate(m['validadeAte']);
     final dias = validade == null ? null : inicioDia(validade).difference(inicioDia(DateTime.now())).inDays;
+    final corVal = validade == null ? null : (PacotesService.vencido(m) ? vermelho : (dias! <= 15 ? laranja : null));
+    final txtVal = validade == null ? (pend ? '${toInt(m['validadeDias'])} dias após pagar' : 'Sem validade') : fmtData(validade);
     final nome = str(m['clienteNome']).isEmpty ? 'Cliente' : str(m['clienteNome']);
-    final comissaoTotal = usos.fold<double>(0, (a, u) => a + toDouble(u['comissao']));
-    return Card(
-      margin: const EdgeInsets.symmetric(vertical: 6),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: cor.withAlpha(140))),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          // cabeçalho: cliente e situação
-          Row(children: [
-            CircleAvatar(radius: 18, backgroundColor: cor.withAlpha(40), child: Text(nome.characters.first.toUpperCase(), style: TextStyle(color: cor, fontWeight: FontWeight.w900))),
-            const SizedBox(width: 10),
+    final aberto = _abertos.contains(d.id);
+    final reservadoTotal = PacotesService.itensDe(m).fold<int>(0, (a, it) => a + (reservados['${d.id}|${it['servicoId']}'] ?? 0));
+    final seta = Icon(aberto ? Icons.expand_less : Icons.expand_more, color: textoSuave);
+    final linha = largo
+        ? Row(children: [
             Expanded(
+              flex: _flex[0],
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(nome, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
-                Text([
-                  str(m['pacoteNome']),
-                  brl(toDouble(m['valorVenda'])),
-                  if (str(m['clienteTelefone']).isNotEmpty) str(m['clienteTelefone']),
-                ].join(' • '), style: TextStyle(color: textoSuave, fontSize: 12.5)),
+                Text(nome, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5)),
+                if (str(m['clienteTelefone']).isNotEmpty) Text(str(m['clienteTelefone']), style: TextStyle(color: textoSuave, fontSize: 11.5)),
               ]),
             ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(color: cor.withAlpha(30), borderRadius: BorderRadius.circular(20), border: Border.all(color: cor)),
-              child: Text(PacotesService.statusTexto(m), style: TextStyle(color: cor, fontWeight: FontWeight.w800, fontSize: 12)),
+            Expanded(
+              flex: _flex[1],
+              child: Text('${m['pacoteNome']} • ${brl(toDouble(m['valorVenda']))}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
             ),
-          ]),
-          const SizedBox(height: 8),
-          // datas
-          Wrap(spacing: 12, runSpacing: 2, children: [
-            if (pend && toDate(m['pedidoEm']) != null) _info(Icons.phone_iphone, 'Pedido pelo app em ${fmtDataHora(toDate(m['pedidoEm'])!)}'),
-            if (!pend && toDate(m['vendidoEm']) != null)
-              _info(Icons.check_circle_outline, 'Pago em ${fmtData(toDate(m['vendidoEm'])!)}${str(m['formaPagamento']).isEmpty ? '' : ' (${m['formaPagamento']})'}'),
-            if (validade != null)
-              _info(Icons.event, PacotesService.vencido(m) ? 'Expirou em ${fmtData(validade)}' : 'Vale até ${fmtData(validade)}${dias != null && dias <= 15 ? ' (faltam $dias dias)' : ''}',
-                  cor: PacotesService.vencido(m) ? vermelho : (dias != null && dias <= 15 ? laranja : null)),
-            if (pend && toInt(m['validadeDias']) > 0) _info(Icons.event, 'Validade de ${toInt(m['validadeDias'])} dias após o pagamento'),
-          ]),
-          if (!pend) ...[
-            const SizedBox(height: 10),
-            Row(children: [
-              _numero('${total - usados}', 'disponíveis', verdeOk),
-              const SizedBox(width: 8),
-              _numero('$usados', 'usados', azulMarinho),
-              const SizedBox(width: 8),
-              _numero('$total', 'comprados', textoSuave),
-            ]),
-            const SizedBox(height: 10),
-            // um por serviço: barra de uso
-            for (final it in PacotesService.itensDe(m)) _linhaServico(d.id, it, reservados),
-          ] else ...[
-            const SizedBox(height: 8),
-            for (final it in PacotesService.itensDe(m)) Text('• ${toInt(it['qtd'])}× ${it['nome']}', style: const TextStyle(fontSize: 13)),
-          ],
-          if (ordenados.isNotEmpty)
-            Theme(
-              data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-              child: ExpansionTile(
-                tilePadding: EdgeInsets.zero,
-                childrenPadding: EdgeInsets.zero,
-                title: Text('Histórico de uso (${ordenados.length}) • comissão ${brl(comissaoTotal)}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
-                children: [
-                  for (final u in ordenados)
-                    ListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      leading: Icon(u['tipo'] == 'estorno' ? Icons.undo : Icons.content_cut, color: u['tipo'] == 'estorno' ? vermelho : verdeOk, size: 20),
-                      title: Text('${toDate(u['data']) != null ? fmtDataHora(toDate(u['data'])!) : ''} — ${u['servicoNome']}'
-                          '${toInt(u['creditos']).abs() > 1 ? ' (${toInt(u['creditos']).abs()}×)' : ''}${u['tipo'] == 'estorno' ? ' (estornado)' : ''}'),
-                      subtitle: Text([
-                        str(u['profissionalNome']).isEmpty ? 'sem barbeiro' : str(u['profissionalNome']),
-                        if (u['osNumero'] != null) 'Comanda ${u['osNumero']}',
-                      ].join(' • ')),
-                      trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
-                        Text(brl(toDouble(u['comissao'])),
-                            style: TextStyle(fontWeight: FontWeight.w800, color: u['tipo'] != 'estorno' && toDouble(u['comissao']) <= 0 ? vermelho : null)),
-                        Text(u['tipo'] != 'estorno' && toDouble(u['comissao']) <= 0 ? 'sem comissão' : 'comissão${u['ajustada'] == true ? ' (recalculada)' : ''}',
-                            style: TextStyle(fontSize: 11, color: textoSuave)),
-                      ]),
-                    ),
-                ],
+            Expanded(
+              flex: _flex[2],
+              child: Padding(
+                padding: const EdgeInsets.only(right: 16),
+                child: pend ? Text('$total créditos', style: TextStyle(fontSize: 12.5, color: textoSuave)) : _barraCreditos(usados, total),
               ),
             ),
-          if (pend)
+            Expanded(
+              flex: _flex[3],
+              child: Text(txtVal, style: TextStyle(fontSize: 12.5, color: corVal, fontWeight: corVal != null ? FontWeight.w800 : null)),
+            ),
+            Expanded(flex: _flex[4], child: Align(alignment: Alignment.centerLeft, child: _situacao(m, cor))),
+            SizedBox(width: 28, child: seta),
+          ])
+        : Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  Expanded(child: Text(nome, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14))),
+                  _situacao(m, cor),
+                ]),
+                const SizedBox(height: 2),
+                Text('${m['pacoteNome']} • ${pend ? '$total créditos' : '${total - usados} de $total disponíveis'} • $txtVal',
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: corVal ?? textoSuave, fontSize: 12.5)),
+              ]),
+            ),
+            seta,
+          ]);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      InkWell(
+        onTap: () => setState(() => aberto ? _abertos.remove(d.id) : _abertos.add(d.id)),
+        child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9), child: linha),
+      ),
+      if (pend && !aberto)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+          child: Row(children: [
+            Expanded(child: Text('Pedido pelo app — receber ${brl(toDouble(m['valorVenda']))}', style: TextStyle(fontSize: 12.5, color: textoSuave))),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: verdeOk, foregroundColor: Colors.white, visualDensity: VisualDensity.compact),
+              onPressed: () => _marcarPago(d),
+              child: const Text('Marcar como pago'),
+            ),
+          ]),
+        ),
+      if (aberto) _detalhes(d, usos, reservados, reservadoTotal),
+    ]);
+  }
+
+  Widget _detalhes(Doc d, List<Map<String, dynamic>> usos, Map<String, int> reservados, int reservadoTotal) {
+    final m = d.data();
+    final pend = m['status'] == 'pendente';
+    final ordenados = [...usos]..sort((a, b) => (toDate(b['data']) ?? DateTime(2000)).compareTo(toDate(a['data']) ?? DateTime(2000)));
+    final comissaoTotal = usos.fold<double>(0, (a, u) => a + toDouble(u['comissao']));
+    TextStyle suave = TextStyle(color: textoSuave, fontSize: 12.5);
+    return Container(
+      color: linhaCor.withAlpha(40),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(
+          [
+            if (pend && toDate(m['pedidoEm']) != null) 'Pedido pelo app em ${fmtDataHora(toDate(m['pedidoEm'])!)}',
+            if (!pend && toDate(m['vendidoEm']) != null)
+              'Pago em ${fmtData(toDate(m['vendidoEm'])!)}${str(m['formaPagamento']).isEmpty ? '' : ' (${m['formaPagamento']})'}',
+            'Valor ${brl(toDouble(m['valorVenda']))}',
+            if (!pend) 'Em aberto ${brl(PacotesService.valorEmAberto(m))}',
+            if (reservadoTotal > 0) '$reservadoTotal já lançado(s) em comanda aberta',
+          ].join(' • '),
+          style: suave,
+        ),
+        const SizedBox(height: 6),
+        // por serviço
+        for (final it in PacotesService.itensDe(m))
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Row(children: [
+              Expanded(flex: 3, child: Text(str(it['nome']), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13))),
+              Expanded(flex: 4, child: _barraCreditos(toInt(it['usados']), toInt(it['qtd']))),
+              const SizedBox(width: 12),
+              Text('${brl(toDouble(it['valorCredito']))}/crédito', style: suave),
+              if ((reservados['${d.id}|${it['servicoId']}'] ?? 0) > 0) ...[
+                const SizedBox(width: 8),
+                Text('${reservados['${d.id}|${it['servicoId']}']} em comanda', style: TextStyle(color: laranja, fontSize: 12, fontWeight: FontWeight.w700)),
+              ],
+            ]),
+          ),
+        if (ordenados.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text('Histórico de uso (${ordenados.length}) • comissão ${brl(comissaoTotal)}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+          const SizedBox(height: 2),
+          for (final u in ordenados)
             Padding(
-              padding: const EdgeInsets.only(top: 8),
+              padding: const EdgeInsets.symmetric(vertical: 2),
               child: Row(children: [
+                Icon(u['tipo'] == 'estorno' ? Icons.undo : Icons.content_cut, size: 15, color: u['tipo'] == 'estorno' ? vermelho : verdeOk),
+                const SizedBox(width: 6),
                 Expanded(
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(backgroundColor: verdeOk, foregroundColor: Colors.white),
-                    onPressed: () => _marcarPago(d),
-                    icon: const Icon(Icons.check),
-                    label: const Text('Marcar como pago'),
+                  child: Text(
+                    [
+                      toDate(u['data']) != null ? fmtDataHora(toDate(u['data'])!) : '',
+                      '${u['servicoNome']}${toInt(u['creditos']).abs() > 1 ? ' (${toInt(u['creditos']).abs()}×)' : ''}${u['tipo'] == 'estorno' ? ' (estornado)' : ''}',
+                      str(u['profissionalNome']).isEmpty ? 'sem barbeiro' : str(u['profissionalNome']),
+                      if (u['osNumero'] != null) 'Comanda ${u['osNumero']}',
+                    ].join(' • '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12.5),
                   ),
                 ),
-                const SizedBox(width: 8),
-                OutlinedButton(
-                  onPressed: () async {
-                    if (await confirmar(context, 'Cancelar o pedido do pacote "${m['pacoteNome']}" de ${m['clienteNome']}?', ok: 'Cancelar pedido')) {
-                      await PacotesService.cancelarPedido(d.reference);
-                    }
-                  },
-                  child: const Text('Cancelar'),
+                Text(
+                  u['tipo'] != 'estorno' && toDouble(u['comissao']) <= 0
+                      ? 'sem comissão'
+                      : 'comissão ${brl(toDouble(u['comissao']))}${u['ajustada'] == true ? ' (recalc.)' : ''}',
+                  style: TextStyle(
+                      fontSize: 12, fontWeight: FontWeight.w700, color: u['tipo'] != 'estorno' && toDouble(u['comissao']) <= 0 ? vermelho : textoSuave),
                 ),
               ]),
             ),
-        ]),
-      ),
-    );
-  }
-
-  Widget _info(IconData ic, String t, {Color? cor}) => Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(ic, size: 14, color: cor ?? textoSuave),
-        const SizedBox(width: 4),
-        Text(t, style: TextStyle(color: cor ?? textoSuave, fontSize: 12.5, fontWeight: cor != null ? FontWeight.w700 : null)),
-      ]);
-
-  Widget _linhaServico(String vendaId, Map<String, dynamic> it, Map<String, int> reservados) {
-    final qtd = toInt(it['qtd']), usados = toInt(it['usados']);
-    final resta = qtd - usados;
-    final res = reservados['$vendaId|${it['servicoId']}'] ?? 0;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(children: [
-          Expanded(child: Text(str(it['nome']), style: const TextStyle(fontWeight: FontWeight.w700))),
-          Text('$usados de $qtd usados • $resta disponíveis', style: TextStyle(fontSize: 12.5, color: resta > 0 ? null : vermelho)),
-        ]),
-        const SizedBox(height: 4),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(6),
-          child: LinearProgressIndicator(
-            value: qtd <= 0 ? 0 : usados / qtd,
-            minHeight: 8,
-            backgroundColor: verdeOk.withAlpha(40),
-            color: resta > 0 ? azulMarinho : vermelho,
+        ],
+        if (pend)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Wrap(spacing: 8, children: [
+              FilledButton.icon(
+                style: FilledButton.styleFrom(backgroundColor: verdeOk, foregroundColor: Colors.white),
+                onPressed: () => _marcarPago(d),
+                icon: const Icon(Icons.check),
+                label: const Text('Marcar como pago'),
+              ),
+              OutlinedButton(
+                onPressed: () async {
+                  if (await confirmar(context, 'Cancelar o pedido do pacote "${m['pacoteNome']}" de ${m['clienteNome']}?', ok: 'Cancelar pedido')) {
+                    await PacotesService.cancelarPedido(d.reference);
+                  }
+                },
+                child: const Text('Cancelar pedido'),
+              ),
+            ]),
           ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          'Crédito vale ${brl(toDouble(it['valorCredito']))}'
-          '${res > 0 ? ' • $res já lançado(s) em comanda aberta' : ''}',
-          style: TextStyle(fontSize: 11.5, color: res > resta ? vermelho : textoSuave),
-        ),
       ]),
     );
   }
-
-  Widget _numero(String v, String t, Color cor) => Expanded(
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          decoration: BoxDecoration(color: cor.withAlpha(22), borderRadius: BorderRadius.circular(12)),
-          child: Column(children: [
-            Text(v, style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: cor)),
-            Text(t, style: TextStyle(fontSize: 11.5, color: textoSuave)),
-          ]),
-        ),
-      );
 }

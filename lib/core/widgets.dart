@@ -153,9 +153,13 @@ class Indicador extends StatelessWidget {
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(titulo, style: const TextStyle(color: Colors.white70, fontSize: 13)),
+              Text(titulo, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: textoSuave, fontSize: 13)),
               const SizedBox(height: 2),
-              Text(valor, style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold, color: c)),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(valor, maxLines: 1, style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold, color: c)),
+              ),
             ]),
           ),
         ]),
