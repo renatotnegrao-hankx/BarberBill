@@ -1,0 +1,6 @@
+157 aprovados, 5 reprovados
+Fechamento: mostra o Rafael com o total consolidado
+Fechamento: um fechamento com o detalhe (comissões avulsas e de pacote) e UMA conta a pagar
+Fechamento: histórico mostra o fechamento a pagar
+Perfis: entra direto na barbearia nova (Início com os ícones)
+Trocar senha: opção no menu da barbearia
