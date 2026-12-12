@@ -687,13 +687,28 @@ class _Inicio extends StatelessWidget {
       VitrinePacotes(uid: uid, nome: nome),
       const Secao('Serviços e preços — toque para agendar'),
       StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        // créditos de pacote do cliente: o serviço aparece com o preço normal e o aviso de que o pacote cobre
+        stream: PacotesService.vendas.where('clienteUid', isEqualTo: uid).snapshots(),
+        builder: (c, sv) {
+          final creditos = <String, int>{};
+          for (final v in sv.data?.docs ?? <Doc>[]) {
+            if (!PacotesService.utilizavel(v.data())) continue;
+            for (final it in PacotesService.itensDe(v.data())) {
+              final k = str(it['servicoId']);
+              creditos[k] = (creditos[k] ?? 0) + toInt(it['qtd']) - toInt(it['usados']);
+            }
+          }
+          return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: col('servicos').orderBy('nome').snapshots(),
         builder: (c, s) => Column(children: [
-          for (final d in (s.data?.docs ?? <Doc>[]).where((d) => d.data()['ativo'] != false))
+          // serviço com preço R$ 0 não aparece para o cliente (evita agendar sem pagar)
+          for (final d in (s.data?.docs ?? <Doc>[]).where((d) => d.data()['ativo'] != false && toDouble(d.data()['preco']) > 0))
             ListTile(
               leading: const Icon(Icons.content_cut),
               title: Text(str(d.data()['nome'])),
-              subtitle: Text('${toInt(d.data()['duracaoMin'])} min · toque para agendar'),
+              subtitle: Text((creditos[d.id] ?? 0) > 0
+                  ? '${toInt(d.data()['duracaoMin'])} min · coberto pelo seu pacote (${creditos[d.id]} crédito(s))'
+                  : '${toInt(d.data()['duracaoMin'])} min · toque para agendar'),
               trailing: FilledButton.tonal(
                 onPressed: () => agendarServico(d.id),
                 child: Text(brl(toDouble(d.data()['preco'])), style: const TextStyle(fontWeight: FontWeight.w800)),
@@ -701,6 +716,8 @@ class _Inicio extends StatelessWidget {
               onTap: () => agendarServico(d.id),
             ),
         ]),
+      );
+        },
       ),
     ]);
   }
@@ -725,7 +742,7 @@ class _AgendarState extends State<_Agendar> {
   Doc? _pacote; // pacote que o cliente quer comprar junto (paga na barbearia)
 
   late final Future<List<List<Doc>>> _dados = Future.wait([
-    col('servicos').orderBy('nome').get().then((s) => s.docs.where((d) => d.data()['ativo'] != false).toList()),
+    col('servicos').orderBy('nome').get().then((s) => s.docs.where((d) => d.data()['ativo'] != false && toDouble(d.data()['preco']) > 0).toList()),
     col('profissionais').orderBy('nome').get().then((s) => s.docs.where((d) => d.data()['ativo'] != false).toList()),
     col('pacotes').get().then((s) => s.docs.where((d) => d.data()['ativo'] != false).toList()).catchError((_) => <Doc>[]),
   ]);

@@ -550,6 +550,17 @@ class _ComandaPageState extends State<ComandaPage> {
                 child: Text('Créditos do pacote acabaram:\n${mudou.map((m) => '• $m').join('\n')}', style: const TextStyle(fontWeight: FontWeight.w700)),
               ),
             ],
+            if (OsService.itensDe(c).any((i) => i['tipo'] == 'servico' && !OsService.usaCredito(i) && OsService.totalItem(i) <= 0)) ...[
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(color: vermelho.withAlpha(25), borderRadius: BorderRadius.circular(10), border: Border.all(color: vermelho)),
+                child: Text(
+                    'Atenção: ${OsService.itensDe(c).where((i) => i['tipo'] == 'servico' && !OsService.usaCredito(i) && OsService.totalItem(i) <= 0).map((i) => str(i['nome'])).join(', ')} '
+                    'está com R\$ 0,00 e não é crédito de pacote. Volte e ajuste o preço se o cliente deve pagar.',
+                    style: const TextStyle(fontWeight: FontWeight.w700)),
+              ),
+            ],
             if (semComissao.isNotEmpty) ...[
               const SizedBox(height: 8),
               Container(

@@ -60,7 +60,8 @@ class _ListaServicos extends StatelessWidget {
                   title: Text(str(d.data()['nome'])),
                   subtitle: Text('${toInt(d.data()['duracaoMin'])} min'
                       '${(d.data()['consumos'] as List?)?.isNotEmpty == true ? ' • baixa automática de materiais' : ''}'
-                      '${d.data()['ativo'] == false ? ' • INATIVO' : ''}'),
+                      '${d.data()['ativo'] == false ? ' • INATIVO' : ''}'
+                      '${toDouble(d.data()['preco']) <= 0 ? ' • R\$ 0: não aparece para o cliente agendar (o crédito do pacote já é usado no serviço normal)' : ''}'),
                   trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                     Text(brl(toDouble(d.data()['preco'])), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                     MenuCadastro(
