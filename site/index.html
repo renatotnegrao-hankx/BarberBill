@@ -8,7 +8,7 @@
 <meta property="og:title" content="BarberBills — sua barbearia mais organizada">
 <meta property="og:description" content="Seu negócio preparado para crescer. Um app para barbearia, barbeiro e cliente.">
 <meta property="og:image" content="https://barberbills.com.br/img/app/escuro/desktop-agenda.webp">
-<meta name="theme-color" content="#0B0B0D">
+<meta name="theme-color" content="#061230">
 <link rel="icon" href="favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -19,9 +19,9 @@ if(t!=='claro'&&t!=='escuro'){t=window.matchMedia&&matchMedia('(prefers-color-sc
 document.documentElement.setAttribute('data-tema',t)})();
 </script>
 <style>
-:root{--ouro:#F5B014;--ouro2:#D99A0B;--ouro-txt:#F5B014;--r:20px}
-[data-tema=escuro]{--fundo:#0B0B0D;--fundo2:#121216;--cartao:#17171C;--cartao2:#1F1F26;--linha:#2A2A32;--texto:#FFFFFF;--medio:#D6D6DC;--suave:#A3A3AD;--moldura:#050507;--sombra:0 40px 90px -35px rgba(0,0,0,.9);--vidro:rgba(11,11,13,.74);--brilho:rgba(245,176,20,.16)}
-[data-tema=claro]{--fundo:#F7F5F0;--fundo2:#EFEBE2;--cartao:#FFFFFF;--cartao2:#FBF9F4;--linha:#E4DFD3;--texto:#14141A;--medio:#3A3A44;--suave:#6B6B76;--moldura:#1A1A20;--sombra:0 36px 80px -38px rgba(40,30,10,.45);--vidro:rgba(247,245,240,.82);--brilho:rgba(245,176,20,.22);--ouro-txt:#A86F00}
+:root{--ouro:#E3000F;--ouro2:#B3000C;--ouro-txt:#FF4D57;--r:20px}
+[data-tema=escuro]{--fundo:#061230;--fundo2:#0A1A40;--cartao:#0E2050;--cartao2:#13285E;--linha:#1E3570;--texto:#FFFFFF;--medio:#D6D6DC;--suave:#A3A3AD;--moldura:#030A1F;--sombra:0 40px 90px -35px rgba(0,0,0,.9);--vidro:rgba(6,18,48,.78);--brilho:rgba(227,0,15,.16)}
+[data-tema=claro]{--fundo:#F5F7FC;--fundo2:#E9EEF8;--cartao:#FFFFFF;--cartao2:#F8FAFE;--linha:#DDE3F0;--texto:#14141A;--medio:#3A3A44;--suave:#6B6B76;--moldura:#1A1A20;--sombra:0 36px 80px -38px rgba(10,25,70,.40);--vidro:rgba(245,247,252,.84);--brilho:rgba(227,0,15,.22);--ouro-txt:#C4000D}
 *{box-sizing:border-box;margin:0;padding:0}
 html{scroll-behavior:smooth}
 body{font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--fundo);color:var(--texto);line-height:1.55;-webkit-font-smoothing:antialiased;transition:background .3s,color .3s}
@@ -29,10 +29,10 @@ a{color:inherit;text-decoration:none}
 img{max-width:100%;height:auto;display:block}
 .wrap{width:min(1180px,92vw);margin:0 auto}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;padding:15px 26px;border-radius:14px;font-weight:800;font-size:15.5px;transition:.2s;border:1.5px solid transparent;cursor:pointer;white-space:nowrap}
-.btn-ouro{background:linear-gradient(180deg,#FFC433,var(--ouro2));color:#111;box-shadow:0 10px 30px -12px rgba(245,176,20,.7)}
+.btn-ouro{background:linear-gradient(180deg,#FF2A35,var(--ouro2));color:#fff;box-shadow:0 10px 30px -12px rgba(227,0,15,.7)}
 .btn-ouro:hover{transform:translateY(-2px)}
-.btn-linha{border-color:rgba(245,176,20,.6);color:var(--ouro-txt)}
-.btn-linha:hover{background:rgba(245,176,20,.1)}
+.btn-linha{border-color:rgba(227,0,15,.6);color:var(--ouro-txt)}
+.btn-linha:hover{background:rgba(227,0,15,.1)}
 .rotulo{display:inline-block;font-size:12.5px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--ouro-txt);margin-bottom:14px}
 h2{font-size:clamp(28px,3.6vw,44px);line-height:1.12;font-weight:900;letter-spacing:-.02em}
 .sub{color:var(--suave);font-size:17.5px;max-width:680px;margin-top:14px}
@@ -62,9 +62,9 @@ header{position:fixed;inset:0 0 auto 0;z-index:50;background:var(--vidro);backdr
 .note-base{height:14px;margin:0 -5%;background:linear-gradient(180deg,#3a3a42,#16161a);border-radius:0 0 16px 16px}
 
 /* hero */
-.hero{position:relative;padding:175px 0 80px;overflow:hidden;background:radial-gradient(900px 520px at 85% 15%,var(--brilho),transparent 60%),radial-gradient(700px 400px at 0% 100%,rgba(245,176,20,.07),transparent 60%)}
+.hero{position:relative;padding:175px 0 80px;overflow:hidden;background:radial-gradient(900px 520px at 85% 15%,var(--brilho),transparent 60%),radial-gradient(700px 400px at 0% 100%,rgba(227,0,15,.07),transparent 60%)}
 .hero-grid{display:grid;grid-template-columns:1fr 1.1fr;gap:56px;align-items:center}
-.selo{display:inline-flex;align-items:center;gap:8px;padding:7px 14px;border-radius:99px;background:rgba(245,176,20,.12);border:1px solid rgba(245,176,20,.35);color:var(--ouro-txt);font-weight:700;font-size:13.5px;margin-bottom:22px}
+.selo{display:inline-flex;align-items:center;gap:8px;padding:7px 14px;border-radius:99px;background:rgba(227,0,15,.12);border:1px solid rgba(227,0,15,.35);color:var(--ouro-txt);font-weight:700;font-size:13.5px;margin-bottom:22px}
 .hero h1{font-size:clamp(36px,5vw,60px);line-height:1.05;font-weight:900;letter-spacing:-.03em}
 .hero h1 span{color:var(--ouro-txt)}
 .hero p.lead{color:var(--medio);font-size:18.5px;margin:22px 0 32px;max-width:560px}
@@ -87,7 +87,7 @@ header{position:fixed;inset:0 0 auto 0;z-index:50;background:var(--vidro);backdr
 .bloco.inv{grid-template-columns:330px 1fr}.bloco.inv .bloco-txt{order:2}
 .lista{list-style:none;display:grid;gap:14px;margin-top:26px}
 .lista li{display:flex;gap:12px;font-size:16px;color:var(--medio)}
-.lista li:before{content:"";flex:0 0 22px;height:22px;margin-top:1px;border-radius:50%;background:rgba(245,176,20,.16) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23D99A0B' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5L20 7'/%3E%3C/svg%3E") center/12px no-repeat}
+.lista li:before{content:"";flex:0 0 22px;height:22px;margin-top:1px;border-radius:50%;background:rgba(227,0,15,.16) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23D99A0B' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5L20 7'/%3E%3C/svg%3E") center/12px no-repeat}
 .lista b{color:var(--texto)}
 .bloco .cel{max-width:330px;width:100%;justify-self:center}
 @media(max-width:900px){.bloco,.bloco.inv{grid-template-columns:1fr;gap:44px}.bloco.inv .bloco-txt{order:0}.bloco .cel{max-width:290px}}
@@ -96,7 +96,7 @@ header{position:fixed;inset:0 0 auto 0;z-index:50;background:var(--vidro);backdr
 /* novidades */
 .novas{margin-top:50px;display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
 .nova{background:var(--cartao);border:1px solid var(--linha);border-radius:var(--r);padding:28px 24px;position:relative;overflow:hidden}
-.nova .tag{position:absolute;top:18px;right:18px;font-size:11px;font-weight:800;letter-spacing:.08em;background:var(--ouro);color:#111;border-radius:99px;padding:4px 10px}
+.nova .tag{position:absolute;top:18px;right:18px;font-size:11px;font-weight:800;letter-spacing:.08em;background:var(--ouro);color:#fff;border-radius:99px;padding:4px 10px}
 .nova h3{font-size:19px;font-weight:800;margin:16px 0 8px}
 .nova p{color:var(--suave);font-size:15px}
 @media(max-width:900px){.novas{grid-template-columns:1fr}}
@@ -104,8 +104,8 @@ header{position:fixed;inset:0 0 auto 0;z-index:50;background:var(--vidro);backdr
 /* funcionalidades */
 .cards{margin-top:50px;display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
 .card{background:var(--cartao);border:1px solid var(--linha);border-radius:var(--r);padding:26px 22px;transition:.25s}
-.card:hover{border-color:rgba(245,176,20,.55);transform:translateY(-4px)}
-.ico{width:48px;height:48px;border-radius:14px;background:rgba(245,176,20,.14);display:flex;align-items:center;justify-content:center}
+.card:hover{border-color:rgba(227,0,15,.55);transform:translateY(-4px)}
+.ico{width:48px;height:48px;border-radius:14px;background:rgba(227,0,15,.14);display:flex;align-items:center;justify-content:center}
 .ico svg{width:24px;height:24px;stroke:var(--ouro-txt);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .card h3{font-size:17px;font-weight:800;margin:18px 0 8px}
 .card p{color:var(--suave);font-size:14.5px}
@@ -115,7 +115,7 @@ header{position:fixed;inset:0 0 auto 0;z-index:50;background:var(--vidro);backdr
 /* perfis e planos */
 .tres{margin-top:50px;display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
 .perfil{background:var(--cartao);border:1px solid var(--linha);border-radius:24px;padding:32px 28px}
-.perfil.dest{border-color:var(--ouro);box-shadow:0 20px 50px -30px rgba(245,176,20,.6)}
+.perfil.dest{border-color:var(--ouro);box-shadow:0 20px 50px -30px rgba(227,0,15,.6)}
 .perfil .num{font-size:13px;font-weight:800;color:var(--ouro-txt);letter-spacing:.12em}
 .perfil h3{font-size:26px;font-weight:900;margin:8px 0 6px}
 .perfil h3 small{font-size:15px;color:var(--suave);font-weight:600}
@@ -126,7 +126,7 @@ header{position:fixed;inset:0 0 auto 0;z-index:50;background:var(--vidro);backdr
 /* galeria */
 .abas{display:inline-flex;gap:6px;padding:6px;background:var(--cartao);border:1px solid var(--linha);border-radius:14px;margin-top:30px}
 .abas button{font:inherit;font-weight:700;font-size:14.5px;border:0;background:transparent;color:var(--suave);padding:10px 18px;border-radius:10px;cursor:pointer}
-.abas button.on{background:var(--ouro);color:#111}
+.abas button.on{background:var(--ouro);color:#fff}
 .setas{display:flex;justify-content:flex-end;gap:10px;margin-top:26px}
 .setas button{width:46px;height:46px;border-radius:50%;border:1px solid var(--linha);background:var(--cartao);color:var(--texto);font-size:20px;cursor:pointer}
 .setas button:hover{border-color:var(--ouro)}
@@ -153,9 +153,9 @@ header{position:fixed;inset:0 0 auto 0;z-index:50;background:var(--vidro);backdr
 .plano .lead{min-height:44px}
 .plano .lista{flex:1}
 .plano-btn{margin-top:24px;width:100%}
-.selo-plano{position:absolute;top:-12px;left:24px;background:var(--ouro);color:#111;font-size:11px;font-weight:800;letter-spacing:.08em;border-radius:99px;padding:5px 12px}
+.selo-plano{position:absolute;top:-12px;left:24px;background:var(--ouro);color:#fff;font-size:11px;font-weight:800;letter-spacing:.08em;border-radius:99px;padding:5px 12px}
 .eco{font-size:11.5px;font-weight:800;background:rgba(46,158,80,.16);color:#2E9E50;border-radius:99px;padding:3px 8px;margin-left:6px}
-.abas button.on .eco{background:rgba(0,0,0,.14);color:#111}
+.abas button.on .eco{background:rgba(255,255,255,.22);color:#fff}
 .nota-planos{color:var(--suave);font-size:14px;margin-top:22px;text-align:center}
 @media(max-width:1060px){.quatro,.quatro.cinco{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:600px){.quatro,.quatro.cinco{grid-template-columns:1fr}}
@@ -168,7 +168,7 @@ header{position:fixed;inset:0 0 auto 0;z-index:50;background:var(--vidro);backdr
 .faq p{color:var(--suave);margin-top:10px;font-size:15.5px}
 
 /* cta */
-.cta-box{border-radius:32px;padding:64px 54px;background:radial-gradient(700px 300px at 100% 0%,rgba(245,176,20,.3),transparent 60%),linear-gradient(135deg,#1c170c,#111113);border:1px solid rgba(245,176,20,.35);display:grid;grid-template-columns:1.4fr 1fr;gap:40px;align-items:center;color:#fff}
+.cta-box{border-radius:32px;padding:64px 54px;background:radial-gradient(700px 300px at 100% 0%,rgba(227,0,15,.3),transparent 60%),linear-gradient(135deg,#0E2A6E,#06112E);border:1px solid rgba(227,0,15,.35);display:grid;grid-template-columns:1.4fr 1fr;gap:40px;align-items:center;color:#fff}
 .cta-box p{color:#D6D6DC;font-size:17px;margin:16px 0 30px}
 .cta-box .rotulo{color:var(--ouro)}.cta-box .btn-linha{color:var(--ouro)}
 .qr{justify-self:center;text-align:center;background:#fff;color:#111;border-radius:22px;padding:20px 20px 14px}
@@ -191,7 +191,7 @@ footer{border-top:1px solid var(--linha);padding:44px 0 36px;color:var(--suave);
 
 <header>
   <div class="wrap nav">
-    <a class="logo" href="#" aria-label="BarberBills — início"><img class="l-escuro" src="logo-escuro.png" alt="BarberBills" width="1269" height="338"><img class="l-claro" src="logo-claro.png" alt="BarberBills" width="1269" height="338"></a>
+    <a class="logo" href="#" aria-label="BarberBills — início"><img class="l-escuro" src="logo-escuro.png" alt="BarberBills" width="1843" height="339"><img class="l-claro" src="logo-claro.png" alt="BarberBills" width="1843" height="339"></a>
     <nav>
       <a href="#novidades">Novidades</a>
       <a href="#funcionalidades">Funcionalidades</a>
@@ -421,7 +421,7 @@ footer{border-top:1px solid var(--linha);padding:44px 0 36px;color:var(--suave);
 
 <footer>
   <div class="wrap rod">
-    <a class="logo" href="#"><img class="l-escuro" src="logo-escuro.png" alt="BarberBills" width="1269" height="338"><img class="l-claro" src="logo-claro.png" alt="BarberBills" width="1269" height="338"></a>
+    <a class="logo" href="#"><img class="l-escuro" src="logo-escuro.png" alt="BarberBills" width="1843" height="339"><img class="l-claro" src="logo-claro.png" alt="BarberBills" width="1843" height="339"></a>
     <nav>
       <a href="#funcionalidades">Funcionalidades</a>
       <a href="#planos">Planos</a>
@@ -440,7 +440,7 @@ document.getElementById('ano').textContent=new Date().getFullYear();
 var raiz=document.documentElement;
 function aplicarTela(){var t=raiz.getAttribute('data-tema');
   document.querySelectorAll('img[data-tela]').forEach(function(i){var s='img/app/'+t+'/'+i.getAttribute('data-tela')+'.webp';if(i.getAttribute('src')!==s)i.setAttribute('src',s)});
-  var m=document.querySelector('meta[name=theme-color]');if(m)m.setAttribute('content',t==='claro'?'#F7F5F0':'#0B0B0D');}
+  var m=document.querySelector('meta[name=theme-color]');if(m)m.setAttribute('content',t==='claro'?'#F5F7FC':'#061230');}
 aplicarTela();
 document.getElementById('tema').addEventListener('click',function(){var t=raiz.getAttribute('data-tema')==='claro'?'escuro':'claro';raiz.setAttribute('data-tema',t);try{localStorage.setItem('bb-tema',t)}catch(e){}aplicarTela();});
 document.querySelectorAll('[data-opcional] img').forEach(function(i){i.addEventListener('error',function(){i.closest('figure').classList.add('oculto')})});

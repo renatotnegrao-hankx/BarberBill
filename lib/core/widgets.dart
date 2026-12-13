@@ -182,13 +182,13 @@ Future<bool> confirmar(BuildContext context, String mensagem, {String ok = 'Conf
   return r ?? false;
 }
 
-/// Logo do BarberBills (deitado): versão escura no tema claro e versão clara no tema escuro.
+/// Logo do BarberBills (B em cima do nome): versão escura no tema claro e versão clara no tema escuro.
 class LogoMarca extends StatelessWidget {
   final double largura;
   const LogoMarca({super.key, this.largura = 280});
   @override
   Widget build(BuildContext context) => Image.asset(
-        temaEscuro.value ? 'assets/logo_horizontal_claro.png' : 'assets/logo_horizontal.png',
+        temaEscuro.value ? 'assets/logo_vertical_claro.png' : 'assets/logo_vertical.png',
         width: largura,
         fit: BoxFit.contain,
         semanticLabel: 'BarberBills',

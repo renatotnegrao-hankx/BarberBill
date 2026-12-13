@@ -48,7 +48,8 @@ final versaoCores = ValueNotifier<int>(0);
 
 /// Combinações prontas (destaque + secundária).
 const esquemasCores = <(String, Color, Color)>[
-  ('Dourado e preto (padrão)', Color(0xFFF5B014), Color(0xFF16130C)),
+  ('Vermelho e azul BarberBills (padrão)', Color(0xFFE3000F), Color(0xFF0A2156)),
+  ('Dourado e preto', Color(0xFFF5B014), Color(0xFF16130C)),
   ('Azul e grafite', Color(0xFF2F80ED), Color(0xFF1C2430)),
   ('Verde e floresta', Color(0xFF2FAE5D), Color(0xFF10261A)),
   ('Rosé e vinho', Color(0xFFE0607E), Color(0xFF3A1320)),
@@ -64,7 +65,7 @@ const esquemasCores = <(String, Color, Color)>[
 
 /// Paleta para montar a própria combinação.
 const paletaCores = <Color>[
-  Color(0xFFF5B014), Color(0xFFFFC83D), Color(0xFFD9B26A), Color(0xFFF08A2A), Color(0xFFE5484D), Color(0xFFE0607E),
+  Color(0xFFE3000F), Color(0xFF0A2156), Color(0xFFF5B014), Color(0xFFFFC83D), Color(0xFFD9B26A), Color(0xFFF08A2A), Color(0xFFE5484D), Color(0xFFE0607E),
   Color(0xFFEC6FB2), Color(0xFF9B5DE5), Color(0xFF5B6CFF), Color(0xFF2F80ED), Color(0xFF14B8A6), Color(0xFF2FAE5D),
   Color(0xFF8BC34A), Color(0xFFB8C0CC), Color(0xFF795548), Color(0xFF16130C), Color(0xFF1C2430), Color(0xFF0F1E3A),
   Color(0xFF10261A), Color(0xFF3A1320), Color(0xFF1E1433), Color(0xFF2B1B0E), Color(0xFF0E2A33), Color(0xFF3B3226),
@@ -90,16 +91,16 @@ Color get tintAmarelo => _esc ? const Color(0xFF3A2D10) : const Color(0xFFFFF4D6
 Color get tintRoxo => _esc ? const Color(0xFF2E1A35) : const Color(0xFFF3E8FA);
 Color get tintAzul => _esc ? const Color(0xFF14263D) : const Color(0xFFE8F0FB);
 Color get tintCiano => _esc ? const Color(0xFF10302D) : const Color(0xFFE3F5F3);
-/// Cor de destaque (botões, seleção): dourado por padrão ou a que a pessoa escolheu.
-Color get dourado => coresUsuario.value?.destaque ?? const Color(0xFFF5B014);
+/// Cor de destaque (botões, seleção): vermelho da marca por padrão ou a que a pessoa escolheu.
+Color get dourado => coresUsuario.value?.destaque ?? const Color(0xFFE3000F);
 
 /// Cor secundária (menu lateral, cabeçalhos e cartões escuros).
-Color get corSecundaria => coresUsuario.value?.secundaria ?? const Color(0xFF16130C);
+Color get corSecundaria => coresUsuario.value?.secundaria ?? const Color(0xFF0A2156);
 
 /// Destaque em texto: no claro, escurece até ter contraste com o fundo branco; no escuro, clareia se precisar.
 Color get douradoTexto {
   final c = dourado;
-  if (coresUsuario.value == null) return _esc ? c : const Color(0xFFB07A00);
+  if (coresUsuario.value == null) return _esc ? const Color(0xFFFF4D57) : const Color(0xFFC4000D);
   var t = c;
   if (_esc) {
     for (var i = 0; i < 6 && t.computeLuminance() < .25; i++) {
@@ -117,18 +118,19 @@ Color get douradoTexto {
 Color get corSobreAcao => dourado.computeLuminance() > .40 ? const Color(0xFF111111) : Colors.white;
 
 /// Fundo do menu lateral (computador/tablet): a secundária bem escura.
-Color get corMenuLateral => coresUsuario.value == null ? const Color(0xFF131316) : misturar(corSecundaria, Colors.black, .35);
+Color get corMenuLateral => coresUsuario.value == null ? const Color(0xFF071640) : misturar(corSecundaria, Colors.black, .35);
 List<Color> get gradEscuro => coresUsuario.value == null
-    ? const [Color(0xFF221C10), Color(0xFF0E0E10)]
+    ? const [Color(0xFF0E2A6E), Color(0xFF06112E)]
     : [misturar(corSecundaria, dourado, .12), misturar(corSecundaria, Colors.black, .45)];
 /// Fundo das telas de entrada (abertura, perfis, login): segue o tema.
 List<Color> get gradMarca => _esc
     ? gradEscuro
-    : (coresUsuario.value == null ? const [Color(0xFFFFF8E6), Color(0xFFF6F6F7)] : [misturar(Colors.white, dourado, .12), fundoApp]);
+    : (coresUsuario.value == null ? const [Color(0xFFE9EEFA), Color(0xFFF6F6F7)] : [misturar(Colors.white, dourado, .12), fundoApp]);
 
 // Cor de destaque de cada barbearia (escolha em Menu › Empresa). O fundo é sempre escuro.
 const temasCor = <String, TemaCor>{
-  'azul': TemaCor('Dourado (padrão)', Color(0xFFF5B014), Color(0xFFB8820A), Color(0xFF2A2212), Color(0xFF16130C)),
+  'azul': TemaCor('Vermelho e azul (padrão)', Color(0xFFE3000F), Color(0xFFA8000B), Color(0xFF0E2A6E), Color(0xFF06112E)),
+  'dourado': TemaCor('Dourado', Color(0xFFF5B014), Color(0xFFB8820A), Color(0xFF2A2212), Color(0xFF16130C)),
   'preto': TemaCor('Champanhe', Color(0xFFD9B26A), Color(0xFF9C7C42), Color(0xFF29231A), Color(0xFF15120E)),
   'verde': TemaCor('Verde', Color(0xFF34C77B), Color(0xFF1E8A52), Color(0xFF12291D), Color(0xFF0C1712)),
   'vinho': TemaCor('Rosé', Color(0xFFE0607E), Color(0xFFA63A55), Color(0xFF2C1419), Color(0xFF170C0F)),
@@ -454,7 +456,7 @@ class _BarbeariaScopeState extends State<BarbeariaScope> {
   }
 }
 
-/// Visual único: escuro com destaque dourado (premium).
+/// Visual único: azul-marinho com destaque vermelho (cores da marca BarberBills).
 ThemeData temaBarber() {
   final scheme = ColorScheme.fromSeed(seedColor: azulMarinho, brightness: _esc ? Brightness.dark : Brightness.light).copyWith(
     primary: azulMarinho,

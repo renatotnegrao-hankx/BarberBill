@@ -136,7 +136,7 @@ class _AberturaLogoState extends State<AberturaLogo> {
     if (_pronto) return;
     _pronto = true;
     // carrega a imagem antes, para não "piscar"
-    final img = AssetImage(temaEscuro.value ? 'assets/logo_horizontal_claro.png' : 'assets/logo_horizontal.png');
+    final img = AssetImage(temaEscuro.value ? 'assets/logo_vertical_claro.png' : 'assets/logo_vertical.png');
     precacheImage(img, context).whenComplete(() {
       Future.delayed(const Duration(milliseconds: 1200), () {
         if (mounted && !_terminou) {

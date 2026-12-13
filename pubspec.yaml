@@ -43,6 +43,8 @@ flutter:
     - assets/logo_foreground.png
     - assets/logo_horizontal.png
     - assets/logo_horizontal_claro.png
+    - assets/logo_vertical.png
+    - assets/logo_vertical_claro.png
     - assets/demo/
 
 flutter_launcher_icons:
