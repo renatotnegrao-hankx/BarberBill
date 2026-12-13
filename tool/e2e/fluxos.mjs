@@ -53,6 +53,7 @@ await B.doc('BT/profissionais/P1').set({ nome: 'Rafael', email: 'multi@teste.com
 await B.doc('BT/profissionais/P2').set({ nome: 'Diego', email: '', comissaoPct: 40, ativo: true });
 await B.doc('BC/profissionais/Q1').set({ nome: 'Rafael', email: 'multi@teste.com', comissaoPct: 60, ativo: true });
 await B.doc('BT/servicos/S1').set({ nome: 'Corte', preco: 50, duracaoMin: 30, ativo: true });
+await B.doc('BT/servicos/S2').set({ nome: 'Sobrancelha', preco: 50, duracaoMin: 15, ativo: false });
 await B.doc('BT/estoque_itens/E1').set({ nome: 'Pomada', quantidade: 5, minimo: 2, ideal: 10, unidade: 'un', precoVenda: 40, custoUnit: 20 });
 await B.doc('BT/estoque_itens/E2').set({ nome: 'Gel', quantidade: 1, minimo: 3, unidade: 'un', precoVenda: 30, custoUnit: 12 });
 function ag(bid, id, prof, profNome, ini, cli, cliUid = null, extra = {}) {
@@ -438,9 +439,9 @@ try {
   confere('Pacote: receita da venda entra no caixa da barbearia (R$ 500)', lv.exists && lv.data().valor === 500 && lv.data().categoria === 'Venda de pacotes', JSON.stringify(lv.data() || {}));
   const cv = await db.collection('barbearias/BT/comissoes').where('comandaId', '==', 'OSP1').get();
   confere('Pacote: venda não gera comissão (só o uso)', cv.size === 0);
-  // 2) uso de 1 crédito (consumo parcial) + 1 corte avulso na mesma O.S.
+  // 2) uso de 1 crédito (consumo parcial) + 1 serviço avulso que NÃO está no pacote (esse é cobrado)
   const cred = { tipo: 'servico', nome: 'Corte', servicoId: 'S1', servicoNome: 'Corte', qtd: 1, desconto: 0, valor: 0, valorCredito: 50, pacoteVendaId: 'os_OSP1_1', pacoteNome: '10 cortes', profissionalId: 'P1', profissionalNome: 'Rafael' };
-  await B.doc('BT/comandas/OSP2').set({ ...base, numero: 3002, itens: [{ k: 1, ...cred }, { k: 2, tipo: 'servico', nome: 'Corte', servicoId: 'S1', qtd: 1, desconto: 0, valor: 50, profissionalId: 'P1', profissionalNome: 'Rafael' }] });
+  await B.doc('BT/comandas/OSP2').set({ ...base, numero: 3002, itens: [{ k: 1, ...cred }, { k: 2, tipo: 'servico', nome: 'Sobrancelha', servicoId: 'S2', qtd: 1, desconto: 0, valor: 50, profissionalId: 'P1', profissionalNome: 'Rafael' }] });
   await espera(1500);
   await fecharOsUI(p, 3002);
   const v2 = (await db.doc('barbearias/BT/pacotes_vendidos/os_OSP1_1').get()).data();
@@ -594,9 +595,9 @@ try {
   await entrar(pc2, 'cliente@teste.com');
   await espera(3000);
   await toque(pc2, 'Ok', { exato: true, espera: 1500 });
-  await toque(pc2, 'Perfil', { exato: true, ultimo: true, semRolar: true, espera: 4000 });
+  await toque(pc2, 'Pacotes', { exato: true, ultimo: true, semRolar: true, espera: 4000 });
   await foto(pc2, 'cliente-meus-pacotes');
-  confere('Cliente: Perfil mostra "Meus pacotes" com créditos comprados, usados e disponíveis', await tem(pc2, /Meus pacotes/i, 6) && await tem(pc2, /Disponíveis/, 3) && await tem(pc2, /Usados/, 2));
+  confere('Cliente: aba "Pacotes" mostra os pacotes com créditos comprados, usados e disponíveis', await tem(pc2, /Meus pacotes/i, 6) && await tem(pc2, /Disponíveis/, 3) && await tem(pc2, /Usados/, 2));
   await pc2.close();
   // comissão zerada (barbeiro estava com 0%): recalcular na Gestão de pacotes
   await B.doc('BT/pacote_movs/os_OSZ_1').set({ tipo: 'consumo', vendaId: pedId, pacoteNome: 'Pacote 10 cortes', clienteNome: 'João Cliente',
@@ -688,7 +689,10 @@ try {
     await p.mouse.move(200, 500); await p.mouse.wheel({ deltaY: -5000 }); await espera(800);
   }
   await toque(p, 'Comissões', { semRolar: true, espera: 3000 });
-  confere('Barbeiro: comissões consolidadas por barbearia', await tem(p, /Corte — Bruno Balcão/) && await tem(p, /Barbearia Teste/));
+  let viuBruno = await tem(p, /Corte — Bruno Balcão/, 2);
+  for (let i = 0; i < 6 && !viuBruno; i++) { await p.mouse.move(200, 500); await p.mouse.wheel({ deltaY: 600 }); await espera(700); viuBruno = await tem(p, /Corte — Bruno Balcão/, 1); }
+  confere('Barbeiro: comissões consolidadas por barbearia', viuBruno && await tem(p, /Barbearia Teste/, 2));
+  await p.mouse.move(200, 500); await p.mouse.wheel({ deltaY: -6000 }); await espera(800);
   confere('Barbeiro: comissões separadas em serviços avulsos e de pacote', await tem(p, /Serviços avulsos/, 4) && await tem(p, /Serviços de pacote/, 2));
   await foto(p, 'barbeiro-comissoes');
   await toque(p, 'Fechamentos e pagamentos', { exato: true, semRolar: true, espera: 2500 });
