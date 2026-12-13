@@ -154,7 +154,6 @@ class _AssinaturaProPageState extends State<AssinaturaProPage> {
         'Todas as funções de gestão: agenda, comandas, caixa, estoque, financeiro e comissões',
         'O limite do plano conta barbeiros ativos (a mesma pessoa conta uma vez)',
         'App BarberBills grátis para seus clientes agendarem',
-        'App do barbeiro grátis: agenda de todas as barbearias, financeiro e comissões',
       ])
         ListTile(dense: true, leading: const Icon(Icons.check_circle, color: verdeOk), title: Text(t)),
       Padding(
