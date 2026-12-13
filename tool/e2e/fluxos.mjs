@@ -508,6 +508,19 @@ try {
   confere('O.S.: Lançar consumo tem "Vender pacote" e "Serviço com crédito de pacote"', await tem(p, /Vender pacote/, 4) && await tem(p, /crédito de pacote/, 2));
   await foto(p, 'os-opcoes-pacote');
   await p.keyboard.press('Escape'); await espera(1000);
+  // 8b) crédito ligado ao E-MAIL do cadastro: pacote vendido no balcão (sem login do app) e serviço com outro nome
+  //     ("Barba" x "Barba (pacote)") — ao fechar a comanda usa o crédito e não cobra
+  await B.doc('BT/clientes/CADP').set({ nome: 'Pedro Email', email: 'pedro@teste.com', telefone: '' });
+  await B.doc('BT/pacotes_vendidos/VEMAIL').set({ status: 'ativo', pacoteId: 'PK1', pacoteNome: '2 barbas', clienteId: 'CADP', clienteNome: 'Pedro E.', clienteEmail: 'pedro@teste.com',
+    itens: [{ servicoId: 'SXB', nome: 'Barba (pacote)', qtd: 2, usados: 0, valorCredito: 30 }], creditosTotal: 2, creditosUsados: 0, valorVenda: 60, vendidoEm: T(agora - D) });
+  await B.doc('BT/comandas/OSEM').set({ ...base, numero: 3010, clienteNome: 'Pedro', clienteEmail: 'pedro@teste.com',
+    itens: [{ k: 1, tipo: 'servico', nome: 'Barba', servicoId: 'SBARBA', qtd: 1, desconto: 0, valor: 40, profissionalId: 'P1', profissionalNome: 'Rafael' }] });
+  await espera(1500);
+  await fecharOsUI(p, 3010);
+  const vem = (await B.doc('BT/pacotes_vendidos/VEMAIL').get()).data();
+  const lem = (await B.doc('BT/lancamentos/os_OSEM').get()).data() || {};
+  confere('Pacote: crédito achado pelo e-mail do cadastro é usado ao fechar (não cobra)', vem.itens[0].usados === 1 && lem.valor === 0, JSON.stringify({ usados: vem.itens[0].usados, valor: lem.valor }));
+  confere('Pacote: uso pelo e-mail fica no histórico do pacote', (await B.doc('BT/pacote_movs/os_OSEM_1').get()).exists);
   // 9) relatório da barbearia
   await toque(p, 'Menu', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
   if (await toque(p, 'Gestão de pacotes', { espera: 4000 })) {
@@ -712,7 +725,7 @@ try {
   await p.close();
 } catch (e) { confere('Perfis: dono como cliente sem erros', false, e.stack); }
 try {
-  const p = await abrir('barbearia');
+  const p = await abrir('barbeiro');
   await entrar(p, 'multi@teste.com');
   confere('Perfis: e-mail do barbeiro entrando como Barbearia abre a área do barbeiro (não o cadastro de barbearia)', await tem(p, /Minha agenda/, 10) && !(await tem(p, /Cadastre sua barbearia/, 1)));
   await foto(p, 'perfil-barbeiro-como-barbearia');
@@ -763,6 +776,7 @@ try {
   await foto(p, 'cliente-inicio');
   confere('Cliente: início mostra os preços dos serviços para agendar', await tem(p, /R\$\s?\d/));
   confere('Cliente: barra de menus visível já na lista de barbearias', await tem(p, /Atendimento/) && await tem(p, /Horários/));
+  confere('Cliente: menu tem "Pacotes" (pacotes ativos e créditos)', await tem(p, /^Pacotes$/, 3));
   confere('Cliente: mostra se a barbearia está "Aberto agora" ou "Fechado agora"', await tem(p, /Aberto agora|Fechado agora/, 4));
   if (await toque(p, 'Ver barbearia', { exato: true, espera: 4000 })) {
     confere('Cliente: pacotes à venda em destaque com "Comprar (pagar na barbearia)"', await tem(p, /pacotes à venda/i, 6) && await tem(p, /Comprar \(pagar na barbearia\)/, 2) && await tem(p, /10 cortes/, 2));
@@ -828,7 +842,7 @@ try {
   await rolarFim(p);
   await toque(p, 'Trocar perfil', { semRolar: true, espera: 3000 });
   confere('Troca de perfil: abre a escolha "Escolha o seu perfil para acessar?"', await tem(p, /Escolha o seu perfil para acessar/, 8));
-  confere('Escolha de perfil: só "Cliente" e "Barbearia" (sem barbeiro)', await tem(p, /^Cliente/, 2) && await tem(p, /^Barbearia/, 2) && !(await tem(p, /barbeiro\b.*Atendo|Sou barbeiro/i, 1)));
+  confere('Escolha de perfil: "Cliente", "Barbearia" e "Barbeiro" separados', await tem(p, /^Cliente/, 2) && await tem(p, /^Barbearia/, 2) && await tem(p, /^Barbeiro/, 2));
   await foto(p, 'troca-escolha');
   await toque(p, 'Cliente Quero', { espera: 6000 }); // sem pergunta de confirmação
   confere('Troca de perfil: barbearia → cliente entra na área do cliente', await tem(p, /Toque no preço|Olá/, 10) && !(await tem(p, /Escolha o seu perfil para acessar/, 1)) && !(await tem(p, /^Caixa$/, 1)));

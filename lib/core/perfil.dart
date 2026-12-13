@@ -28,6 +28,8 @@ Future<void> carregarTema() async {
 
 /// Salva (ou apaga, com null) as cores escolhidas neste aparelho.
 Future<void> salvarCores(CoresUsuario? c) async {
+  // guarda já como o valor de 32 bits (igual ao que volta do banco)
+  if (c != null) c = CoresUsuario(Color(c.destaque.toARGB32()), Color(c.secundaria.toARGB32()), c.mescla);
   coresUsuario.value = c;
   try {
     final p = await SharedPreferences.getInstance();
@@ -108,6 +110,12 @@ class _CoresPageState extends State<CoresPage> {
   double _tom = -1; // tom livre (0–360) da cor de destaque; -1 = nenhum
 
   bool _mudou = false;
+  @override
+  void initState() {
+    super.initState();
+    editandoCores = true;
+  }
+
   void _aplicar() {
     _mudou = true;
     salvarCores(CoresUsuario(_destaque, _secundaria, _mescla));
@@ -124,8 +132,14 @@ class _CoresPageState extends State<CoresPage> {
 
   @override
   void dispose() {
+    editandoCores = false;
     // ao sair, remonta as telas para todas pegarem as cores novas
-    if (_mudou) WidgetsBinding.instance.addPostFrameCallback((_) => versaoCores.value++);
+    if (_mudou) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        remontouCoresEm = DateTime.now();
+        versaoCores.value++;
+      });
+    }
     super.dispose();
   }
 
@@ -336,9 +350,9 @@ class InfoPerfil {
 const infoPerfis = {
   Perfil.cliente: InfoPerfil(Icons.person_outline, Color(0xFF2F80ED), 'Cliente', 'Quero marcar meu corte ou barba.',
       ['Encontrar barbearias perto de mim', 'Agendar, remarcar e cancelar horários', 'Grátis']),
-  Perfil.barbearia: InfoPerfil(Icons.storefront, Color(0xFFF5B014), 'Barbearia', 'Dono ou barbeiro da equipe: agenda, caixa e gestão.',
+  Perfil.barbearia: InfoPerfil(Icons.storefront, Color(0xFFF5B014), 'Barbearia', 'Dono da barbearia: agenda da equipe, caixa e gestão.',
       ['Agenda da equipe, caixa e financeiro', 'Barbeiros, serviços, produtos e clientes', '30 dias grátis']),
-  Perfil.barbeiro: InfoPerfil(Icons.content_cut, Color(0xFF2FAE5D), 'Sou barbeiro', 'Atendo em uma ou mais barbearias.',
+  Perfil.barbeiro: InfoPerfil(Icons.content_cut, Color(0xFF2FAE5D), 'Barbeiro', 'Atendo em uma ou mais barbearias.',
       ['Minha agenda e meus atendimentos', 'Comissões e aluguel de cadeiras', 'Convite feito pela barbearia']),
 };
 
@@ -433,6 +447,7 @@ class EscolhaPerfilPage extends StatelessWidget {
                     const SizedBox(height: 24),
                     _opcao(context, Perfil.cliente),
                     _opcao(context, Perfil.barbearia),
+                    _opcao(context, Perfil.barbeiro),
                     const SizedBox(height: 6),
                     Text('Na dúvida? Quem só quer cortar o cabelo é "Cliente".',
                         textAlign: TextAlign.center, style: TextStyle(color: textoSuave, fontSize: 12.5)),

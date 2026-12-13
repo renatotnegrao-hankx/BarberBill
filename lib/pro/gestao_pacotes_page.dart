@@ -323,7 +323,14 @@ class _ListaPacotesState extends State<_ListaPacotes> {
               flex: _flex[2],
               child: Padding(
                 padding: const EdgeInsets.only(right: 16),
-                child: pend ? Text('$total créditos', style: TextStyle(fontSize: 12.5, color: textoSuave)) : _barraCreditos(usados, total),
+                child: pend
+                    ? Text('$total créditos', style: TextStyle(fontSize: 12.5, color: textoSuave))
+                    : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        _barraCreditos(usados, total),
+                        const SizedBox(height: 2),
+                        // resta por serviço: "Barba 2 de 2 · Corte 1 de 2"
+                        Text('Resta: ${PacotesService.restaPorServico(m)}', style: TextStyle(fontSize: 11.5, color: textoSuave)),
+                      ]),
               ),
             ),
             Expanded(
@@ -343,6 +350,7 @@ class _ListaPacotesState extends State<_ListaPacotes> {
                 const SizedBox(height: 2),
                 Text('${m['pacoteNome']} • ${pend ? '$total créditos' : '${total - usados} de $total disponíveis'} • $txtVal',
                     maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: corVal ?? textoSuave, fontSize: 12.5)),
+                if (!pend) Text('Resta: ${PacotesService.restaPorServico(m)}', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
               ]),
             ),
             seta,

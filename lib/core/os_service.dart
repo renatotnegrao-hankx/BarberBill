@@ -81,6 +81,62 @@ class OsService {
     });
   }
 
+  /// Antes de cobrar: os serviços da comanda que o cliente tem em crédito de pacote (ligado pelo e-mail do cadastro,
+  /// pelo login do app ou pelo cadastro na barbearia) passam a usar o crédito e não são cobrados.
+  /// Só o que passar do saldo continua cobrado. Devolve o que foi coberto ("Barba — Pacote X").
+  static Future<List<String>> aplicarCreditos(String comandaId) async {
+    final ref = col('comandas').doc(comandaId);
+    final c = (await ref.get()).data();
+    if (c == null || c['status'] != 'aberta') return [];
+    final semCliente = str(c['clienteUid']).isEmpty && str(c['clienteEmail']).isEmpty && (str(c['clienteNome']).isEmpty || c['clienteNome'] == 'Sem cadastro');
+    if (semCliente) return [];
+    final itens = itensDe(c);
+    final lancados = <String, int>{};
+    for (final i in itens.where(usaCredito)) {
+      final k = '${i['pacoteVendaId']}|${i['servicoId']}';
+      lancados[k] = (lancados[k] ?? 0) + qtdItem(i).round();
+    }
+    final novos = <Map<String, dynamic>>[];
+    final msgs = <String>[];
+    for (final i in itens) {
+      if (i['tipo'] != 'servico' || usaCredito(i)) {
+        novos.add(i);
+        continue;
+      }
+      final nome = str(i['servicoNome']).isEmpty ? str(i['nome']) : str(i['servicoNome']);
+      final q = qtdItem(i).round() < 1 ? 1 : qtdItem(i).round();
+      var cobertos = 0;
+      for (var n = 0; n < q; n++) {
+        final cr = await PacotesService.creditoPara(
+          clienteUid: str(c['clienteUid']),
+          clienteEmail: str(c['clienteEmail']),
+          clienteNome: str(c['clienteNome']),
+          servicoId: str(i['servicoId']),
+          servicoNome: nome,
+          jaLancados: lancados,
+          excetoComanda: comandaId,
+        );
+        if (cr == null) break;
+        final k = '${cr.$1.id}|${cr.$2['servicoId']}';
+        lancados[k] = (lancados[k] ?? 0) + 1;
+        novos.add({
+          ...PacotesService.itemCredito(cr.$1, cr.$2, profissionalId: str(i['profissionalId']), profissionalNome: str(i['profissionalNome'])),
+          'k': n == 0 ? i['k'] : '${i['k']}_c$n',
+        });
+        msgs.add('$nome — ${cr.$1.data()['pacoteNome']}');
+        cobertos++;
+      }
+      if (cobertos < q) novos.add({...i, 'qtd': q - cobertos, if (cobertos > 0) 'k': '${i['k']}_r'});
+    }
+    if (msgs.isEmpty) return [];
+    await db.runTransaction((t) async {
+      final s2 = await t.get(ref);
+      if (s2.data()?['status'] != 'aberta') throw Exception('Esta comanda já foi fechada.');
+      t.update(ref, {'itens': novos, 'subtotal': subtotal({'itens': novos}), 'total': total({'itens': novos})});
+    });
+    return msgs;
+  }
+
   /// Confere os créditos de pacote da comanda aberta ANTES de fechar. O que passar do saldo (ou de pacote vencido,
   /// esgotado ou cancelado) vira serviço cobrado pelo preço normal, para nunca usar mais créditos do que o cliente tem
   /// e nunca deixar de cobrar. Devolve as mensagens do que mudou (vazio = nada mudou).
@@ -377,7 +433,12 @@ class OsService {
             'clienteId': str(i['clienteVendaId']),
             'clienteNome': str(i['clienteVendaNome']).isEmpty ? cliente : str(i['clienteVendaNome']),
             'clienteTelefone': str(i['clienteVendaTelefone']),
-            'clienteUid': c['clienteUid'],
+            // dono dos créditos = o cliente escolhido na venda (não quem está na comanda):
+            // login do app (cadastro do app tem o mesmo id do login) e e-mail do cadastro
+            'clienteUid': str(i['clienteVendaId']).length == 28
+                ? str(i['clienteVendaId'])
+                : (str(c['clienteUid']).isNotEmpty && str(c['clienteUid']) == str(i['clienteVendaId']) ? c['clienteUid'] : null),
+            if (str(i['clienteVendaEmail']).isNotEmpty) 'clienteEmail': str(i['clienteVendaEmail']).toLowerCase(),
             'valorVenda': valor,
             'itens': pItens,
             'creditosTotal': pItens.fold<int>(0, (a, x) => a + toInt(x['qtd'])),

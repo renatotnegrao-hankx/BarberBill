@@ -390,11 +390,21 @@ await caso('Histórico de pacote NÃO pode ser alterado', () => assertFails(upda
 await caso('Histórico de pacote NÃO pode ser apagado', () => assertFails(deleteDoc(doc(dono, 'barbearias/B1/pacote_movs/venda_os_OSP_1'))));
 await caso('Cliente vê o próprio pacote', () => assertSucceeds(getDoc(doc(cli2, 'barbearias/B1/pacotes_vendidos/os_OSP_1'))));
 await caso('Outro cliente NÃO vê o pacote', () => assertFails(getDoc(doc(cli1, 'barbearias/B1/pacotes_vendidos/os_OSP_1'))));
+await caso('Cliente vê pacote ligado ao e-mail do cadastro (vendido no balcão)', async () => {
+  const b = writeBatch(dono);
+  b.set(doc(dono, 'barbearias/B1/lancamentos/os_OSE'), { tipo: 'receber', valor: 100, comandaId: 'OSE' });
+  b.set(doc(dono, 'barbearias/B1/pacotes_vendidos/os_OSE_1'), { comandaId: 'OSE', status: 'ativo', clienteId: 'CAD9', clienteEmail: 'c1@x.com', itens: [], creditosUsados: 0, valorVenda: 100 });
+  await b.commit();
+  await assertSucceeds(getDoc(doc(cli1, 'barbearias/B1/pacotes_vendidos/os_OSE_1')));
+});
+await caso('Outro cliente NÃO vê pacote de outro e-mail', () => assertFails(getDoc(doc(cli2, 'barbearias/B1/pacotes_vendidos/os_OSE_1'))));
 // Pedido de pacote pelo app (pendente → pago na barbearia)
 const pedido = { status: 'pendente', origem: 'app', pacoteId: 'PK1', pacoteNome: 'Pacote 4 cortes', valorVenda: 120, itens: [{ servicoId: 'S1', nome: 'Corte', qtd: 4, usados: 0, valorCredito: 30 }], creditosTotal: 4, validadeDias: 60, clienteUid: 'u_c2', clienteId: 'u_c2', clienteNome: 'Cliente 2', clienteTelefone: '', agendamentoId: null, pedidoEm: new Date() };
 await caso('Cliente pede pacote pelo app (pendente)', () => assertSucceeds(setDoc(doc(cli2, 'barbearias/B1/pacotes_vendidos/PED1'), pedido)));
 await caso('Cliente NÃO cria pacote já ativo', () => assertFails(setDoc(doc(cli2, 'barbearias/B1/pacotes_vendidos/PED2'), { ...pedido, status: 'ativo' })));
 await caso('Cliente NÃO pede pacote em nome de outro', () => assertFails(setDoc(doc(cli1, 'barbearias/B1/pacotes_vendidos/PED3'), pedido)));
+await caso('Cliente NÃO liga o pedido ao e-mail de outra pessoa', () => assertFails(setDoc(doc(cli2, 'barbearias/B1/pacotes_vendidos/PED4'), { ...pedido, clienteEmail: 'c1@x.com' })));
+await caso('Cliente liga o pedido ao próprio e-mail', () => assertSucceeds(setDoc(doc(cli2, 'barbearias/B1/pacotes_vendidos/PED5'), { ...pedido, clienteEmail: 'c2@x.com' })));
 await caso('Barbearia NÃO ativa o pedido sem lançar o pagamento', () => assertFails(updateDoc(doc(dono, 'barbearias/B1/pacotes_vendidos/PED1'), { status: 'ativo', lancamentoId: 'pac_PED1' })));
 await caso('Cliente NÃO ativa o próprio pedido', () => assertFails(updateDoc(doc(cli2, 'barbearias/B1/pacotes_vendidos/PED1'), { status: 'ativo' })));
 await caso('Barbearia marca o pedido como pago (receita + créditos)', async () => {

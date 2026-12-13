@@ -529,7 +529,7 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
   @override
   Widget build(BuildContext context) {
     final favoritas = ((widget.dados['favoritas'] as List?) ?? const []).map((e) => str(e)).toSet();
-    const titulos = ['BarberBills', 'Agendar', 'Meus horários', 'Conversas', 'Meu perfil'];
+    const titulos = ['BarberBills', 'Agendar', 'Meus horários', 'Conversas', 'Meus pacotes', 'Meu perfil'];
     return Scaffold(
       appBar: AppBar(
         // Início: o mesmo logo do site (versão clara no tema escuro); nas outras abas, o nome da aba
@@ -571,7 +571,10 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
                 barbearias: {for (final id in ids) id: porId[id]?.nome ?? ''},
               ),
             3 => _chats(ids, porId),
-            4 => _Perfil(uid: auth.currentUser!.uid, dados: widget.dados, barbearias: {for (final id in ids) id: porId[id]?.nome ?? ''}),
+            4 => ListView(padding: const EdgeInsets.fromLTRB(12, 8, 12, 24), children: [
+                MeusPacotesCliente(uid: auth.currentUser!.uid, barbearias: {for (final id in ids) id: porId[id]?.nome ?? ''}, mostrarVazio: true),
+              ]),
+            5 => _Perfil(uid: auth.currentUser!.uid, dados: widget.dados, barbearias: {for (final id in ids) id: porId[id]?.nome ?? ''}),
             _ => _feed(todas, favoritas, ultimos, porId),
           };
         },
@@ -596,6 +599,7 @@ class BarraCliente extends StatelessWidget {
           NavigationDestination(icon: Icon(Icons.calendar_month_outlined), selectedIcon: Icon(Icons.calendar_month), label: 'Agendar'),
           NavigationDestination(icon: Icon(Icons.event_note_outlined), selectedIcon: Icon(Icons.event_note), label: 'Horários'),
           NavigationDestination(icon: Icon(Icons.chat_bubble_outline), selectedIcon: Icon(Icons.chat_bubble), label: 'Atendimento'),
+          NavigationDestination(icon: Icon(Icons.card_giftcard_outlined), selectedIcon: Icon(Icons.card_giftcard), label: 'Pacotes'),
           NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Perfil'),
         ],
       );
@@ -638,9 +642,12 @@ class _ClienteShellState extends State<ClienteShell> {
       _Agendar(key: ValueKey('ag${_pre?['servicoId']}'), uid: widget.uid, dados: widget.dados, pre: _pre, aoConcluir: () => setState(() => _aba = 2)),
       _MeusHorarios(uid: widget.uid),
       ChatPage(clienteUid: widget.uid, titulo: cfg.nome, souAdmin: false, clienteNome: nome, comAppBar: false),
+      ListView(padding: const EdgeInsets.fromLTRB(12, 8, 12, 24), children: [
+        MeusPacotesCliente(uid: widget.uid, barbearias: {cfg.id: cfg.nome}, mostrarVazio: true),
+      ]),
       _Perfil(uid: widget.uid, dados: widget.dados, aoVoltar: widget.aoVoltar),
     ];
-    const titulos = ['', 'Agendar horário', 'Meus horários', 'Fale com a barbearia', 'Perfil'];
+    const titulos = ['', 'Agendar horário', 'Meus horários', 'Fale com a barbearia', 'Meus pacotes', 'Perfil'];
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(tooltip: 'Minhas barbearias', icon: const Icon(Icons.arrow_back), onPressed: widget.aoVoltar),
@@ -1089,7 +1096,6 @@ class _Perfil extends StatelessWidget {
     return ListView(padding: paddingFormulario(context), children: [
       const ItemTema(),
       Text(str(dados['email']), style: TextStyle(color: textoSuave)),
-      if (barbearias.isNotEmpty) MeusPacotesCliente(uid: uid, barbearias: barbearias),
       espaco,
       TextField(controller: nome, textCapitalization: TextCapitalization.words, decoration: rotulo('Nome')),
       espaco,
@@ -1132,36 +1138,85 @@ class _Perfil extends StatelessWidget {
 }
 
 
-/// "Meus pacotes" do cliente: todos os pacotes que ele comprou nas barbearias que conhece, com os créditos
-/// comprados, usados e disponíveis (por serviço), a validade e a situação (ativo, aguardando pagamento, encerrado).
+/// "Meus pacotes" do cliente: os pacotes de cada barbearia, ligados ao login do app e ao e-mail do cadastro,
+/// com os créditos comprados, usados e disponíveis por serviço, a validade e a situação.
 class MeusPacotesCliente extends StatelessWidget {
   final String uid;
   final Map<String, String> barbearias;
-  const MeusPacotesCliente({super.key, required this.uid, required this.barbearias});
+  final bool mostrarVazio; // aba "Pacotes": avisa quando ainda não há nenhum
+  const MeusPacotesCliente({super.key, required this.uid, required this.barbearias, this.mostrarVazio = false});
 
   @override
-  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        for (final e in barbearias.entries)
-          StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-            stream: db.collection('barbearias').doc(e.key).collection('pacotes_vendidos').where('clienteUid', isEqualTo: uid).snapshots(),
-            builder: (c, s) {
-              final docs = (s.data?.docs ?? <Doc>[]).where((d) => d.data()['status'] != 'cancelado').toList()
-                ..sort((a, b) {
-                  int ordem(Map<String, dynamic> v) => v['status'] == 'pendente' ? 0 : (PacotesService.encerrado(v) ? 2 : 1);
-                  final o = ordem(a.data()).compareTo(ordem(b.data()));
-                  if (o != 0) return o;
-                  final da = toDate(a.data()['pagoEm'] ?? a.data()['vendidoEm'] ?? a.data()['pedidoEm']) ?? DateTime(2000);
-                  final dbb = toDate(b.data()['pagoEm'] ?? b.data()['vendidoEm'] ?? b.data()['pedidoEm']) ?? DateTime(2000);
-                  return dbb.compareTo(da);
-                });
-              if (docs.isEmpty) return const SizedBox();
-              return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Secao('Meus pacotes — ${e.value.isEmpty ? 'barbearia' : e.value}'),
-                for (final d in docs) _CartaoMeuPacote(v: d.data()),
-              ]);
-            },
-          ),
-      ]);
+  Widget build(BuildContext context) {
+    final email = str(auth.currentUser?.email).trim().toLowerCase();
+    final ref = <String, Stream<List<Doc>>>{for (final e in barbearias.entries) e.key: _pacotes(e.key, email)};
+    return StreamBuilder<Map<String, List<Doc>>>(
+      stream: _juntar(ref),
+      builder: (c, s) {
+        final porBarb = s.data ?? const <String, List<Doc>>{};
+        final temAlgum = porBarb.values.any((l) => l.isNotEmpty);
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (mostrarVazio && s.hasData && !temAlgum)
+            const Padding(
+              padding: EdgeInsets.only(top: 40),
+              child: Vazio('Você ainda não tem pacotes. Quando comprar um pacote numa barbearia, os créditos aparecem aqui.',
+                  icone: Icons.card_giftcard),
+            ),
+          for (final e in barbearias.entries)
+            if ((porBarb[e.key] ?? const []).isNotEmpty) ...[
+              Secao('Meus pacotes — ${e.value.isEmpty ? 'barbearia' : e.value}'),
+              for (final d in porBarb[e.key]!) _CartaoMeuPacote(v: d.data()),
+            ],
+        ]);
+      },
+    );
+  }
+
+  /// Pacotes do cliente numa barbearia: pelo login do app, pelo cadastro (mesmo id) e pelo e-mail.
+  Stream<List<Doc>> _pacotes(String bid, String email) {
+    final c = db.collection('barbearias').doc(bid).collection('pacotes_vendidos');
+    final fontes = <Stream<List<Doc>>>[
+      c.where('clienteUid', isEqualTo: uid).snapshots().map((q) => q.docs),
+      c.where('clienteId', isEqualTo: uid).snapshots().map((q) => q.docs),
+      if (email.isNotEmpty) c.where('clienteEmail', isEqualTo: email).snapshots().map((q) => q.docs),
+    ];
+    return _juntar({for (var k = 0; k < fontes.length; k++) '$k': fontes[k].handleError((_) {})}).map((m) {
+      final porId = <String, Doc>{for (final l in m.values) for (final d in l) d.id: d};
+      return porId.values.where((d) => d.data()['status'] != 'cancelado').toList()
+        ..sort((a, b) {
+          int ordem(Map<String, dynamic> v) => v['status'] == 'pendente' ? 0 : (PacotesService.encerrado(v) ? 2 : 1);
+          final o = ordem(a.data()).compareTo(ordem(b.data()));
+          if (o != 0) return o;
+          final da = toDate(a.data()['pagoEm'] ?? a.data()['vendidoEm'] ?? a.data()['pedidoEm']) ?? DateTime(2000);
+          final dbb = toDate(b.data()['pagoEm'] ?? b.data()['vendidoEm'] ?? b.data()['pedidoEm']) ?? DateTime(2000);
+          return dbb.compareTo(da);
+        });
+    });
+  }
+}
+
+/// Junta vários streams num mapa com o último valor de cada um (emite quando qualquer um muda).
+Stream<Map<String, T>> _juntar<T>(Map<String, Stream<T>> fontes) {
+  if (fontes.isEmpty) return Stream.value(<String, T>{});
+  final atual = <String, T>{};
+  late final StreamController<Map<String, T>> ctrl;
+  final subs = <StreamSubscription<T>>[];
+  ctrl = StreamController<Map<String, T>>(
+    onListen: () {
+      for (final e in fontes.entries) {
+        subs.add(e.value.listen((v) {
+          atual[e.key] = v;
+          ctrl.add(Map.of(atual));
+        }, onError: (_) {}));
+      }
+    },
+    onCancel: () async {
+      for (final s in subs) {
+        await s.cancel();
+      }
+    },
+  );
+  return ctrl.stream;
 }
 
 class _CartaoMeuPacote extends StatelessWidget {

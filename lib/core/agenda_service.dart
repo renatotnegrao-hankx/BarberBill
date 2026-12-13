@@ -87,6 +87,28 @@ class AgendaService {
     return livres;
   }
 
+  /// O cliente já tem outro atendimento que se sobrepõe a [inicio]–[fim]?
+  /// O próprio cliente consulta em TODAS as barbearias (as regras liberam só os agendamentos dele);
+  /// a barbearia, ao agendar para um cliente do app, confere os horários dele nela mesma.
+  static Future<bool> clienteOcupado(String clienteUid, DateTime inicio, DateTime fim, {String? ignorarId}) async {
+    const inativos = {'cancelado', 'recusado', 'nao_compareceu', 'faltou', 'concluido'};
+    final Query<Map<String, dynamic>> q = clienteUid == auth.currentUser?.uid
+        ? db.collectionGroup('agendamentos').where('clienteUid', isEqualTo: clienteUid)
+        : col('agendamentos').where('clienteUid', isEqualTo: clienteUid);
+    try {
+      final docs = (await q.get()).docs;
+      return docs.any((d) {
+        final m = d.data();
+        if (d.id == ignorarId || m['tipo'] == 'bloqueio' || inativos.contains(str(m['status'])) || m['resposta'] == 'recusado') return false;
+        final a = toDate(m['data']), b = toDate(m['fim']) ?? a?.add(Duration(minutes: toInt(m['duracaoMin']) <= 0 ? 30 : toInt(m['duracaoMin'])));
+        if (a == null || b == null) return false;
+        return inicio.isBefore(b) && fim.isAfter(a);
+      });
+    } catch (_) {
+      return false; // sem permissão/sem conexão: não impede (a trava por barbeiro continua valendo)
+    }
+  }
+
   /// Cria o agendamento (ou um bloqueio de agenda) e reserva o horário.
   static Future<String> criar({
     required String? clienteUid,
@@ -120,6 +142,12 @@ class AgendaService {
         return inicio.isBefore(b) && fim.isAfter(a);
       });
       if (conflito) throw 'Este horário já está ocupado para ${str(profissional['nome'])}. Escolha outro.';
+      // O mesmo cliente não pode ter dois horários ao mesmo tempo (com outro barbeiro ou em outra barbearia).
+      if (str(clienteUid).isNotEmpty && await clienteOcupado(str(clienteUid), inicio, fim, ignorarId: ignorarId)) {
+        throw clienteUid == auth.currentUser?.uid
+            ? 'Você já tem um agendamento para esse horário.'
+            : 'Este cliente já tem um agendamento nesse horário.';
+      }
     }
     final ref = col('agendamentos').doc();
     final batch = db.batch();
@@ -130,6 +158,8 @@ class AgendaService {
       'clienteUid': clienteUid,
       'clienteNome': bloqueio ? 'Agenda bloqueada' : clienteNome,
       'clienteTelefone': clienteTelefone,
+      if (!bloqueio && clienteUid != null && clienteUid == auth.currentUser?.uid && str(auth.currentUser?.email).isNotEmpty)
+        'clienteEmail': auth.currentUser!.email!.toLowerCase(),
       'servicoId': servicoId,
       'servicoNome': bloqueio ? 'Agenda bloqueada' : str(servico?['nome']),
       'duracaoMin': duracao,
@@ -286,6 +316,11 @@ class AgendaService {
         ? (toInt(servico['duracaoMin']) <= 0 ? 30 : toInt(servico['duracaoMin']))
         : antFim.difference(antIni).inMinutes;
     final fim = inicio.add(Duration(minutes: dur));
+    if (str(m['clienteUid']).isNotEmpty && await clienteOcupado(str(m['clienteUid']), inicio, fim, ignorarId: ag.id)) {
+      throw m['clienteUid'] == auth.currentUser?.uid
+          ? 'Você já tem um agendamento para esse horário.'
+          : 'Este cliente já tem um agendamento nesse horário.';
+    }
     final antigas = travasDe(antProf, antIni, antFim).toSet();
     final novas = travasDe(prof, inicio, fim).toSet();
     final batch = db.batch();
@@ -361,8 +396,13 @@ class AgendaService {
     // sem crédito (ou créditos acabaram), cobra o preço normal
     final credito = ag == null
         ? null
-        : await PacotesService.creditoPara(clienteUid: str(ag['clienteUid']), clienteNome: str(ag['clienteNome']), servicoId: str(ag['servicoId']))
-            .catchError((_) => null);
+        : await PacotesService.creditoPara(
+            clienteUid: str(ag['clienteUid']),
+            clienteEmail: str(ag['clienteEmail']),
+            clienteNome: str(ag['clienteNome']),
+            servicoId: str(ag['servicoId']),
+            servicoNome: str(ag['servicoNome']),
+          ).catchError((_) => null);
     if (ag != null && credito != null) {
       itens.add({
         ...PacotesService.itemCredito(credito.$1, credito.$2, profissionalId: str(ag['profissionalId']), profissionalNome: str(ag['profissionalNome'])),
@@ -388,6 +428,7 @@ class AgendaService {
       'numero': numero,
       'clienteNome': ag != null ? str(ag['clienteNome']) : clienteNome,
       'clienteUid': ag?['clienteUid'],
+      if (str(ag?['clienteEmail']).isNotEmpty) 'clienteEmail': str(ag?['clienteEmail']),
       'agendamentoId': agendamentoId,
       'itens': itens,
       'status': 'aberta',

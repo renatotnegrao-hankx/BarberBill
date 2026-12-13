@@ -365,8 +365,14 @@ class _ComandaPageState extends State<ComandaPage> {
         'O valor entra no caixa da barbearia ao fechar a comanda, e os créditos ficam no cadastro do cliente.',
         ok: 'Lançar venda');
     if (!ok) return;
+    // e-mail do cadastro: é por ele que os créditos ficam ligados ao cliente (agendamento e comanda)
+    var emailCli = '';
+    try {
+      emailCli = str((await col('clientes').doc(cli.$1).get()).data()?['email']).trim().toLowerCase();
+    } catch (_) {}
     await _seguro(() => OsService.salvarItem(widget.id, {
           'tipo': 'pacote',
+          'clienteVendaEmail': emailCli,
           'nome': 'Pacote ${pac.data()['nome']}',
           'pacoteId': pac.id,
           'pacoteNome': str(pac.data()['nome']),
@@ -413,7 +419,9 @@ class _ComandaPageState extends State<ComandaPage> {
                   ListTile(
                     leading: const Icon(Icons.person_outline),
                     title: Text(str(d.data()['nome'])),
-                    subtitle: str(d.data()['telefone']).isEmpty ? null : Text(str(d.data()['telefone'])),
+                    subtitle: '${d.data()['telefone'] ?? ''} ${d.data()['email'] ?? ''}'.trim().isEmpty
+                        ? null
+                        : Text([str(d.data()['telefone']), str(d.data()['email'])].where((x) => x.isNotEmpty).join(' • ')),
                     onTap: () => Navigator.pop(ctx, (d.id, str(d.data()['nome']), str(d.data()['telefone']))),
                   ),
                 if (busca.isNotEmpty && !docs.any((d) => str(d.data()['nome']).toLowerCase() == busca.toLowerCase()))
@@ -622,9 +630,13 @@ class _ComandaPageState extends State<ComandaPage> {
     // créditos de pacote: o que passar do saldo vira serviço cobrado (nunca usa crédito a mais, nunca deixa de cobrar)
     List<String> mudou = [];
     Map<String, Map<String, dynamic>> profs = {};
+    List<String> cobertos = [];
     try {
+      // 1) o que o cliente tem em crédito de pacote não é cobrado (busca pelo e-mail/cadastro do cliente)
+      cobertos = await OsService.aplicarCreditos(widget.id);
+      // 2) o que passar do saldo vira serviço cobrado
       mudou = await OsService.conferirCreditos(widget.id);
-      if (mudou.isNotEmpty) c = (await _ref.get()).data() ?? c;
+      if (mudou.isNotEmpty || cobertos.isNotEmpty) c = (await _ref.get()).data() ?? c;
       profs = {for (final d in (await col('profissionais').get()).docs) d.id: d.data()};
     } catch (e) {
       if (mounted) aviso(context, e.toString().replaceFirst('Exception: ', ''));
@@ -662,6 +674,15 @@ class _ComandaPageState extends State<ComandaPage> {
           content: SingleChildScrollView(
            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('Total: ${brl(total)}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+            if (cobertos.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(color: verdeOk.withAlpha(28), borderRadius: BorderRadius.circular(10), border: Border.all(color: verdeOk)),
+                child: Text('Usando crédito de pacote do cliente (não cobrado):\n${cobertos.map((m) => '• $m').join('\n')}',
+                    style: const TextStyle(fontWeight: FontWeight.w700)),
+              ),
+            ],
             if (mudou.isNotEmpty) ...[
               const SizedBox(height: 8),
               Container(
@@ -1023,8 +1044,10 @@ class _SugestaoCreditoState extends State<_SugestaoCredito> {
     for (final i in itens.where((i) => i['tipo'] == 'servico' && !OsService.usaCredito(i) && str(i['servicoId']).isNotEmpty)) {
       final cr = await PacotesService.creditoPara(
         clienteUid: str(c['clienteUid']),
+        clienteEmail: str(c['clienteEmail']),
         clienteNome: str(c['clienteNome']),
         servicoId: str(i['servicoId']),
+        servicoNome: str(i['servicoNome']).isEmpty ? str(i['nome']) : str(i['servicoNome']),
         jaLancados: lancados,
         excetoComanda: widget.comandaId,
       );

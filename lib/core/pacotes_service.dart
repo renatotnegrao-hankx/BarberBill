@@ -108,6 +108,7 @@ class PacotesService {
       'clienteId': clienteUid,
       'clienteNome': clienteNome,
       'clienteTelefone': clienteTelefone,
+      if (str(auth.currentUser?.email).isNotEmpty) 'clienteEmail': auth.currentUser!.email!.toLowerCase(),
       'agendamentoId': agendamentoId,
       'pedidoEm': FieldValue.serverTimestamp(),
     });
@@ -187,39 +188,94 @@ class PacotesService {
   static Future<void> cancelarPedido(DocumentReference<Map<String, dynamic>> ref) =>
       ref.update({'status': 'cancelado', 'canceladoEm': FieldValue.serverTimestamp()});
 
+  /// Nome do serviço sem "pacote", acentos e espaços extras: "Barba (pacote)" e "Barba" contam como o mesmo serviço.
+  static String normServico(String n) {
+    var s = n.toLowerCase().trim();
+    const de = 'áàâãäéèêëíìîïóòôõöúùûüç', para = 'aaaaaeeeeiiiiooooouuuuc';
+    for (var k = 0; k < de.length; k++) {
+      s = s.replaceAll(de[k], para[k]);
+    }
+    s = s.replaceAll(RegExp(r'cr[eé]dito de pacote\s*[—-]\s*'), '');
+    s = s.replaceAll(RegExp(r'[()\[\]]'), ' ').replaceAll(RegExp(r'\b(d[oe]\s+|n[oe]\s+)?pacote\b'), ' ');
+    return s.replaceAll(RegExp(r'\s+'), ' ').trim();
+  }
+
+  /// O item do pacote cobre este serviço? Mesmo serviço do cadastro ou mesmo nome (sem "pacote").
+  static bool cobre(Map<String, dynamic> it, {required String servicoId, String servicoNome = ''}) =>
+      (servicoId.isNotEmpty && str(it['servicoId']) == servicoId) ||
+      (servicoNome.trim().isNotEmpty && normServico(str(it['nome'])).isNotEmpty && normServico(str(it['nome'])) == normServico(servicoNome));
+
+  /// Todos os pacotes do cliente nesta barbearia, ligados pelo e-mail do cadastro (e também pelo login do app,
+  /// pelo cadastro na barbearia e, só se nada for achado, pelo nome).
+  static Future<List<Doc>> vendasDoCliente({String? clienteUid, String clienteEmail = '', String? clienteId, String clienteNome = ''}) async {
+    final achados = <String, Doc>{};
+    Future<void> por(String campo, String valor) async {
+      if (valor.trim().isEmpty) return;
+      for (final d in (await vendas.where(campo, isEqualTo: valor).get()).docs) {
+        achados[d.id] = d;
+      }
+    }
+
+    final uid = str(clienteUid);
+    var email = clienteEmail.trim().toLowerCase();
+    // e-mail do cadastro do cliente (cliente do app: cadastro com o mesmo id do login)
+    if (email.isEmpty) {
+      for (final id in {uid, str(clienteId)}.where((x) => x.isNotEmpty)) {
+        try {
+          email = str((await col('clientes').doc(id).get()).data()?['email']).trim().toLowerCase();
+        } catch (_) {}
+        if (email.isNotEmpty) break;
+      }
+    }
+    await por('clienteUid', uid);
+    await por('clienteId', uid);
+    await por('clienteId', str(clienteId));
+    if (email.isNotEmpty) {
+      await por('clienteEmail', email);
+      // cadastros da barbearia com o mesmo e-mail (vendas antigas sem o e-mail gravado)
+      try {
+        for (final c in (await col('clientes').where('email', isEqualTo: email).get()).docs) {
+          await por('clienteId', c.id);
+        }
+      } catch (_) {}
+    }
+    if (achados.isEmpty && clienteNome.trim().isNotEmpty && clienteNome != 'Sem cadastro') await por('clienteNome', clienteNome.trim());
+    return achados.values.toList();
+  }
+
   /// Crédito do cliente que cobre o serviço (o que vence primeiro), descontando os já lançados em [jaLancados]
-  /// (chave "vendaId|servicoId"). Procura pelo uid do app e, se não houver, pelo nome do cliente.
+  /// (chave "vendaId|servicoId") e os separados em outras comandas abertas.
   static Future<(Doc, Map<String, dynamic>)?> creditoPara({
     String? clienteUid,
+    String clienteEmail = '',
+    String? clienteId,
     String clienteNome = '',
     required String servicoId,
+    String servicoNome = '',
     Map<String, int> jaLancados = const {},
     String? excetoComanda,
   }) async {
-    if (servicoId.isEmpty) return null;
-    // créditos já separados em outras comandas abertas também contam (não deixa usar o mesmo crédito duas vezes)
+    if (servicoId.isEmpty && servicoNome.trim().isEmpty) return null;
     final reservados = await reservadosEmComandas(exceto: excetoComanda).catchError((_) => <String, int>{});
     for (final e in jaLancados.entries) {
       reservados[e.key] = (reservados[e.key] ?? 0) + e.value;
     }
-    var docs = <Doc>[];
-    if (str(clienteUid).isNotEmpty) {
-      docs = (await vendas.where('clienteUid', isEqualTo: clienteUid).get()).docs;
-    }
-    if (docs.isEmpty && clienteNome.trim().isNotEmpty && clienteNome != 'Sem cadastro') {
-      docs = (await vendas.where('clienteNome', isEqualTo: clienteNome.trim()).get()).docs;
-    }
+    final docs = await vendasDoCliente(clienteUid: clienteUid, clienteEmail: clienteEmail, clienteId: clienteId, clienteNome: clienteNome);
     final ok = docs.where((d) => utilizavel(d.data())).toList()
       ..sort((a, b) => (toDate(a.data()['validadeAte']) ?? DateTime(2999)).compareTo(toDate(b.data()['validadeAte']) ?? DateTime(2999)));
     for (final d in ok) {
       for (final it in itensDe(d.data())) {
-        if (str(it['servicoId']) != servicoId) continue;
-        final resta = toInt(it['qtd']) - toInt(it['usados']) - (reservados['${d.id}|$servicoId'] ?? 0);
+        if (!cobre(it, servicoId: servicoId, servicoNome: servicoNome)) continue;
+        final resta = toInt(it['qtd']) - toInt(it['usados']) - (reservados['${d.id}|${it['servicoId']}'] ?? 0);
         if (resta > 0) return (d, it);
       }
     }
     return null;
   }
+
+  /// Saldo por serviço, para as listas: "Barba 2 de 2 · Corte 1 de 2".
+  static String restaPorServico(Map<String, dynamic> v) =>
+      itensDe(v).map((it) => '${it['nome']} ${toInt(it['qtd']) - toInt(it['usados'])} de ${toInt(it['qtd'])}').join(' · ');
 
   /// Créditos já lançados em comandas ABERTAS (ainda não consumidos), por "vendaId|servicoId".
   /// [exceto]: a comanda que está sendo editada (os itens dela são contados à parte).

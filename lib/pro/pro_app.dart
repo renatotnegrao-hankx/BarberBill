@@ -274,6 +274,8 @@ class ProShell extends StatefulWidget {
 
 class _ProShellState extends State<ProShell> {
   int _aba = 0;
+  // seção/aba abertas, para voltar à mesma tela quando as telas são remontadas (troca de cores)
+  static int _abaSalva = 0, _secaoSalva = 0;
   final _assinatura = AssinaturaProService();
 
   @override
@@ -310,6 +312,12 @@ class _ProShellState extends State<ProShell> {
     final cfg = ConfigScope.of(context);
     if (!cfg.existe) return;
     _iniciou = true;
+    final remontou = remontouCoresEm != null && DateTime.now().difference(remontouCoresEm!).inSeconds < 10;
+    if (remontou) {
+      _aba = _abaSalva;
+      _secao = _secaoSalva;
+      return;
+    }
     // Início (com todos os ícones) ou Agenda, conforme a opção no cadastro da empresa.
     if (cfg.agendaInicial) {
       _aba = 1;
@@ -534,6 +542,8 @@ class _ProShellState extends State<ProShell> {
 
   @override
   Widget build(BuildContext context) {
+    _abaSalva = _aba;
+    _secaoSalva = _secao;
     final cfg = ConfigScope.of(context);
     final tela = MediaQuery.sizeOf(context);
     // Computador (>= 1000) ou tablet (lado menor >= 600): menu lateral; celular: menu de baixo.
@@ -872,8 +882,8 @@ class InicioProPage extends StatelessWidget {
             final alertas = <Widget>[
               AlertaEstoque(onTap: () => abrirTelaAzul(context, 'Estoque', const EstoquePage())),
             ];
-            if (!largo) {
-              // Celular: mesma organização do computador, uma coluna só
+            if (box.maxWidth < 600) {
+              // Celular: mesma organização do computador, uma coluna só (tablet usa as duas colunas do computador)
               return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 _ProximosPorBarbeiro(agendamentosHoje: deHoje),
                 const _AgendaDoBarbeiroEmFoco(),
@@ -1456,11 +1466,17 @@ class _ProximosPorBarbeiroState extends State<_ProximosPorBarbeiro> {
               child: LayoutBuilder(builder: (context, box) {
                 const gap = 10.0;
                 final n = profs.length;
-                final w = box.maxWidth < 600 ? box.maxWidth * .82 : ((box.maxWidth - gap * (n - 1)) / n).clamp(220.0, 320.0);
+                // Celular: cartões em pé (foto em cima), 3 por tela; tablet e computador: deitados, todos lado a lado
+                // quando couber. A foto acompanha o tamanho do cartão para tudo ficar visível.
+                final emPe = box.maxWidth < 600;
+                final porTela = emPe ? (n < 3 ? n : 3) : n;
+                final w = emPe
+                    ? ((box.maxWidth - gap * (porTela - 1)) / porTela).clamp(96.0, 200.0)
+                    : ((box.maxWidth - gap * (n - 1)) / n).clamp(190.0, 320.0);
                 final linha = Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   for (var i = 0; i < n; i++) ...[
                     if (i > 0) const SizedBox(width: gap),
-                    SizedBox(width: w, child: _cartao(profs[i], i, profs[i].id == idFoco, futuros, agora)),
+                    SizedBox(width: w, child: _cartao(profs[i], i, profs[i].id == idFoco, futuros, agora, largura: w, emPe: emPe)),
                   ],
                 ]);
                 final cabe = w * n + gap * (n - 1) <= box.maxWidth + .5;
@@ -1473,7 +1489,7 @@ class _ProximosPorBarbeiroState extends State<_ProximosPorBarbeiro> {
     );
   }
 
-  Widget _cartao(Doc p, int i, bool sel, List<Doc> futuros, DateTime agora) {
+  Widget _cartao(Doc p, int i, bool sel, List<Doc> futuros, DateTime agora, {double largura = 260, bool emPe = false}) {
     final (fundo, forte) = _coresGoogle[i % _coresGoogle.length];
     final hoje = widget.agendamentosHoje.where((a) => a.data()['profissionalId'] == p.id).toList();
     final prox = primeiroOuNulo(futuros.where((a) => a.data()['profissionalId'] == p.id));
@@ -1482,6 +1498,38 @@ class _ProximosPorBarbeiroState extends State<_ProximosPorBarbeiro> {
       return '${dd == 0 ? 'Hoje' : (dd == 1 ? 'Amanhã' : '${fmtDiaSemana(d)} ${fmtDataCurta(d)}')} às ${fmtHora(d)}';
     }
 
+    // foto proporcional ao cartão
+    final raio = emPe ? (largura * .27).clamp(22.0, 40.0) : (largura * .15).clamp(26.0, 42.0);
+    final foto = sel ? _AnelGoogle(child: AvatarProf(p.data(), raio: raio)) : Padding(padding: const EdgeInsets.all(5.5), child: AvatarProf(p.data(), raio: raio));
+    if (emPe) {
+      return Material(
+        color: sel ? fundo : superficie,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: sel ? forte : linhaCor, width: sel ? 2 : 1)),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () => barbeiroEmFoco.value = p.id,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(6, 10, 6, 10),
+            child: Column(children: [
+              foto,
+              const SizedBox(height: 6),
+              Text(str(p.data()['nome']), maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
+                  style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14, color: sel ? forte : textoApp)),
+              Text('${hoje.length} hoje', style: TextStyle(color: textoSuave, fontSize: 11.5)),
+              const SizedBox(height: 4),
+              if (prox == null)
+                const Text('Sem próximo cliente', textAlign: TextAlign.center, maxLines: 2,
+                    style: TextStyle(color: verdeOk, fontWeight: FontWeight.w700, fontSize: 11.5))
+              else ...[
+                Text(str(prox.data()['clienteNome']), maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
+                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                Text(fmtHora(toDate(prox.data()['data'])!), style: TextStyle(color: azulAcao, fontWeight: FontWeight.w700, fontSize: 11.5)),
+              ],
+            ]),
+          ),
+        ),
+      );
+    }
     return Material(
       color: sel ? fundo : superficie,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: sel ? forte : linhaCor, width: sel ? 2 : 1)),
@@ -1491,7 +1539,7 @@ class _ProximosPorBarbeiroState extends State<_ProximosPorBarbeiro> {
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Row(children: [
-            sel ? _AnelGoogle(child: AvatarProf(p.data(), raio: 42)) : Padding(padding: const EdgeInsets.all(5.5), child: AvatarProf(p.data(), raio: 42)),
+            foto,
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

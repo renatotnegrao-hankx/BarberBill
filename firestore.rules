@@ -271,6 +271,8 @@ service cloud.firestore {
           && request.resource.data.clienteUid == request.auth.uid
           && request.resource.data.status == 'agendado'
           && request.resource.data.tipo == 'atendimento'
+          // e-mail que liga os créditos de pacote: só o do próprio login
+          && (!('clienteEmail' in request.resource.data) || request.resource.data.clienteEmail == request.auth.token.email.lower())
           && request.resource.data.data > request.time
           // pagamento: só o servidor grava; se a barbearia exige, o horário nasce "aguardando pagamento"
           && !('pagamento' in request.resource.data)
@@ -373,14 +375,18 @@ service cloud.firestore {
       // Pacotes vendidos (créditos do cliente): nascem ao fechar a O.S. e nunca são apagados.
       // Só mudam o saldo usado, a situação e a data de atualização.
       match /pacotes_vendidos/{id} {
-        allow read: if souDono(bid) || (logado() && resource.data.get('clienteUid', '') == request.auth.uid);
+        // cliente vê os pacotes dele: pelo login do app, pelo cadastro (mesmo id do login) ou pelo e-mail do cadastro
+        allow read: if souDono(bid) || (logado() && (resource.data.get('clienteUid', '') == request.auth.uid
+          || resource.data.get('clienteId', '') == request.auth.uid
+          || (request.auth.token.get('email', '') != '' && resource.data.get('clienteEmail', '') == request.auth.token.get('email', '').lower())));
         allow create: if (donoAtivo(bid) && request.resource.data.comandaId is string
           && existsAfter(/databases/$(database)/documents/barbearias/$(bid)/lancamentos/$('os_' + request.resource.data.comandaId)))
           // pedido do cliente pelo app (ao agendar ou na vitrine): nasce pendente, pagamento na barbearia
           || (logado() && ativa(bid) && request.resource.data.status == 'pendente' && request.resource.data.origem == 'app'
               && request.resource.data.clienteUid == request.auth.uid
               && request.resource.data.keys().hasOnly(['status', 'origem', 'pacoteId', 'pacoteNome', 'valorVenda', 'itens',
-                   'creditosTotal', 'validadeDias', 'clienteUid', 'clienteId', 'clienteNome', 'clienteTelefone', 'agendamentoId', 'pedidoEm']));
+                   'creditosTotal', 'validadeDias', 'clienteUid', 'clienteId', 'clienteNome', 'clienteTelefone', 'clienteEmail', 'agendamentoId', 'pedidoEm'])
+              && (!('clienteEmail' in request.resource.data) || request.resource.data.clienteEmail == request.auth.token.email.lower()));
         allow update: if (donoAtivo(bid) && resource.data.status != 'pendente'
           && soMuda(['itens', 'creditosUsados', 'status', 'atualizadoEm', 'estornadoEm', 'motivoEstorno']))
           // pagamento recebido na barbearia: só junto com a receita no financeiro (lancamentos/pac_<id>)

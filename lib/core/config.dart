@@ -32,6 +32,17 @@ class CoresUsuario {
 
 final coresUsuario = ValueNotifier<CoresUsuario?>(null);
 
+/// Mesmas cores? Compara pelo valor gravado (ARGB 32 bits): uma cor do "tom livre" e a mesma cor relida
+/// do banco não podem parecer diferentes — isso remontava as telas e jogava o usuário de volta ao Início.
+bool mesmasCores(CoresUsuario? a, CoresUsuario? b) =>
+    a != null && b != null && a.destaque.toARGB32() == b.destaque.toARGB32() && a.secundaria.toARGB32() == b.secundaria.toARGB32() && a.mescla == b.mescla;
+
+/// Tela "Cores do app" aberta: as cores mudam ali mesmo; a remontagem fica para quando ela fechar.
+bool editandoCores = false;
+
+/// Quando as telas foram remontadas por troca de cores (a tela aberta volta a ser a mesma).
+DateTime? remontouCoresEm;
+
 /// Muda ao sair da tela de cores: remonta as telas para todas pegarem as cores novas.
 final versaoCores = ValueNotifier<int>(0);
 
@@ -386,10 +397,10 @@ class RaizConfig extends StatelessWidget {
             // cores do app da empresa: valem em qualquer aparelho do dono dessa barbearia
             final ca = cfg.coresApp;
             final atual = coresUsuario.value;
-            if (cfg.existe && ca != null && cfg.donoUid == auth.currentUser?.uid &&
-                (atual == null || atual.destaque != ca.destaque || atual.secundaria != ca.secundaria || atual.mescla != ca.mescla)) {
+            if (cfg.existe && ca != null && cfg.donoUid == auth.currentUser?.uid && !editandoCores && !mesmasCores(atual, ca)) {
               WidgetsBinding.instance.addPostFrameCallback((_) {
                 coresUsuario.value = ca;
+                remontouCoresEm = DateTime.now();
                 versaoCores.value++;
               });
             }
