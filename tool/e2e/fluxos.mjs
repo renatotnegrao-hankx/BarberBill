@@ -269,7 +269,7 @@ try {
   await p.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 });
   await espera(5000);
   await foto(p, 'desktop-inicio');
-  confere('Computador: com a opção ligada, abre em Agendas (Início no menu ao lado)', await tem(p, /Toque em um dia|Semana|Mês/) && await tem(p, /Início/));
+  confere('Computador: abre direto em Agendas, sem tela de Início', await tem(p, /Toque em um dia|Semana|Mês/) && !(await rotulos(p)).some((x) => /^Início$/.test(x)));
   if (await toque(p, 'Financeiro', { exato: true, espera: 5000 })) {
     confere('Financeiro: visão geral (saldo atual, contas a receber e a pagar, gráfico)', await tem(p, /Saldo atual/) && await tem(p, /Contas a receber/) && await tem(p, /Fluxo dos últimos 6 meses/));
     confere('Financeiro: saldo = O.S. R$ 90 + venda R$ 30 = R$ 120,00', await tem(p, /R\$\s?120,00/));
@@ -853,24 +853,14 @@ try {
   await p.close();
 } catch (e) { confere('Fluxo do cliente sem erros', false, e.stack); }
 
-// ================= INÍCIO COM ÍCONES (padrão) x AGENDA PRIMEIRO (opção da empresa) =================
+// ================= SEM TELA DE INÍCIO: o app abre direto na Agenda =================
 try {
-  await B.doc('BT').update({ agendaInicial: false });
   const p = await abrir('barbearia');
   await entrar(p, 'dono@teste.com');
-  confere('Barbearia (celular): Início igual ao computador — agenda do barbeiro e movimento de hoje', await tem(p, /Agenda de /, 10) && await tem(p, /Movimento de hoje/, 6));
-  confere('Barbearia (celular): atalhos sem Contas a receber/pagar e Lembretes', await tem(p, /Acesso rápido/, 6) && !(await tem(p, /^Lembretes$/, 1)));
-  await foto(p, 'barbearia-inicio-icones');
-  await rolarFim(p);
-  await toque(p, 'Mais atalhos', { semRolar: true, espera: 1500 });
-  await rolarFim(p);
-  confere('Barbearia: "Mais atalhos" mostra o Relatório do contador e o Fechamento de comissões', await tem(p, /Relatório do contador/, 6) && await tem(p, /Fechamento de comissões/, 3),
-    JSON.stringify((await rotulos(p)).slice(-25)));
-  await toque(p, 'Agenda', { exato: true, ultimo: true, semRolar: true, espera: 3000 });
-  confere('Barbearia: a Agenda fica no botão ao lado do Início', await tem(p, /Semana|Mês|Dia/, 8));
+  confere('Barbearia (celular): abre direto na Agenda, sem aba Início', await tem(p, /Semana|Mês|Dia/, 10) && !(await rotulos(p)).some((x) => /^Início$/.test(x)));
+  await foto(p, 'barbearia-abre-agenda');
   await p.close();
-  await B.doc('BT').update({ agendaInicial: true });
-} catch (e) { confere('Início com ícones sem erros', false, e.stack); }
+} catch (e) { confere('Abertura na Agenda sem erros', false, e.stack); }
 
 // ================= TROCAR DE PERFIL (sem sair e saindo) =================
 try {

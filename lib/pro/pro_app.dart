@@ -300,7 +300,7 @@ class _ProShellState extends State<ProShell> {
     super.dispose();
   }
 
-  late final _pilhas = PilhasAbas(5, () {
+  late final _pilhas = PilhasAbas(4, () {
     if (mounted) setState(() {});
   });
   bool _iniciou = false;
@@ -318,11 +318,6 @@ class _ProShellState extends State<ProShell> {
       _secao = _secaoSalva;
       return;
     }
-    // Início (com todos os ícones) ou Agenda, conforme a opção no cadastro da empresa.
-    if (cfg.agendaInicial) {
-      _aba = 1;
-      _secao = 1;
-    }
   }
 
   void _ir(int i) {
@@ -339,15 +334,7 @@ class _ProShellState extends State<ProShell> {
   Widget _desktop(AppConfig cfg) {
     late final List<(String?, String, IconData, Widget Function())> secoes;
     secoes = <(String?, String, IconData, Widget Function())>[
-      ('OPERAÇÃO', 'Início', Icons.home_outlined, () => InicioProPage(
-            semBarra: true,
-            assinatura: _assinatura,
-            irPara: (i) {
-              final alvo = switch (i) { 1 => 'Agendas', 2 => 'Comandas', 3 => 'Caixa', _ => 'Empresa' };
-              setState(() => _secao = secoes.indexWhere((x) => x.$2 == alvo));
-            },
-          )),
-      (null, 'Agendas', Icons.calendar_month, () => AgendaInicialPage(assinatura: _assinatura)),
+      ('OPERAÇÃO', 'Agendas', Icons.calendar_month, () => AgendaInicialPage(assinatura: _assinatura)),
       (null, 'Comandas', Icons.receipt_long_outlined, () => const ComandasPage()),
       (null, 'Caixa', Icons.attach_money, () => const CaixaPage()),
       ('GESTÃO', 'Barbeiros', Icons.groups_outlined, () => const EquipePage()),
@@ -550,9 +537,8 @@ class _ProShellState extends State<ProShell> {
     final tela = MediaQuery.sizeOf(context);
     // Computador (>= 1000) ou tablet (lado menor >= 600): menu lateral; celular: menu de baixo.
     if (tela.width >= 1000 || (tela.shortestSide >= 600 && tela.width >= 700)) return _desktop(cfg);
-    // Abre no Início (ícones); a Agenda fica no botão ao lado (ou abre primeiro, se a empresa escolher).
+    // Sem tela de Início: o app abre direto na Agenda.
     final paginas = [
-      InicioProPage(assinatura: _assinatura, irPara: _ir),
       Scaffold(appBar: barraAzul(context, 'Agenda'), body: AgendaInicialPage(assinatura: _assinatura)),
       const ComandasPage(),
       const CaixaPage(),
@@ -626,11 +612,10 @@ class _BarraInferior extends StatelessWidget {
         child: SizedBox(
           height: 64,
           child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-            _item(0, Icons.home_outlined, 'Início'),
-            _item(1, Icons.calendar_month, 'Agenda'),
-            _item(2, Icons.receipt_long_outlined, 'Comandas'),
-            _item(3, Icons.attach_money, 'Caixa'),
-            _item(4, Icons.menu, 'Menu'),
+            _item(0, Icons.calendar_month, 'Agenda'),
+            _item(1, Icons.receipt_long_outlined, 'Comandas'),
+            _item(2, Icons.attach_money, 'Caixa'),
+            _item(3, Icons.menu, 'Menu'),
           ]),
         ),
       ),
