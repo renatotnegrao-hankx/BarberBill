@@ -584,21 +584,23 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
 }
 
 /// Barra inferior do cliente: sempre visível (na lista de barbearias e dentro de cada uma).
+/// A aba "Atendimento" (conversa com a barbearia) foi retirada do cliente; os índices internos das
+/// outras abas continuam os mesmos (Pacotes = 4, Perfil = 5).
 class BarraCliente extends StatelessWidget {
   final int aba;
   final ValueChanged<int> aoTocar;
   const BarraCliente({super.key, required this.aba, required this.aoTocar});
+  static const _abas = [0, 1, 2, 4, 5];
   @override
   Widget build(BuildContext context) => NavigationBar(
-        selectedIndex: aba,
+        selectedIndex: _abas.contains(aba) ? _abas.indexOf(aba) : 0,
         backgroundColor: superficie,
         indicatorColor: azulMarinho.withAlpha(40),
-        onDestinationSelected: aoTocar,
+        onDestinationSelected: (i) => aoTocar(_abas[i]),
         destinations: const [
           NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Início'),
           NavigationDestination(icon: Icon(Icons.calendar_month_outlined), selectedIcon: Icon(Icons.calendar_month), label: 'Agendar'),
           NavigationDestination(icon: Icon(Icons.event_note_outlined), selectedIcon: Icon(Icons.event_note), label: 'Horários'),
-          NavigationDestination(icon: Icon(Icons.chat_bubble_outline), selectedIcon: Icon(Icons.chat_bubble), label: 'Atendimento'),
           NavigationDestination(icon: Icon(Icons.card_giftcard_outlined), selectedIcon: Icon(Icons.card_giftcard), label: 'Pacotes'),
           NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Perfil'),
         ],

@@ -809,7 +809,7 @@ try {
   confere('Cliente: marca o aviso como lido', a2v.data().avisoCliente === false);
   await foto(p, 'cliente-inicio');
   confere('Cliente: início mostra os preços dos serviços para agendar', await tem(p, /R\$\s?\d/));
-  confere('Cliente: barra de menus visível já na lista de barbearias', await tem(p, /Atendimento/) && await tem(p, /Horários/));
+  confere('Cliente: barra de menus visível já na lista de barbearias, sem a aba Atendimento', await tem(p, /Horários/) && await tem(p, /Pacotes/) && !(await tem(p, /^Atendimento$/, 1)));
   confere('Cliente: menu tem "Pacotes" (pacotes ativos e créditos)', await tem(p, /^Pacotes$/, 3));
   confere('Cliente: mostra se a barbearia está "Aberto agora" ou "Fechado agora"', await tem(p, /Aberto agora|Fechado agora/, 4));
   if (await toque(p, 'Ver barbearia', { exato: true, espera: 4000 })) {
