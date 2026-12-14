@@ -21,12 +21,12 @@ async function toque(texto, opc = {}) {
     const alvo = ok[0];
     if (!alvo) return false;
     alvo.scrollIntoView({ block: 'center' });
-    const r = alvo.getBoundingClientRect();
-    window.__alvo = [r.x + r.width / 2, r.y + r.height / 2];
+    window.__el = alvo;
     return true;
   }, texto, !!opc.exato);
   if (!ok) { console.log('NAO ACHEI', texto); return false; }
-  const [x, y] = await p.evaluate(() => window.__alvo);
+  await espera(700);
+  const [x, y] = await p.evaluate(() => { const r = window.__el.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
   await p.mouse.click(x, y);
   await espera(opc.espera ?? 2500);
   return true;
@@ -76,7 +76,8 @@ for (const [item, nome] of [['Clientes', 'clientes'], ['Serviços', 'servicos'],
     await foto(nome);
     if (item === 'Financeiro' && await toque('Calendário', { exato: true, espera: 4000 })) await foto('fluxo-calendario');
     if (item === 'Financeiro' && await toque('Gráficos', { exato: true, espera: 4000 })) await foto('graficos');
-    await p.goBack().catch(() => {}); await espera(2000);
+    await toque('Voltar', { exato: true, espera: 2500 });
+    await semantica();
     if (!(await p.evaluate(() => [...document.querySelectorAll('flt-semantics')].some(e => /Clientes da barbearia/.test(e.getAttribute('aria-label') || e.innerText || ''))))) await toque('Menu', { exato: true });
   }
 }
