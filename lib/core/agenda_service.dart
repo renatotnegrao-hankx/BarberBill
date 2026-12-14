@@ -60,6 +60,19 @@ class AgendaService {
     required DateTime dia,
     required int duracaoMin,
     String? ignorarId, // reagendamento: o próprio horário antigo não conta como ocupado
+  }) async =>
+      [
+        for (final (h, livre) in await gradeHorarios(cfg: cfg, profissionalId: profissionalId, dia: dia, duracaoMin: duracaoMin, ignorarId: ignorarId))
+          if (livre) h
+      ];
+
+  /// Todos os horários do expediente do barbeiro no dia, com a marca de livre (false = ocupado ou já passou).
+  static Future<List<(DateTime, bool)>> gradeHorarios({
+    required AppConfig cfg,
+    required String profissionalId,
+    required DateTime dia,
+    required int duracaoMin,
+    String? ignorarId,
   }) async {
     final prof = (await col('profissionais').doc(profissionalId).get()).data();
     final periodos = periodosDoDia(prof, cfg, dia.weekday);
@@ -75,16 +88,15 @@ class AgendaService {
         .map((d) => (toDate(d.data()['inicio'])!, toDate(d.data()['fim'])!))
         .toList();
     final agora = DateTime.now();
-    final livres = <DateTime>[];
+    final grade = <(DateTime, bool)>[];
     for (final (a, b) in periodos) {
       for (var m = a; m + duracaoMin <= b; m += cfg.intervalo) {
         final s = ini.add(Duration(minutes: m));
         final e = s.add(Duration(minutes: duracaoMin));
-        if (s.isBefore(agora)) continue;
-        if (!ocupados.any((o) => s.isBefore(o.$2) && e.isAfter(o.$1))) livres.add(s);
+        grade.add((s, !s.isBefore(agora) && !ocupados.any((o) => s.isBefore(o.$2) && e.isAfter(o.$1))));
       }
     }
-    return livres;
+    return grade;
   }
 
   /// O cliente já tem outro atendimento que se sobrepõe a [inicio]–[fim]?

@@ -816,6 +816,11 @@ try {
     confere('Cliente: pacotes à venda em destaque com "Comprar (pagar na barbearia)"', await tem(p, /pacotes à venda/i, 6) && await tem(p, /Comprar \(pagar na barbearia\)/, 2) && await tem(p, /10 cortes/, 2));
     await foto(p, 'cliente-vitrine-pacotes');
   } else confere('Cliente: botão Ver barbearia', false);
+  if (await toque(p, 'Agendar', { exato: true, ultimo: true, semRolar: true, espera: 4000 })) {
+    confere('Cliente: agendar com barbeiros em cartões e calendário do mês inteiro',
+      await tem(p, /2\. Barbeiro/, 6) && await tem(p, /3\. Dia/) && await tem(p, /(Janeiro|Fevereiro|Março|Abril|Maio|Junho|Julho|Agosto|Setembro|Outubro|Novembro|Dezembro) de \d{4}/));
+    await foto(p, 'cliente-agendar');
+  } else confere('Cliente: aba Agendar', false);
   // Lembretes do agendamento: até 3 avisos com antecedência, por celular e/ou e-mail, e e-mail de confirmação
   await toque(p, 'Perfil', { exato: true, espera: 2000 });
   if (await toque(p, 'Lembretes e e-mails do agendamento', { espera: 1500 })) {

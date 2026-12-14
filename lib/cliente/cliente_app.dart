@@ -868,6 +868,131 @@ class _AgendarState extends State<_Agendar> {
     }
   }
 
+  /// Dia em que o barbeiro escolhido (ou a barbearia) atende.
+  bool _atende(DateTime d, AppConfig cfg) =>
+      _prof == null ? cfg.dias.contains(d.weekday) : periodosDoDia(_prof!.data(), cfg, d.weekday).isNotEmpty;
+
+  /// Se o dia marcado não tem atendimento, pula para o próximo que tenha (até 60 dias).
+  void _ajustarDia(AppConfig cfg) {
+    if (_atende(_dia, cfg)) return;
+    final hoje = inicioDia(DateTime.now());
+    for (var i = 0; i <= 60; i++) {
+      final d = DateTime(hoje.year, hoje.month, hoje.day + i);
+      if (!d.isBefore(_dia) && _atende(d, cfg)) {
+        _dia = d;
+        return;
+      }
+    }
+  }
+
+  /// Barbeiros em cartões com foto grande, quantos couberem por linha.
+  Widget _barbeiros(List<Doc> profs, AppConfig cfg) => LayoutBuilder(builder: (context, cx) {
+        final porLinha = (cx.maxWidth / 128).floor().clamp(3, 6);
+        final w = (cx.maxWidth - 10 * (porLinha - 1)) / porLinha;
+        final raio = (w * 0.30).clamp(26.0, 46.0);
+        return Wrap(spacing: 10, runSpacing: 10, children: [
+          for (final p in profs)
+            SizedBox(
+              width: w,
+              child: Builder(builder: (context) {
+                final sel = _prof?.id == p.id;
+                final cor = azulMarinho;
+                return Material(
+                  color: sel ? cor.withAlpha(26) : superficie,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    side: BorderSide(color: sel ? cor : linhaCor, width: sel ? 2 : 1),
+                  ),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () => setState(() {
+                      _prof = p;
+                      _hora = null;
+                      _ajustarDia(cfg);
+                    }),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(6, 12, 6, 10),
+                      child: Column(children: [
+                        Stack(clipBehavior: Clip.none, children: [
+                          AvatarProf(p.data(), raio: raio, destaque: sel),
+                          if (sel)
+                            Positioned(
+                              right: -2,
+                              bottom: -2,
+                              child: Container(
+                                padding: const EdgeInsets.all(2),
+                                decoration: BoxDecoration(color: cor, shape: BoxShape.circle, border: Border.all(color: superficie, width: 2)),
+                                child: Icon(Icons.check, size: 15, color: corSobreAcao),
+                              ),
+                            ),
+                        ]),
+                        const SizedBox(height: 8),
+                        Text(str(p.data()['nome']),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontWeight: FontWeight.w800, color: sel ? cor : textoApp)),
+                      ]),
+                    ),
+                  ),
+                );
+              }),
+            ),
+        ]);
+      });
+
+  /// Calendário do mês inteiro; dias sem atendimento ficam apagados.
+  Widget _calendario(AppConfig cfg) {
+    final cor = azulMarinho;
+    final hoje = inicioDia(DateTime.now());
+    return Container(
+      padding: const EdgeInsets.fromLTRB(6, 4, 6, 8),
+      decoration: BoxDecoration(color: superficie, borderRadius: BorderRadius.circular(16), border: Border.all(color: linhaCor)),
+      child: TableCalendar(
+        locale: 'pt_BR',
+        firstDay: hoje,
+        lastDay: hoje.add(const Duration(days: 60)),
+        focusedDay: _dia.isBefore(hoje) ? hoje : _dia,
+        calendarFormat: CalendarFormat.month,
+        availableCalendarFormats: const {CalendarFormat.month: 'Mês'},
+        startingDayOfWeek: StartingDayOfWeek.sunday,
+        rowHeight: 46,
+        daysOfWeekHeight: 26,
+        enabledDayPredicate: (d) => _atende(d, cfg),
+        selectedDayPredicate: (d) => mesmoDia(d, _dia),
+        onDaySelected: (sel, foc) => setState(() {
+          _dia = inicioDia(sel);
+          _hora = null;
+        }),
+        headerStyle: HeaderStyle(
+          titleCentered: true,
+          formatButtonVisible: false,
+          titleTextFormatter: (d, l) {
+            const m = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+            return '${m[d.month - 1]} de ${d.year}';
+          },
+          titleTextStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+          leftChevronIcon: Icon(Icons.chevron_left, color: textoApp),
+          rightChevronIcon: Icon(Icons.chevron_right, color: textoApp),
+        ),
+        daysOfWeekStyle: DaysOfWeekStyle(
+          weekdayStyle: TextStyle(color: textoSuave, fontWeight: FontWeight.w700, fontSize: 12),
+          weekendStyle: TextStyle(color: textoSuave, fontWeight: FontWeight.w700, fontSize: 12),
+        ),
+        calendarStyle: CalendarStyle(
+          outsideDaysVisible: false,
+          defaultTextStyle: TextStyle(color: textoApp, fontWeight: FontWeight.w600),
+          weekendTextStyle: TextStyle(color: textoApp, fontWeight: FontWeight.w600),
+          disabledTextStyle: TextStyle(color: textoSuave.withAlpha(90)),
+          selectedDecoration: BoxDecoration(color: cor, shape: BoxShape.circle),
+          selectedTextStyle: TextStyle(color: corSobreAcao, fontWeight: FontWeight.w900),
+          todayDecoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: cor, width: 1.5)),
+          todayTextStyle: TextStyle(color: cor, fontWeight: FontWeight.w800),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return FutureBuilder<List<List<Doc>>>(
@@ -877,6 +1002,8 @@ class _AgendarState extends State<_Agendar> {
         if (!s.hasData) return const Center(child: CircularProgressIndicator());
         final servicos = s.data![0], profs = s.data![1], pacotes = s.data![2];
         if (servicos.isEmpty || profs.isEmpty) return const Vazio('Agendamento ainda não disponível nesta barbearia.');
+        final cfg = ConfigScope.of(context);
+        _ajustarDia(cfg);
         return ListView(padding: paddingFormulario(context), children: [
           const Text('1. Serviço', style: TextStyle(fontWeight: FontWeight.w700)),
           Wrap(spacing: 8, runSpacing: 4, children: [
@@ -904,44 +1031,14 @@ class _AgendarState extends State<_Agendar> {
             ),
           const SizedBox(height: 14),
           const Text('2. Barbeiro', style: TextStyle(fontWeight: FontWeight.w700)),
-          Wrap(spacing: 8, runSpacing: 4, children: [
-            for (final p in profs)
-              ChoiceChip(
-                avatar: AvatarProf(p.data(), raio: 12),
-                label: Text(str(p.data()['nome'])),
-                labelStyle: TextStyle(color: _prof?.id == p.id ? corSobreAcao : null),
-                selectedColor: azulMarinho,
-                checkmarkColor: corSobreAcao,
-                selected: _prof?.id == p.id,
-                onSelected: (_) => setState(() {
-                  _prof = p;
-                  _hora = null;
-                }),
-              ),
-          ]),
-          const SizedBox(height: 14),
+          const SizedBox(height: 8),
+          _barbeiros(profs, cfg),
+          const SizedBox(height: 16),
           const Text('3. Dia', style: TextStyle(fontWeight: FontWeight.w700)),
-          TableCalendar(
-            locale: 'pt_BR',
-            firstDay: inicioDia(DateTime.now()),
-            lastDay: DateTime.now().add(const Duration(days: 60)),
-            focusedDay: _dia,
-            calendarFormat: CalendarFormat.twoWeeks,
-            availableCalendarFormats: const {CalendarFormat.twoWeeks: '2 semanas'},
-            startingDayOfWeek: StartingDayOfWeek.sunday,
-            selectedDayPredicate: (d) => mesmoDia(d, _dia),
-            onDaySelected: (sel, foc) => setState(() {
-              _dia = inicioDia(sel);
-              _hora = null;
-            }),
-            headerStyle: const HeaderStyle(titleCentered: true, formatButtonVisible: false),
-            calendarStyle: CalendarStyle(
-              selectedDecoration: BoxDecoration(color: azulMarinho, shape: BoxShape.circle),
-              todayDecoration: BoxDecoration(color: superficie2, shape: BoxShape.circle),
-            ),
-          ),
-          const SizedBox(height: 10),
-          const Text('4. Horário livre', style: TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          _calendario(cfg),
+          const SizedBox(height: 16),
+          Text(_prof == null ? '4. Horários' : '4. Horários de ${fmtData(_dia)}', style: const TextStyle(fontWeight: FontWeight.w700)),
           const SizedBox(height: 6),
           if (_servico == null || _prof == null)
             Text('Escolha serviço e barbeiro para ver os horários.', style: TextStyle(color: textoSuave))
