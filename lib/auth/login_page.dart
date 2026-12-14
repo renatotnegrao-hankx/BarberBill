@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../core/config.dart';
@@ -38,6 +39,9 @@ Future<String> criarBarbearia({required String nomeBarbearia, required String te
   await usersRef.doc(u.uid).set({'role': 'dono', 'barbeariaId': ref.id}, SetOptions(merge: true));
   return ref.id;
 }
+
+/// Login com a conta da Apple: só aparece depois de configurado na Apple e no Firebase.
+const loginAppleAtivo = false;
 
 /// Tela de entrada dos dois apps.
 /// [pro] = BarberBills Pro (barbearia); senão, app BarberBills do cliente.
@@ -132,6 +136,93 @@ class _LoginPageState extends State<LoginPage> {
     }
   }
 
+  /// Entrar com a conta Google ou Apple. A conta é a mesma do e-mail: quem já tem cadastro com senha
+  /// e entra com o Google do mesmo e-mail cai na mesma conta. Barbearia nova é cadastrada na tela seguinte.
+  Future<void> _social(String qual) async {
+    setState(() => _ocupado = true);
+    try {
+      final AuthProvider p = qual == 'apple'
+          ? (AppleAuthProvider()
+            ..addScope('email')
+            ..addScope('name'))
+          : (GoogleAuthProvider()
+            ..addScope('email')
+            ..setCustomParameters({'prompt': 'select_account'}));
+      final cred = kIsWeb ? await auth.signInWithPopup(p) : await auth.signInWithProvider(p);
+      final u = cred.user;
+      if (u == null) return;
+      final ref = usersRef.doc(u.uid);
+      final jaTem = await ref.get().then((d) => d.exists).catchError((_) => true);
+      if (!jaTem) {
+        await ref.set({
+          'nome': (u.displayName ?? '').trim(),
+          'email': (u.email ?? '').toLowerCase(),
+          'telefone': '',
+          'role': 'cliente',
+          'criadoEm': FieldValue.serverTimestamp(),
+        });
+      }
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+      final nome = qual == 'apple' ? 'Apple' : 'Google';
+      switch (e.code) {
+        case 'popup-closed-by-user' || 'cancelled-popup-request' || 'web-context-canceled' || 'canceled' || 'user-cancelled':
+          break;
+        case 'account-exists-with-different-credential':
+          aviso(context, 'Este e-mail já tem cadastro com senha. Entre com e-mail e senha (ou toque em "Esqueci a senha").');
+        case 'operation-not-allowed':
+          aviso(context, 'O login com $nome ainda não foi ativado. Entre com e-mail e senha por enquanto.');
+        case 'popup-blocked':
+          aviso(context, 'O navegador bloqueou a janela do $nome. Permita pop-ups para este site e tente de novo.');
+        default:
+          aviso(context, _erroAuth(e));
+      }
+    } catch (e) {
+      if (mounted) aviso(context, 'Não foi possível entrar: $e');
+    } finally {
+      if (mounted) setState(() => _ocupado = false);
+    }
+  }
+
+  Widget _botoesSociais() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        OutlinedButton(
+          style: OutlinedButton.styleFrom(
+            backgroundColor: Colors.white,
+            foregroundColor: const Color(0xFF1F1F1F),
+            side: const BorderSide(color: Color(0xFFDADCE0)),
+            minimumSize: const Size.fromHeight(50),
+          ),
+          onPressed: _ocupado ? null : () => _social('google'),
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Container(
+              width: 24,
+              height: 24,
+              alignment: Alignment.center,
+              decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xFFF1F3F4)),
+              child: const Text('G', style: TextStyle(fontWeight: FontWeight.w900, color: Color(0xFF4285F4), fontSize: 15)),
+            ),
+            const SizedBox(width: 10),
+            const Text('Continuar com Google', style: TextStyle(fontWeight: FontWeight.w700)),
+          ]),
+        ),
+        if (loginAppleAtivo) ...[
+          const SizedBox(height: 10),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: Colors.black, foregroundColor: Colors.white, minimumSize: const Size.fromHeight(50)),
+            onPressed: _ocupado ? null : () => _social('apple'),
+            icon: const Icon(Icons.apple, size: 24),
+            label: const Text('Continuar com Apple', style: TextStyle(fontWeight: FontWeight.w700)),
+          ),
+        ],
+        const SizedBox(height: 16),
+        Row(children: [
+          Expanded(child: Divider(color: linhaCor)),
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: Text('ou com e-mail', style: TextStyle(color: textoSuave, fontSize: 12.5))),
+          Expanded(child: Divider(color: linhaCor)),
+        ]),
+        const SizedBox(height: 16),
+      ]);
+
   Future<void> _demo() async {
     setState(() => _ocupado = true);
     try {
@@ -197,6 +288,7 @@ class _LoginPageState extends State<LoginPage> {
                     const SizedBox(height: 6),
                     Text(sub, textAlign: TextAlign.center, style: TextStyle(color: textoSuave)),
                     const SizedBox(height: 18),
+                    _botoesSociais(),
                     if (_cadastro) ...[
                       TextFormField(
                         controller: _nome,
