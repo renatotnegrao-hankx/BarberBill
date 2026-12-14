@@ -394,6 +394,8 @@ class _FechamentoAbertasState extends State<FechamentoAbertas> {
           'fornecedor': nome,
           'profissionalId': profId,
           'valor': valor,
+          'valorAvulso': soma((m) => m['origem'] != 'pacote'),
+          'valorPacote': soma((m) => m['origem'] == 'pacote'),
           'vencimento': Timestamp.fromDate(_venc),
           'status': 'aberto',
           'dataPagamento': null,

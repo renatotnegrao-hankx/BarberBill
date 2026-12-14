@@ -216,8 +216,8 @@ class MinhasComissoesPage extends StatelessWidget {
             Expanded(child: Indicador(titulo: 'A receber', valor: brl(aReceber), icone: Icons.savings_outlined, cor: verdeOk)),
             Expanded(child: Indicador(titulo: 'Neste mês', valor: brl(doMes), icone: Icons.calendar_today)),
           ]),
-          const Secao('Atendimentos'),
-          for (final d in docs.take(150))
+          const Secao('Últimos 5 serviços realizados'),
+          for (final d in docs.take(5))
             ListTile(
               dense: true,
               title: Text(str(d.data()['descricao'])),

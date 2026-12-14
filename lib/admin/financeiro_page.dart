@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/util.dart';
+import '../financeiro/contas_page.dart';
 import '../financeiro/financeiro_hankx.dart';
 
 const categoriasReceber = ['Serviços', 'Pacotes', 'Assinaturas', 'Venda de produtos', 'Aluguel de cadeiras', 'Outras receitas'];
@@ -26,11 +27,10 @@ FinanceiroEspaco espacoBarbearia() => FinanceiroEspaco(
       categoriasPagar: categoriasPagar,
     );
 
-/// Contas a receber (inicial 0) ou a pagar (inicial 1): abre o financeiro na aba Lançamentos já filtrada.
+/// Contas a receber (inicial 0) ou Contas a pagar (inicial 1) da barbearia, cada uma com a sua tela.
 class FinanceiroPage extends StatelessWidget {
   final int inicial;
   const FinanceiroPage({super.key, this.inicial = 0});
   @override
-  Widget build(BuildContext context) =>
-      FinanceiroHankxPage(espaco: espacoBarbearia(), abaInicial: 2, tipoInicial: inicial == 0 ? 'receber' : 'pagar');
+  Widget build(BuildContext context) => ContasPage(espaco: espacoBarbearia(), receber: inicial == 0);
 }

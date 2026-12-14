@@ -22,7 +22,8 @@ Future<void> carregarTema() async {
     final p = await SharedPreferences.getInstance();
     temaEscuro.value = p.getBool(_chaveTema) ?? false;
     final d = p.getInt('cor_destaque'), sec = p.getInt('cor_secundaria');
-    if (d != null && sec != null) coresUsuario.value = CoresUsuario(Color(d), Color(sec), p.getInt('cor_mescla') ?? 1);
+    // cores escolhidas antes do padrão Turquesa e oceano (versão 2) são descartadas uma vez
+    if (d != null && sec != null && p.getInt('cor_versao') == 2) coresUsuario.value = CoresUsuario(Color(d), Color(sec), p.getInt('cor_mescla') ?? 1);
   } catch (_) {}
 }
 
@@ -41,6 +42,7 @@ Future<void> salvarCores(CoresUsuario? c) async {
       await p.setInt('cor_destaque', c.destaque.toARGB32());
       await p.setInt('cor_secundaria', c.secundaria.toARGB32());
       await p.setInt('cor_mescla', c.mescla);
+      await p.setInt('cor_versao', 2);
     }
   } catch (_) {}
 }
@@ -83,7 +85,7 @@ class ItemTema extends StatelessWidget {
           child: ListTile(
             leading: Icon(Icons.palette_outlined, color: douradoTexto),
             title: const Text('Cores do app', style: TextStyle(fontWeight: FontWeight.w700)),
-            subtitle: Text(coresUsuario.value == null ? 'Padrão (dourado e preto) • toque para personalizar' : 'Personalizadas • toque para mudar'),
+            subtitle: Text(coresUsuario.value == null ? 'Padrão (turquesa e oceano) • toque para personalizar' : 'Personalizadas • toque para mudar'),
             trailing: Row(mainAxisSize: MainAxisSize.min, children: [
               CircleAvatar(radius: 9, backgroundColor: dourado),
               const SizedBox(width: 4),
@@ -119,7 +121,7 @@ class _CoresPageState extends State<CoresPage> {
   void _aplicar() {
     _mudou = true;
     salvarCores(CoresUsuario(_destaque, _secundaria, _mescla));
-    _salvarNaEmpresa({'d': _destaque.toARGB32(), 's': _secundaria.toARGB32(), 'm': _mescla});
+    _salvarNaEmpresa({'d': _destaque.toARGB32(), 's': _secundaria.toARGB32(), 'm': _mescla, 'v': 2});
   }
 
   /// Dono da barbearia: as cores ficam gravadas na empresa (valem em todos os aparelhos dele).
@@ -350,7 +352,7 @@ class InfoPerfil {
 const infoPerfis = {
   Perfil.cliente: InfoPerfil(Icons.person_outline, Color(0xFF1D4ED8), 'Cliente', 'Quero marcar meu corte ou barba.',
       ['Encontrar barbearias perto de mim', 'Agendar, remarcar e cancelar horários', 'Grátis']),
-  Perfil.barbearia: InfoPerfil(Icons.storefront, Color(0xFFE3000F), 'Barbearia', 'Dono da barbearia: agenda da equipe, caixa e gestão.',
+  Perfil.barbearia: InfoPerfil(Icons.storefront, Color(0xFF14B8A6), 'Barbearia', 'Dono da barbearia: agenda da equipe, caixa e gestão.',
       ['Agenda da equipe, caixa e financeiro', 'Barbeiros, serviços, produtos e clientes', '30 dias grátis']),
   Perfil.barbeiro: InfoPerfil(Icons.content_cut, Color(0xFF2FAE5D), 'Barbeiro', 'Atendo em uma ou mais barbearias.',
       ['Minha agenda e meus atendimentos', 'Comissões e aluguel de cadeiras', 'Convite feito pela barbearia']),

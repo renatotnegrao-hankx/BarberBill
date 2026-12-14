@@ -10,6 +10,8 @@ import '../admin/lancamento_detalhe.dart';
 import '../core/config.dart';
 import '../core/util.dart';
 import '../core/widgets.dart';
+import 'contas_page.dart';
+import 'grafico_fluxo.dart';
 
 /// Módulo financeiro no padrão Hankx: Início, Calendário, Lançamentos, Gráficos e Relatórios.
 ///
@@ -204,83 +206,7 @@ class _FinanceiroHankxPageState extends State<FinanceiroHankxPage> with SingleTi
   // ------------------------------------------------------------ ações
   Future<void> _novo([bool? receita]) => editarLancamentoHankx(context, widget.espaco, receita: receita ?? _tipo != 'pagar');
 
-  Future<void> _abrir(Lanc l) async {
-    if (l.somenteLeitura) {
-      await showModalBottomSheet(
-        context: context,
-        showDragHandle: true,
-        builder: (c) => SafeArea(
-          child: ListTile(
-            title: Text(l.descricao, style: const TextStyle(fontWeight: FontWeight.w700)),
-            subtitle: Text('${l.categoria} • ${fmtData(l.data)} • ${l.pago ? 'realizado' : 'pendente'}\n'
-                '${str(l.m['origemTxt']).isEmpty ? 'Informação de outro módulo (somente leitura).' : l.m['origemTxt']}'),
-            trailing: Text(brl(l.valor), style: const TextStyle(fontWeight: FontWeight.w800)),
-            isThreeLine: true,
-          ),
-        ),
-      );
-      return;
-    }
-    final d = l.doc!;
-    final origem = str(l.m['origem']);
-    final automatico = const ['comanda', 'estorno', 'venda', 'aluguel', 'taxa_aluguel', 'fechamento', 'comissao_pacote', 'comissao_pacote_estorno'].contains(origem);
-    final podeBaixar = !automatico || const ['aluguel', 'taxa_aluguel', 'fechamento', 'comissao_pacote', 'comissao_pacote_estorno'].contains(origem);
-    await detalheLancamento(context, d, acoes: [
-      if (widget.espaco.podeEditar && !l.cancelado && podeBaixar)
-        ListTile(
-          leading: Icon(l.pago ? Icons.undo : Icons.check_circle, color: l.pago ? null : verdeOk),
-          title: Text(l.pago ? 'Voltar para pendente' : (l.receita ? 'Marcar como recebido' : 'Marcar como pago')),
-          onTap: () async {
-            Navigator.pop(context);
-            if (l.pago) {
-              await d.reference.update({'status': 'aberto', 'dataPagamento': null});
-              if (origem == 'aluguel' && str(l.m['refId']).isNotEmpty) {
-                await db.collection('alugueis').doc(str(l.m['refId'])).update({'pagamentoStatus': 'pendente', 'pagoEm': null}).catchError((_) {});
-              }
-              if (origem == 'fechamento' && str(l.m['refId']).isNotEmpty) {
-                await marcarComissoesPagas(d.reference.parent.parent!, str(l.m['refId']), null).catchError((_) {});
-              }
-              if (origem == 'comissao_pacote' && str(l.m['refId']).isNotEmpty) {
-                await d.reference.parent.parent!.collection('comissoes').doc(str(l.m['refId'])).update({'pagaEm': null}).catchError((_) {});
-              }
-            } else {
-              await baixarLancamento(context, d);
-            }
-          },
-        ),
-      if (widget.espaco.podeEditar && !automatico && !l.cancelado)
-        ListTile(
-          leading: const Icon(Icons.edit),
-          title: const Text('Editar'),
-          onTap: () {
-            Navigator.pop(context);
-            editarLancamentoHankx(context, widget.espaco, doc: d);
-          },
-        ),
-      if (widget.espaco.podeEditar && !automatico)
-        ListTile(
-          leading: Icon(l.cancelado ? Icons.restore : Icons.block, color: l.cancelado ? verdeOk : laranja),
-          title: Text(l.cancelado ? 'Reativar lançamento' : 'Cancelar lançamento'),
-          subtitle: Text(l.cancelado ? 'Volta a contar nos saldos.' : 'Continua no histórico, riscado, mas sai dos saldos.'),
-          onTap: () async {
-            Navigator.pop(context);
-            await d.reference.update(l.cancelado
-                ? {'status': str(l.m['statusAntes']).isEmpty ? 'aberto' : l.m['statusAntes'], 'canceladoEm': null}
-                : {'statusAntes': l.m['status'], 'status': 'cancelado', 'canceladoEm': FieldValue.serverTimestamp(), 'canceladoPor': str(auth.currentUser?.email)});
-          },
-        ),
-      if (automatico)
-        Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: Text(
-            origem == 'comanda'
-                ? 'Lançamento gerado pela comanda. Para desfazer, estorne a comanda (o histórico é preservado).'
-                : 'Lançamento automático: não pode ser alterado aqui.',
-            style: TextStyle(color: textoSuave, fontSize: 13),
-          ),
-        ),
-    ]);
-  }
+  Future<void> _abrir(Lanc l) => abrirLancamento(context, widget.espaco, l);
 
   // ------------------------------------------------------------ widgets comuns
   Widget _seg<T>(List<(T, String)> ops, T atual, ValueChanged<T> f) => SegmentedButton<T>(
@@ -458,206 +384,153 @@ class _FinanceiroHankxPageState extends State<FinanceiroHankxPage> with SingleTi
     final temHoje = !_hoje.isBefore(a) && !_hoje.isAfter(b);
     final acum = saldoEm(b.isAfter(_hoje) && !temHoje ? b : _hoje, soRealizados: soReal);
     final atual = saldoEm(_hoje);
-    final pct = rec > 0 ? (per / rec).clamp(0.0, 1.0) : 0.0;
+    final margem = rec > 0 ? per / rec : 0.0;
     final pendentes = _vivos.where((l) => !l.pago).toList();
-    final aReceber = pendentes.where((l) => l.receita && !l.dia.isBefore(a) && !l.dia.isAfter(b));
-    final aPagar = pendentes.where((l) => !l.receita && !l.dia.isBefore(a) && !l.dia.isAfter(b));
-    final atrasadosR = pendentes.where((l) => l.receita && l.venc.isBefore(_hoje)).length;
-    final atrasadosP = pendentes.where((l) => !l.receita && l.venc.isBefore(_hoje)).length;
     final vencendo = pendentes
         .where((l) => !l.receita && !l.venc.isAfter(_hoje.add(const Duration(days: 7))) && l.venc.isAfter(_hoje.subtract(const Duration(days: 60))))
         .toList()
       ..sort((x, y) => x.venc.compareTo(y.venc));
+    final hist = _meses(DateTime(_hoje.year, _hoje.month - 5), 6, soRealizados: true);
+    final sobre = gradEscuro.first.computeLuminance() > .45 ? const Color(0xFF111111) : Colors.white;
 
-    final resumo = Column(children: [
-      _cartao(
-        child: Column(children: [
-          Row(children: [
-            SizedBox(
-              width: 96,
-              height: 96,
-              child: Stack(alignment: Alignment.center, children: [
-                SizedBox.expand(
-                  child: CircularProgressIndicator(value: pct.toDouble(), strokeWidth: 10, backgroundColor: superficie2, color: azulMarinho),
-                ),
-                Column(mainAxisSize: MainAxisSize.min, children: [
-                  Text('${(pct * 100).round()}%', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
-                  Text('sobra', style: TextStyle(color: textoSuave, fontSize: 11)),
+    final hero = Container(
+      margin: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(gradient: LinearGradient(colors: gradEscuro), borderRadius: BorderRadius.circular(20)),
+      child: Wrap(spacing: 24, runSpacing: 14, alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.end, children: [
+        Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+          Text('Saldo atual', style: TextStyle(color: sobre.withAlpha(190), fontWeight: FontWeight.w700)),
+          Text(brl(atual), style: TextStyle(color: sobre, fontSize: 32, fontWeight: FontWeight.w900)),
+          if (widget.espaco.podeEditar)
+            InkWell(
+              onTap: _informarSaldo,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(Icons.edit, size: 14, color: sobre.withAlpha(170)),
+                  const SizedBox(width: 4),
+                  Text('Ajustar saldo', style: TextStyle(color: sobre.withAlpha(170), fontSize: 12.5, fontWeight: FontWeight.w600)),
                 ]),
-              ]),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Saldo acumulado', style: TextStyle(color: textoSuave)),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(brl(acum), style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: corSaldo(acum))),
-                ),
-                InkWell(
-                  onTap: widget.espaco.podeEditar ? _informarSaldo : null,
-                  child: Row(children: [
-                    Text('Saldo atual: ', style: TextStyle(color: textoSuave, fontSize: 13)),
-                    Text(brl(atual), style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13, color: corSaldo(atual))),
-                    if (widget.espaco.podeEditar) Icon(Icons.edit, size: 14, color: textoSuave),
-                  ]),
-                ),
-              ]),
-            ),
-          ]),
-          const Divider(height: 22),
-          Row(children: [
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Saldo do período', style: TextStyle(color: textoSuave, fontSize: 12.5)),
-                Text(brl(per), style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15, color: corSaldo(per))),
-              ]),
-            ),
-            Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Text('Saldo do dia', style: TextStyle(color: textoSuave, fontSize: 12.5)),
-              Text(brl(atual), style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15, color: corSaldo(atual))),
-            ]),
-          ]),
-          const SizedBox(height: 10),
-          Row(children: [
-            for (final (t, v, cor, fundo) in [('Entradas', rec, corEntrada, corEntrada.withAlpha(24)), ('Saídas', desp, corSaida, tintVermelho)])
-              Expanded(
-                child: Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 3),
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(color: fundo, borderRadius: BorderRadius.circular(12)),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(t, style: TextStyle(color: cor, fontSize: 12.5)),
-                    FittedBox(child: Text(brl(v), style: TextStyle(color: cor, fontWeight: FontWeight.w800, fontSize: 17))),
-                  ]),
-                ),
               ),
-          ]),
+            ),
         ]),
-      ),
-      Row(children: [
-        Expanded(
-          child: _cartao(
-            margem: const EdgeInsets.fromLTRB(12, 10, 5, 0),
-            onTap: () => setState(() {
-              _tipo = 'receber';
-              _status = 'pendentes';
-              _tabs.animateTo(2);
-            }),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [const Icon(Icons.download_for_offline_outlined, color: corEntrada, size: 18), const SizedBox(width: 4), Text('A receber', style: TextStyle(color: textoSuave))]),
-              FittedBox(child: Text(brl(_soma(aReceber, true)), style: const TextStyle(color: corEntrada, fontWeight: FontWeight.w800, fontSize: 18))),
-              Text(atrasadosR > 0 ? '$atrasadosR atrasada(s)' : 'em dia', style: TextStyle(color: atrasadosR > 0 ? vermelho : textoSuave, fontSize: 12)),
-            ]),
-          ),
-        ),
-        Expanded(
-          child: _cartao(
-            margem: const EdgeInsets.fromLTRB(5, 10, 12, 0),
-            onTap: () => setState(() {
-              _tipo = 'pagar';
-              _status = 'pendentes';
-              _tabs.animateTo(2);
-            }),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [const Icon(Icons.credit_card, color: vermelho, size: 18), const SizedBox(width: 4), Text('A pagar', style: TextStyle(color: textoSuave))]),
-              FittedBox(child: Text(brl(_soma(aPagar, false)), style: const TextStyle(color: vermelho, fontWeight: FontWeight.w800, fontSize: 18))),
-              Text(atrasadosP > 0 ? '$atrasadosP atrasada(s)' : 'em dia', style: TextStyle(color: atrasadosP > 0 ? vermelho : textoSuave, fontSize: 12)),
-            ]),
-          ),
-        ),
+        Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
+          Text('Saldo no fim do período', style: TextStyle(color: sobre.withAlpha(170), fontSize: 12.5)),
+          Text(brl(acum), style: TextStyle(color: sobre, fontSize: 18, fontWeight: FontWeight.w900)),
+        ]),
       ]),
-      if (vencendo.isNotEmpty)
-        _cartao(
-          cor: tintAmarelo,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Row(children: [Icon(Icons.notifications_active_outlined, color: laranja), SizedBox(width: 6), Text('Vencimentos próximos', style: TextStyle(fontWeight: FontWeight.w800))]),
-            const SizedBox(height: 6),
-            for (final l in vencendo.take(6))
-              InkWell(
-                onTap: () => _abrir(l),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Row(children: [
-                    Expanded(child: Text(l.descricao, maxLines: 1, overflow: TextOverflow.ellipsis)),
-                    Text(l.venc.isBefore(_hoje) ? 'atrasada ${fmtDataCurta(l.venc)}  ' : '${fmtDataCurta(l.venc)}  ',
-                        style: TextStyle(color: l.venc.isBefore(_hoje) ? vermelho : textoSuave, fontSize: 12)),
-                    Text(brl(l.valor), style: const TextStyle(color: vermelho, fontWeight: FontWeight.w700)),
-                  ]),
-                ),
-              ),
-            if (vencendo.length > 6) Text('+ ${vencendo.length - 6} outras', style: TextStyle(color: textoSuave, fontSize: 12)),
-          ]),
-        ),
-    ]);
-    final proximos = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(14, 14, 14, 0),
-        child: Text('Lançamentos do período', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
-      ),
-      _lista(lista),
-    ]);
-    return ListView(padding: const EdgeInsets.only(bottom: 100), children: [
-      _filtrosPeriodo(),
-      _painelContas(a, b),
-      if (largo)
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: resumo), Expanded(child: proximos)])
-      else ...[resumo, proximos],
-    ]);
-  }
+    );
 
-  /// Visão consolidada das contas no período: previsto (em aberto) separado do realizado (pago/recebido).
-  Widget _painelContas(DateTime a, DateTime b) {
-    bool noPeriodoVenc(Lanc l) => !inicioDia(l.venc).isBefore(a) && !inicioDia(l.venc).isAfter(b);
-    bool noPeriodoReal(Lanc l) => !l.dia.isBefore(a) && !l.dia.isAfter(b);
-    final abertas = _vivos.where((l) => !l.pago && noPeriodoVenc(l)).toList();
-    final aPagar = _soma(abertas, false), aReceber = _soma(abertas, true);
-    final vencidas = _vivos.where((l) => !l.pago && inicioDia(l.venc).isBefore(_hoje)).toList();
-    final aVencer = abertas.where((l) => !inicioDia(l.venc).isBefore(_hoje)).toList();
-    final pagas = _soma(_vivos.where((l) => l.pago && noPeriodoReal(l)), false);
-    final recebidas = _soma(_vivos.where((l) => l.pago && noPeriodoReal(l)), true);
-    // saldo projetado do período = realizado no período + o que ainda está previsto para o período
-    final projetado = r2(recebidas - pagas + aReceber - aPagar);
-    Widget ind(String t, double v, Color cor, IconData ic, String sub, VoidCallback? onTap) => SizedBox(
-          width: 180,
-          child: _cartao(
-            margem: EdgeInsets.zero,
-            onTap: onTap,
+    Widget kpi(String t, double v, Color cor, IconData ic, String sub) => Expanded(
+          child: Container(
+            margin: const EdgeInsets.symmetric(horizontal: 4),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(color: superficie, borderRadius: BorderRadius.circular(16), border: Border.all(color: linhaCor)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                Icon(ic, color: cor, size: 17),
+                Icon(ic, size: 16, color: cor),
                 const SizedBox(width: 5),
-                Expanded(child: Text(t, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: textoSuave, fontSize: 12.5))),
+                Expanded(child: Text(t, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: textoSuave, fontSize: 12.5, fontWeight: FontWeight.w700))),
               ]),
-              FittedBox(fit: BoxFit.scaleDown, child: Text(brl(v), style: TextStyle(color: cor, fontWeight: FontWeight.w900, fontSize: 17))),
+              const SizedBox(height: 6),
+              FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(brl(v), style: TextStyle(color: cor, fontWeight: FontWeight.w900, fontSize: 18))),
               Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: textoSuave, fontSize: 11.5)),
             ]),
           ),
         );
-    void ver(String tipo, String status) => setState(() {
-          _tipo = tipo;
-          _status = status;
-          _tabs.animateTo(2);
-        });
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        const Text('Contas do período', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-        const SizedBox(height: 6),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          ind('Contas a pagar', aPagar, vermelho, Icons.credit_card, '${abertas.where((l) => !l.receita).length} em aberto', () => ver('pagar', 'pendentes')),
-          ind('Contas a receber', aReceber, corEntrada, Icons.download_for_offline_outlined, '${abertas.where((l) => l.receita).length} em aberto',
-              () => ver('receber', 'pendentes')),
-          ind('Vencidas', r2(_soma(vencidas, false) + _soma(vencidas, true)), vermelho, Icons.warning_amber,
-              '${vencidas.where((l) => !l.receita).length} a pagar • ${vencidas.where((l) => l.receita).length} a receber', () => ver('todos', 'pendentes')),
-          ind('A vencer', r2(_soma(aVencer, false) + _soma(aVencer, true)), laranja, Icons.schedule, '${aVencer.length} conta(s)', () => ver('todos', 'pendentes')),
-          ind('Pagas', pagas, textoApp, Icons.task_alt, 'saídas realizadas', () => ver('pagar', 'realizados')),
-          ind('Recebidas', recebidas, verdeOk, Icons.savings_outlined, 'entradas realizadas', () => ver('receber', 'realizados')),
-          ind('Saldo projetado', projetado, corSaldo(projetado), Icons.trending_up, 'realizado + previsto no período', null),
-        ]),
+    final kpis = Padding(
+      padding: const EdgeInsets.fromLTRB(8, 10, 8, 0),
+      child: Row(children: [
+        kpi('Entradas', rec, corEntrada, Icons.call_received, 'no período'),
+        kpi('Saídas', desp, corSaida, Icons.call_made, 'no período'),
+        kpi('Resultado', per, corSaldo(per), Icons.trending_up, rec > 0 ? 'margem de ${(margem * 100).round()}%' : 'entradas − saídas'),
       ]),
     );
+
+    Widget conta(bool receber) {
+      final abertas = pendentes.where((l) => l.receita == receber).toList();
+      final venc = abertas.where((l) => l.venc.isBefore(_hoje)).toList();
+      final cor = receber ? corEntrada : corSaida;
+      return Expanded(
+        child: _cartao(
+          margem: EdgeInsets.fromLTRB(receber ? 12 : 5, 10, receber ? 5 : 12, 0),
+          onTap: () => abrirContas(context, widget.espaco, receber: receber),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(color: cor.withAlpha(28), borderRadius: BorderRadius.circular(10)),
+                child: Icon(receber ? Icons.call_received : Icons.call_made, color: cor, size: 18),
+              ),
+              const SizedBox(width: 8),
+              Expanded(child: Text(receber ? 'Contas a receber' : 'Contas a pagar', style: const TextStyle(fontWeight: FontWeight.w800))),
+              Icon(Icons.chevron_right, color: textoSuave),
+            ]),
+            const SizedBox(height: 8),
+            FittedBox(fit: BoxFit.scaleDown, child: Text(brl(_soma(abertas, receber)), style: TextStyle(color: cor, fontWeight: FontWeight.w900, fontSize: 20))),
+            Text(venc.isEmpty ? '${abertas.length} em aberto • em dia' : '${abertas.length} em aberto • ${venc.length} vencida(s)',
+                style: TextStyle(color: venc.isEmpty ? textoSuave : vermelho, fontSize: 12, fontWeight: venc.isEmpty ? FontWeight.w500 : FontWeight.w700)),
+          ]),
+        ),
+      );
+    }
+
+    final contas = Row(crossAxisAlignment: CrossAxisAlignment.start, children: [conta(true), conta(false)]);
+    final grafico = _cartao(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const Text('Fluxo dos últimos 6 meses', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+        Text('Entradas e saídas realizadas e o saldo no fim de cada mês.', style: TextStyle(color: textoSuave, fontSize: 12)),
+        const SizedBox(height: 12),
+        GraficoFluxo(dados: hist),
+      ]),
+    );
+    final avisos = vencendo.isEmpty
+        ? const SizedBox()
+        : _cartao(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Row(children: [
+                Icon(Icons.notifications_active_outlined, color: laranja),
+                SizedBox(width: 6),
+                Text('Vencimentos próximos', style: TextStyle(fontWeight: FontWeight.w800)),
+              ]),
+              const SizedBox(height: 6),
+              for (final l in vencendo.take(6))
+                InkWell(
+                  onTap: () => _abrir(l),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 5),
+                    child: Row(children: [
+                      Expanded(child: Text(l.descricao, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                      Text(l.venc.isBefore(_hoje) ? 'vencida ${fmtDataCurta(l.venc)}  ' : '${fmtDataCurta(l.venc)}  ',
+                          style: TextStyle(color: l.venc.isBefore(_hoje) ? vermelho : textoSuave, fontSize: 12)),
+                      Text(brl(l.valor), style: const TextStyle(color: corSaida, fontWeight: FontWeight.w800)),
+                    ]),
+                  ),
+                ),
+              if (vencendo.length > 6)
+                TextButton(onPressed: () => abrirContas(context, widget.espaco, receber: false), child: Text('Ver todas (${vencendo.length})')),
+            ]),
+          );
+    final ultimos = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(14, 16, 14, 0),
+        child: Row(children: [
+          const Expanded(child: Text('Lançamentos do período', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16))),
+          TextButton(onPressed: () => _tabs.animateTo(2), child: const Text('Ver todos')),
+        ]),
+      ),
+      _cartao(margem: const EdgeInsets.fromLTRB(12, 4, 12, 0), child: _lista(lista.reversed.take(8).toList().reversed.toList())),
+    ]);
+    return ListView(padding: const EdgeInsets.only(bottom: 100), children: [
+      _filtrosPeriodo(),
+      if (largo)
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(flex: 3, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [hero, kpis, grafico])),
+          Expanded(flex: 2, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [contas, avisos, ultimos])),
+        ])
+      else ...[hero, kpis, contas, grafico, avisos, ultimos],
+    ]);
   }
 
   Future<void> _informarSaldo() async {
@@ -884,14 +757,14 @@ class _FinanceiroHankxPageState extends State<FinanceiroHankxPage> with SingleTi
         const SizedBox(height: 4),
         Text('Saldo no fim de cada mês, contando o que está pendente.', style: TextStyle(color: textoSuave, fontSize: 12)),
         const SizedBox(height: 10),
-        SizedBox(height: 210, child: _GraficoBarrasLinha(dados: proj, corLinha: azulMarinho)),
+        GraficoFluxo(dados: proj, rotuloSaldo: 'Saldo previsto'),
       ]),
     );
     final historico = _cartao(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Text('Receitas x despesas (últimos 6 meses, realizados)', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
         const SizedBox(height: 10),
-        SizedBox(height: 210, child: _GraficoBarrasLinha(dados: hist, corLinha: azulMarinho)),
+        GraficoFluxo(dados: hist),
       ]),
     );
     final categorias = _cartao(
@@ -1074,7 +947,7 @@ class _FinanceiroHankxPageState extends State<FinanceiroHankxPage> with SingleTi
                 isScrollable: true,
                 tabAlignment: TabAlignment.start,
                 tabs: const [
-                  Tab(icon: Icon(Icons.dashboard_outlined, size: 20), text: 'Início'),
+                  Tab(icon: Icon(Icons.dashboard_outlined, size: 20), text: 'Visão geral'),
                   Tab(icon: Icon(Icons.calendar_month, size: 20), text: 'Calendário'),
                   Tab(icon: Icon(Icons.receipt_long, size: 20), text: 'Lançamentos'),
                   Tab(icon: Icon(Icons.show_chart, size: 20), text: 'Gráficos'),
@@ -1181,78 +1054,89 @@ class _FinanceiroHankxPageState extends State<FinanceiroHankxPage> with SingleTi
   }
 }
 
+/// Abre um lançamento: detalhe com as ações (baixar, editar, cancelar) ou, se vier de outro módulo, só o resumo.
+Future<void> abrirLancamento(BuildContext context, FinanceiroEspaco e, Lanc l) async {
+  if (l.somenteLeitura) {
+    await showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: ListTile(
+          title: Text(l.descricao, style: const TextStyle(fontWeight: FontWeight.w700)),
+          subtitle: Text('${l.categoria} • ${fmtData(l.data)} • ${l.pago ? 'realizado' : 'pendente'}\n'
+              '${str(l.m['origemTxt']).isEmpty ? 'Informação de outro módulo (somente leitura).' : l.m['origemTxt']}'),
+          trailing: Text(brl(l.valor), style: const TextStyle(fontWeight: FontWeight.w800)),
+          isThreeLine: true,
+        ),
+      ),
+    );
+    return;
+  }
+  final d = l.doc!;
+  final origem = str(l.m['origem']);
+  final automatico = const ['comanda', 'estorno', 'venda', 'aluguel', 'taxa_aluguel', 'fechamento', 'comissao_pacote', 'comissao_pacote_estorno'].contains(origem);
+  final podeBaixar = !automatico || const ['aluguel', 'taxa_aluguel', 'fechamento', 'comissao_pacote', 'comissao_pacote_estorno'].contains(origem);
+  await detalheLancamento(context, d, acoes: [
+    if (e.podeEditar && !l.cancelado && podeBaixar)
+      ListTile(
+        leading: Icon(l.pago ? Icons.undo : Icons.check_circle, color: l.pago ? null : verdeOk),
+        title: Text(l.pago ? 'Voltar para pendente' : (l.receita ? 'Marcar como recebido' : 'Marcar como pago')),
+        onTap: () async {
+          Navigator.pop(context);
+          if (l.pago) {
+            await d.reference.update({'status': 'aberto', 'dataPagamento': null});
+            if (origem == 'aluguel' && str(l.m['refId']).isNotEmpty) {
+              await db.collection('alugueis').doc(str(l.m['refId'])).update({'pagamentoStatus': 'pendente', 'pagoEm': null}).catchError((_) {});
+            }
+            if (origem == 'fechamento' && str(l.m['refId']).isNotEmpty) {
+              await marcarComissoesPagas(d.reference.parent.parent!, str(l.m['refId']), null).catchError((_) {});
+            }
+            if (origem == 'comissao_pacote' && str(l.m['refId']).isNotEmpty) {
+              await d.reference.parent.parent!.collection('comissoes').doc(str(l.m['refId'])).update({'pagaEm': null}).catchError((_) {});
+            }
+          } else {
+            await baixarLancamento(context, d);
+          }
+        },
+      ),
+    if (e.podeEditar && !automatico && !l.cancelado)
+      ListTile(
+        leading: const Icon(Icons.edit),
+        title: const Text('Editar'),
+        onTap: () {
+          Navigator.pop(context);
+          editarLancamentoHankx(context, e, doc: d);
+        },
+      ),
+    if (e.podeEditar && !automatico)
+      ListTile(
+        leading: Icon(l.cancelado ? Icons.restore : Icons.block, color: l.cancelado ? verdeOk : laranja),
+        title: Text(l.cancelado ? 'Reativar lançamento' : 'Cancelar lançamento'),
+        subtitle: Text(l.cancelado ? 'Volta a contar nos saldos.' : 'Continua no histórico, riscado, mas sai dos saldos.'),
+        onTap: () async {
+          Navigator.pop(context);
+          await d.reference.update(l.cancelado
+              ? {'status': str(l.m['statusAntes']).isEmpty ? 'aberto' : l.m['statusAntes'], 'canceladoEm': null}
+              : {'statusAntes': l.m['status'], 'status': 'cancelado', 'canceladoEm': FieldValue.serverTimestamp(), 'canceladoPor': str(auth.currentUser?.email)});
+        },
+      ),
+    if (automatico)
+      Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Text(
+          origem == 'comanda'
+              ? 'Lançamento gerado pela comanda. Para desfazer, estorne a comanda (o histórico é preservado).'
+              : 'Lançamento automático: não pode ser alterado aqui.',
+          style: TextStyle(color: textoSuave, fontSize: 13),
+        ),
+      ),
+  ]);
+}
+
+
 List<String> categoriasDe(Map<String, dynamic> cfg, FinanceiroEspaco e, bool receita) {
   final l = (cfg[receita ? 'categoriasReceber' : 'categoriasPagar'] as List?)?.map((x) => str(x)).where((x) => x.isNotEmpty).toList();
   return (l == null || l.isEmpty) ? (receita ? e.categoriasReceber : e.categoriasPagar) : l;
-}
-
-/// Barras de receitas (verde) e despesas (vermelho) por mês, com a linha do saldo no fim do mês.
-class _GraficoBarrasLinha extends StatelessWidget {
-  final List<(DateTime, double, double, double)> dados;
-  final Color corLinha;
-  const _GraficoBarrasLinha({required this.dados, required this.corLinha});
-  @override
-  Widget build(BuildContext context) => CustomPaint(painter: _PintorBL(dados, corLinha, textoSuave, linhaCor), size: Size.infinite);
-}
-
-class _PintorBL extends CustomPainter {
-  final List<(DateTime, double, double, double)> d;
-  final Color linha, texto, grade;
-  _PintorBL(this.d, this.linha, this.texto, this.grade);
-
-  @override
-  void paint(Canvas c, Size s) {
-    if (d.isEmpty) return;
-    const base = 22.0, esq = 44.0;
-    final h = s.height - base - 6;
-    final w = s.width - esq;
-    var maxV = 1.0, minV = 0.0;
-    for (final (_, r, p, sal) in d) {
-      maxV = math.max(maxV, math.max(r, math.max(p, sal)));
-      minV = math.min(minV, sal);
-    }
-    final faixa = maxV - minV;
-    double y(double v) => 6 + h - (v - minV) / faixa * h;
-    final pg = Paint()..color = grade;
-    final tp = TextPainter(textDirection: TextDirection.ltr);
-    for (var i = 0; i <= 4; i++) {
-      final v = minV + faixa * i / 4;
-      c.drawLine(Offset(esq, y(v)), Offset(s.width, y(v)), pg);
-      tp.text = TextSpan(text: _k(v), style: TextStyle(color: texto, fontSize: 10));
-      tp.layout();
-      tp.paint(c, Offset(esq - tp.width - 4, y(v) - 6));
-    }
-    final passo = w / d.length;
-    final bw = math.min(16.0, passo / 3);
-    final pts = <Offset>[];
-    for (var i = 0; i < d.length; i++) {
-      final (m, r, p, sal) = d[i];
-      final x = esq + passo * i + passo / 2;
-      c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTRB(x - bw - 1, y(r), x - 1, y(0)), const Radius.circular(3)), Paint()..color = corEntrada);
-      c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTRB(x + 1, y(p), x + bw + 1, y(0)), const Radius.circular(3)), Paint()..color = vermelho);
-      pts.add(Offset(x, y(sal)));
-      tp.text = TextSpan(text: DateFormatMes.curto(m), style: TextStyle(color: texto, fontSize: 10));
-      tp.layout();
-      tp.paint(c, Offset(x - tp.width / 2, s.height - base + 6));
-    }
-    final pl = Paint()
-      ..color = linha
-      ..strokeWidth = 2.5
-      ..style = PaintingStyle.stroke;
-    final path = Path()..moveTo(pts.first.dx, pts.first.dy);
-    for (final p in pts.skip(1)) {
-      path.lineTo(p.dx, p.dy);
-    }
-    c.drawPath(path, pl);
-    for (final p in pts) {
-      c.drawCircle(p, 3.5, Paint()..color = linha);
-    }
-  }
-
-  static String _k(double v) => v.abs() >= 1000 ? '${(v / 1000).toStringAsFixed(1)}k' : v.round().toString();
-
-  @override
-  bool shouldRepaint(covariant _PintorBL o) => o.d != d;
 }
 
 class DateFormatMes {

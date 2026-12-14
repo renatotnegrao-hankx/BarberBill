@@ -1857,6 +1857,7 @@ class _ComissoesBarbeiroPageState extends State<ComissoesBarbeiroPage> {
   String _sit = 'todas'; // todas | pendentes | pagas
   String _origem = 'todas'; // todas | avulso | pacote
   String _vista = 'comissoes'; // comissoes | fechamentos
+  bool _verTodos = false; // mostra só os 5 últimos serviços até pedir todos
   final _dados = <String, List<Doc>>{};
   final _fechs = <String, List<Doc>>{};
   final _subs = <StreamSubscription>[];
@@ -2017,13 +2018,26 @@ class _ComissoesBarbeiroPageState extends State<ComissoesBarbeiroPage> {
           ),
         ),
       if (itens.isEmpty) const Vazio('Nenhuma comissão neste mês.', icone: Icons.payments_outlined),
-      for (final (v, d) in itens)
+      if (itens.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+          child: Text(_verTodos || itens.length <= 5 ? 'Serviços realizados (${itens.length})' : 'Últimos 5 serviços realizados',
+              style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15.5)),
+        ),
+      for (final (v, d) in _verTodos ? itens : itens.take(5))
         LinhaBorda(
           cor: d.data()['pagaEm'] != null ? verdeOk : (d.data()['fechamentoId'] != null ? azulMarinho : laranja),
           titulo: str(d.data()['descricao']),
           subtitulo: '${fmtDataHora(toDate(d.data()['data'])!)} • ${v.barbeariaNome} • ${d.data()['origem'] == 'pacote' ? 'pacote ${str(d.data()['pacoteNome'])} • ' : ''}${fmtNum(toDouble(d.data()['pct']))}% de ${brl(toDouble(d.data()['valorBase']))}\n'
               '${d.data()['pagaEm'] != null ? 'Paga em ${fmtData(toDate(d.data()['pagaEm'])!)}' : (d.data()['fechamentoId'] != null ? 'Fechada — aguardando pagamento' : 'Pendente (ainda não fechada)')}',
           trailing: Text(brl(toDouble(d.data()['valor'])), style: const TextStyle(fontWeight: FontWeight.w800)),
+        ),
+      if (itens.length > 5)
+        Center(
+          child: TextButton(
+            onPressed: () => setState(() => _verTodos = !_verTodos),
+            child: Text(_verTodos ? 'Mostrar só os 5 últimos' : 'Ver todos (${itens.length})'),
+          ),
         ),
     ]);
   }

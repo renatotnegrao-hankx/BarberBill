@@ -271,7 +271,7 @@ try {
   await foto(p, 'desktop-inicio');
   confere('Computador: com a opção ligada, abre em Agendas (Início no menu ao lado)', await tem(p, /Toque em um dia|Semana|Mês/) && await tem(p, /Início/));
   if (await toque(p, 'Financeiro', { exato: true, espera: 5000 })) {
-    confere('Financeiro: painel no padrão Hankx (saldo acumulado, a receber, a pagar)', await tem(p, /Saldo acumulado/) && await tem(p, /A receber/));
+    confere('Financeiro: visão geral (saldo atual, contas a receber e a pagar, gráfico)', await tem(p, /Saldo atual/) && await tem(p, /Contas a receber/) && await tem(p, /Fluxo dos últimos 6 meses/));
     confere('Financeiro: saldo = O.S. R$ 90 + venda R$ 30 = R$ 120,00', await tem(p, /R\$\s?120,00/));
     await foto(p, 'desktop-financeiro-inicio');
     await toque(p, 'Calendário', { exato: true, espera: 2500 });
@@ -290,10 +290,19 @@ try {
   {
     const r = await rotulos(p);
     confere('Menu lateral: sem Atendimento, Lembretes, Aluguel e itens duplicados do financeiro',
-      !r.some((x) => /^(Atendimento|Chat|Lembretes|Aluguel de espaço|Aluguel|Contas a receber|Contas a pagar|Cores do app|Recorrência de clientes)$/.test(x)), JSON.stringify(r.slice(0, 40)));
-    confere('Menu lateral: Financeiro, Fechamento de comissões e Relatório do contador',
-      ['Financeiro', 'Fechamento de comissões', 'Relatório do contador', 'Empresa'].every((t) => r.includes(t)), JSON.stringify(r.slice(0, 40)));
+      !r.some((x) => /^(Atendimento|Chat|Lembretes|Aluguel de espaço|Aluguel|Cores do app|Recorrência de clientes)$/.test(x)), JSON.stringify(r.slice(0, 40)));
+    confere('Menu lateral: Financeiro, Contas a pagar, Contas a receber, Fechamento de comissões e Relatório do contador',
+      ['Financeiro', 'Contas a pagar', 'Contas a receber', 'Fechamento de comissões', 'Relatório do contador', 'Empresa'].every((t) => r.includes(t)), JSON.stringify(r.slice(0, 40)));
   }
+  if (await toque(p, 'Contas a pagar', { exato: true, espera: 5000 })) {
+    confere('Contas a pagar: tela própria com vencidas, próximos 7 dias e comissões (serviços x pacotes)',
+      await tem(p, /Vencidas/) && await tem(p, /Próximos 7 dias/) && await tem(p, /Comissões do mês/) && await tem(p, /Serviços avulsos/));
+    await foto(p, 'desktop-contas-pagar');
+  } else confere('Contas a pagar: menu encontrado', false);
+  if (await toque(p, 'Contas a receber', { exato: true, espera: 5000 })) {
+    confere('Contas a receber: tela própria com recebidas no mês', await tem(p, /Recebidas no mês/) && await tem(p, /Nova conta a receber/));
+    await foto(p, 'desktop-contas-receber');
+  } else confere('Contas a receber: menu encontrado', false);
   await toque(p, 'Caixa', { exato: true, espera: 3500 });
   if (await toque(p, 'Vender produto', { exato: true, espera: 3000 })) {
     await toque(p, 'Mais 1 Pomada', { exato: true, espera: 800 });
@@ -699,7 +708,7 @@ try {
   }
   await toque(p, 'Comissões', { semRolar: true, espera: 3000 });
   let viuBruno = await tem(p, /Corte — Bruno Balcão/, 2);
-  for (let i = 0; i < 6 && !viuBruno; i++) { await p.mouse.move(200, 500); await p.mouse.wheel({ deltaY: 600 }); await espera(700); viuBruno = await tem(p, /Corte — Bruno Balcão/, 1); }
+  for (let i = 0; i < 8 && !viuBruno; i++) { if (await tem(p, /^Ver todos \(/, 1)) await toque(p, 'Ver todos (', { espera: 1500 }); await p.mouse.move(200, 500); await p.mouse.wheel({ deltaY: 600 }); await espera(700); viuBruno = await tem(p, /Corte — Bruno Balcão/, 1); }
   confere('Barbeiro: comissões consolidadas por barbearia', viuBruno && await tem(p, /Barbearia Teste/, 2));
   await p.mouse.move(200, 500); await p.mouse.wheel({ deltaY: -6000 }); await espera(800);
   confere('Barbeiro: comissões separadas em serviços avulsos e de pacote', await tem(p, /Serviços avulsos/, 4) && await tem(p, /Serviços de pacote/, 2));
