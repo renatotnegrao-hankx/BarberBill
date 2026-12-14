@@ -10,8 +10,7 @@ PKG=com.barberbill.pro
 FB="npx -y firebase-tools@latest"
 gcloud config set project $P >/dev/null 2>&1
 echo "== Login com Google no BarberBills =="
-APP=$($FB apps:list ANDROID --project $P 2>/dev/null | grep "$PKG" | grep -o '1:[0-9]*:android:[0-9a-f]*' | head -1)
-if [ -z "$APP" ]; then echo "Não achei o app Android $PKG no Firebase."; exit 1; fi
+APP=1:424812648558:android:ec1685ba918c0c39e52e7f  # BarberBill Pro (com.barberbill.pro)
 echo "App Android: $APP"
 for SHA in \
   02:AC:C3:3C:81:A7:13:97:03:36:67:F0:28:27:E4:CD:2D:D0:71:09 \
