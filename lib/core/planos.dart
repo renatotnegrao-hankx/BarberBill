@@ -14,6 +14,10 @@ class PlanoBarbearia {
   String get produtoAnual => 'bb_${id}_anual';
 }
 
+/// Oferta do Premium + WhatsApp pausada por enquanto (voltar para true para mostrar de novo).
+/// O plano continua reconhecido para quem já o tem.
+const oferecerPremiumWhatsapp = false;
+
 const planosBarbearia = [
   PlanoBarbearia('basic', 'Basic', 1, 14.90, 149.90),
   PlanoBarbearia('standard', 'Standard', 3, 29.90, 299.90),

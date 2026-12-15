@@ -129,6 +129,7 @@ class _AssinaturaProPageState extends State<AssinaturaProPage> {
         child: LayoutBuilder(builder: (context, box) {
           final cards = [
             for (final p in planosBarbearia)
+              if (!p.whatsapp || oferecerPremiumWhatsapp || atual?.id == p.id)
               _Plano(
                 titulo: p.nome,
                 preco: _anual ? '${brl(p.anual)}/ano' : '${brl(p.mensal)}/mês',
