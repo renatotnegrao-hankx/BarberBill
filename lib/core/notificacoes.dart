@@ -4,7 +4,8 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 
 import 'util.dart';
 
-/// Notificações no celular (Android): o cliente recebe o aviso quando o barbeiro aceita ou recusa o agendamento.
+/// Notificações no celular (Android): o cliente recebe o aviso quando o barbeiro aceita ou recusa o agendamento;
+/// o dono da barbearia recebe o aviso de novo agendamento e de pacote vendido.
 /// O app só guarda o "endereço" do aparelho (token) na conta do cliente; quem envia é o servidor (Cloud Functions).
 Future<void> registrarNotificacoes(String uid) async {
   if (kIsWeb) return; // no navegador o aviso aparece dentro do app

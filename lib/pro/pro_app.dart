@@ -26,6 +26,7 @@ import '../core/perfil.dart' show BotaoTrocarPerfilDestaque, perfilAtual, escolh
 import '../core/planos.dart';
 import '../core/vinculos.dart';
 import '../core/demo.dart';
+import '../core/notificacoes.dart';
 import '../core/util.dart';
 import '../core/widgets.dart';
 import 'admin_saas_page.dart';
@@ -291,6 +292,9 @@ class _ProShellState extends State<ProShell> {
       if (!mounted || emDemonstracao) return;
       final cfg = ConfigScope.of(context);
       sincronizarVinculos(barbeariaNome: cfg.nome, endereco: cfg.endereco);
+      // avisos no celular do dono: novo agendamento e pacote vendido
+      final uid = auth.currentUser?.uid;
+      if (uid != null && cfg.donoUid == uid) registrarNotificacoes(uid);
     });
   }
 

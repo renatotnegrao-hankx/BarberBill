@@ -261,6 +261,44 @@ exports.avisarCliente = onDocumentUpdated('barbearias/{bid}/agendamentos/{id}', 
   if (invalidos.length) await db.collection('users').doc(d.clienteUid).update({ fcmTokens: admin.firestore.FieldValue.arrayRemove(...invalidos) });
 });
 
+// 5a) Avisos no celular do DONO da barbearia: novo agendamento feito por um cliente e pacote vendido.
+// (O app do dono guarda o endereço do aparelho em users/{uid}.fcmTokens, igual ao do cliente.)
+async function avisarDono(bid, title, body, data) {
+  const barb = (await db.collection('barbearias').doc(bid).get()).data() || {};
+  if (!barb.donoUid) return;
+  const user = (await db.collection('users').doc(barb.donoUid).get()).data() || {};
+  const tokens = (user.fcmTokens || []).filter(Boolean);
+  if (!tokens.length) return;
+  const r = await admin.messaging().sendEachForMulticast({
+    tokens,
+    notification: { title, body },
+    data: { ...data, barbeariaId: bid },
+    android: { priority: 'high', notification: { sound: 'default' } },
+  });
+  const invalidos = r.responses.map((x, i) => (!x.success && /registration-token-not-registered|invalid-argument/.test(x.error?.code || '')) ? tokens[i] : null).filter(Boolean);
+  if (invalidos.length) await db.collection('users').doc(barb.donoUid).update({ fcmTokens: admin.firestore.FieldValue.arrayRemove(...invalidos) });
+}
+
+exports.avisarNovoAgendamento = onDocumentCreated('barbearias/{bid}/agendamentos/{id}', async (event) => {
+  const d = event.data.data() || {};
+  if (!d.clienteUid || d.tipo === 'bloqueio' || d.origem === 'balcao' || !d.data) return; // só o que o cliente marcou pelo app
+  const quando = d.data.toDate().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const barbeiro = d.profissionalNome ? ` com ${String(d.profissionalNome).split(' ')[0]}` : '';
+  await avisarDono(event.params.bid, 'Novo agendamento 📅',
+    `${d.clienteNome || 'Cliente'} · ${d.servicoNome || 'Atendimento'}${barbeiro} · ${quando}`,
+    { tipo: 'novo_agendamento', agendamentoId: event.params.id });
+});
+
+exports.avisarPacoteVendido = onDocumentWritten('barbearias/{bid}/pacotes_vendidos/{id}', async (event) => {
+  const d = event.data.after.exists ? event.data.after.data() : null;
+  const a = event.data.before.exists ? event.data.before.data() : null;
+  if (!d || d.status !== 'ativo' || (a && a.status === 'ativo')) return; // só na hora em que a venda vira ativa
+  const valor = Number(d.valorVenda || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  await avisarDono(event.params.bid, 'Pacote vendido 🎁',
+    `${d.clienteNome || 'Cliente'} · ${d.pacoteNome || 'Pacote'} · ${valor}`,
+    { tipo: 'pacote_vendido', vendaId: event.params.id });
+});
+
 // 5b) Aceite automático (Empresa › "Aceitar agendamentos automaticamente"): o agendamento feito pelo cliente
 // já nasce aceito. A gravação abaixo é a mesma do botão "Aceitar" do app, então o cliente recebe na hora
 // a notificação (avisarCliente) e o e-mail de confirmação (emailAgendamento). Vale também para reagendamentos.
