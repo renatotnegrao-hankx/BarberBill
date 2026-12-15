@@ -15,6 +15,7 @@ import 'agenda_equipe.dart';
 import 'comandas_page.dart';
 import 'bloqueio_page.dart';
 import 'lembretes_page.dart';
+import 'proximos_cards.dart';
 
 final _coresServico = [tintVerde, tintAmarelo, tintAzul, tintRoxo, tintAmarelo, tintCiano];
 const _diasCurtos = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
@@ -523,6 +524,23 @@ class _AgendaProPageState extends State<AgendaProPage> {
           body: SafeArea(
             bottom: false,
             child: Column(children: [
+              if (profs.isNotEmpty)
+                ProximosAtendimentos(
+                  profs: widget.fixo ? visiveis : profs,
+                  // toque no card: abre o dia desse atendimento, só com esse barbeiro
+                  aoTocar: (p, inicio) => setState(() {
+                    if (inicio != null) _dia = inicioDia(inicio);
+                    _mes = false;
+                    _semana = false;
+                    _rolou = false;
+                    _profId = p.id;
+                    if (!widget.fixo) {
+                      _filtro
+                        ..clear()
+                        ..add(p.id);
+                    }
+                  }),
+                ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
                 child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
