@@ -107,7 +107,7 @@ class _PainelAdminGateState extends State<PainelAdminGate> {
             child: Padding(
               padding: const EdgeInsets.all(28),
               child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Image.asset(temaEscuro.value ? 'assets/logo_horizontal_claro.png' : 'assets/logo_horizontal.png', height: 70),
+                Image.asset(temaEscuro.value ? 'assets/logo_horizontal_claro.png' : 'assets/logo_horizontal.png', height: 110),
                 const SizedBox(height: 8),
                 const Text('Área restrita — Administração', textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
                 const SizedBox(height: 18),
@@ -202,7 +202,7 @@ class _PainelAdminPageState extends State<PainelAdminPage> {
           leading: Padding(
             padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
             child: Column(children: [
-              Image.asset(temaEscuro.value ? 'assets/logo_horizontal_claro.png' : 'assets/logo_horizontal.png', height: 52),
+              Image.asset(temaEscuro.value ? 'assets/logo_horizontal_claro.png' : 'assets/logo_horizontal.png', height: 72),
               const SizedBox(height: 4),
               Text('Administração', style: TextStyle(color: textoSuave, fontWeight: FontWeight.w700)),
             ]),
