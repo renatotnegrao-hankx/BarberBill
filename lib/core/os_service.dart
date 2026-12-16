@@ -110,6 +110,7 @@ class OsService {
         final cr = await PacotesService.creditoPara(
           clienteUid: str(c['clienteUid']),
           clienteEmail: str(c['clienteEmail']),
+          clienteId: str(c['clienteId']),
           clienteNome: str(c['clienteNome']),
           servicoId: str(i['servicoId']),
           servicoNome: nome,
@@ -135,6 +136,36 @@ class OsService {
       t.update(ref, {'itens': novos, 'subtotal': subtotal({'itens': novos}), 'total': total({'itens': novos})});
     });
     return msgs;
+  }
+
+  /// Devolve ao preço normal os serviços marcados com crédito (usado ao trocar o cliente da comanda).
+  static Future<void> retirarCreditos(String comandaId) async {
+    final ref = col('comandas').doc(comandaId);
+    final servs = {for (final d in (await col('servicos').get()).docs) d.id: d.data()};
+    await db.runTransaction((t) async {
+      final c = (await t.get(ref)).data();
+      if (c == null || c['status'] != 'aberta') return;
+      final itens = itensDe(c);
+      if (!itens.any(usaCredito)) return;
+      final novos = [
+        for (final i in itens)
+          if (!usaCredito(i))
+            i
+          else
+            {
+              'tipo': 'servico',
+              'nome': str(i['servicoNome']),
+              'servicoId': str(i['servicoId']),
+              'valor': servs[str(i['servicoId'])] != null ? toDouble(servs[str(i['servicoId'])]!['preco']) : toDouble(i['valorCredito']),
+              'qtd': qtdItem(i),
+              'desconto': 0.0,
+              'profissionalId': str(i['profissionalId']),
+              'profissionalNome': str(i['profissionalNome']),
+              'k': i['k'],
+            },
+      ];
+      t.update(ref, {'itens': novos, 'subtotal': subtotal({'itens': novos}), 'total': total({'itens': novos})});
+    });
   }
 
   /// Confere os créditos de pacote da comanda aberta ANTES de fechar. O que passar do saldo (ou de pacote vencido,

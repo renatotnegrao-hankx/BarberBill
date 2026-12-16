@@ -245,6 +245,14 @@ class _ComandaPageState extends State<ComandaPage> {
   bool _salvando = false;
   DocumentReference<Map<String, dynamic>> get _ref => col('comandas').doc(widget.id);
 
+  @override
+  void initState() {
+    super.initState();
+    // comanda já aberta com serviço cobrado de quem tem crédito: corrige ao abrir a tela
+    WidgetsBinding.instance.addPostFrameCallback((_) => _aplicarCreditos());
+  }
+
+
   Future<void> _seguro(Future<void> Function() f) async {
     try {
       await f();
@@ -255,21 +263,24 @@ class _ComandaPageState extends State<ComandaPage> {
 
   Future<List<Doc>> _profs() async => (await col('profissionais').orderBy('nome').get()).docs.where((d) => d.data()['ativo'] != false).toList();
 
+  /// Cliente escolhido no cadastro: a comanda fica ligada a ele e os créditos de pacote já entram.
   Future<void> _trocarCliente(String atual) async {
-    final ctl = TextEditingController(text: atual == 'Sem cadastro' ? '' : atual);
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Cliente'),
-        content: TextField(controller: ctl, textCapitalization: TextCapitalization.words, decoration: rotulo('Nome do cliente')),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Voltar')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Salvar')),
-        ],
-      ),
-    );
-    if (ok == true) await _ref.update({'clienteNome': ctl.text.trim().isEmpty ? 'Sem cadastro' : ctl.text.trim()});
+    final cli = await _escolherCliente(atual, titulo: 'Cliente da comanda');
+    if (cli == null || !mounted) return;
+    await _seguro(() async {
+      final email = str((await col('clientes').doc(cli.$1).get()).data()?['email']).trim().toLowerCase();
+      // créditos separados para o cliente anterior voltam a ser cobrados antes de procurar os do novo
+      if (cli.$2 != atual) await OsService.retirarCreditos(widget.id);
+      await _ref.update({'clienteNome': cli.$2, 'clienteId': cli.$1, 'clienteUid': null, 'clienteEmail': email});
+    });
+    await _aplicarCreditos();
   }
+
+  /// Serviço de quem tem crédito de pacote entra como "Crédito de pacote" (R$ 0). O crédito só é gasto ao fechar.
+  Future<void> _aplicarCreditos() => _seguro(() async {
+        final cobertos = await OsService.aplicarCreditos(widget.id);
+        if (cobertos.isNotEmpty && mounted) aviso(context, 'Usando crédito de pacote: ${cobertos.join(', ')}.');
+      });
 
   Future<void> _trocarBarbeiro() async {
     final profs = await _profs();
@@ -386,11 +397,11 @@ class _ComandaPageState extends State<ComandaPage> {
           'desconto': 0.0,
         }));
     // se a comanda ainda está "Sem cadastro", passa a ser do cliente escolhido
-    if (str(c['clienteNome']).isEmpty || c['clienteNome'] == 'Sem cadastro') await _ref.update({'clienteNome': cli.$2});
+    if (str(c['clienteNome']).isEmpty || c['clienteNome'] == 'Sem cadastro') await _ref.update({'clienteNome': cli.$2, 'clienteId': cli.$1});
   }
 
   /// Escolhe um cliente do cadastro (id, nome, telefone) ou cadastra na hora.
-  Future<(String, String, String)?> _escolherCliente(String sugestao) async {
+  Future<(String, String, String)?> _escolherCliente(String sugestao, {String titulo = 'Cliente do pacote'}) async {
     final docs = (await col('clientes').orderBy('nome').get()).docs;
     if (!mounted) return null;
     var busca = sugestao == 'Sem cadastro' ? '' : sugestao;
@@ -406,7 +417,7 @@ class _ComandaPageState extends State<ComandaPage> {
             child: ConstrainedBox(
               constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .8),
               child: ListView(shrinkWrap: true, children: [
-                const ListTile(title: Text('Cliente do pacote', style: TextStyle(fontWeight: FontWeight.w700))),
+                ListTile(title: Text(titulo, style: const TextStyle(fontWeight: FontWeight.w700))),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: TextFormField(
@@ -506,7 +517,7 @@ class _ComandaPageState extends State<ComandaPage> {
     final (venda, it, _) = esc;
     final item = PacotesService.itemCredito(venda, it, profissionalId: str(c['profissionalId']), profissionalNome: str(c['profissionalNome']));
     await _editarItem(item, novo: true);
-    if (str(c['clienteNome']).isEmpty || c['clienteNome'] == 'Sem cadastro') await _ref.update({'clienteNome': str(venda.data()['clienteNome'])});
+    if (str(c['clienteNome']).isEmpty || c['clienteNome'] == 'Sem cadastro') await _ref.update({'clienteNome': str(venda.data()['clienteNome']), 'clienteId': str(venda.data()['clienteId'])});
   }
 
   Future<Doc?> _escolher(List<Doc> docs, String titulo, String Function(Map<String, dynamic>) detalhe) => showModalBottomSheet<Doc>(
@@ -622,6 +633,7 @@ class _ComandaPageState extends State<ComandaPage> {
       novoItem['profissionalNome'] = str(profs.firstWhere((p) => p.id == profId).data()['nome']);
     }
     await _seguro(() => OsService.salvarItem(widget.id, novoItem));
+    if (novo && !credito && novoItem['tipo'] == 'servico') await _aplicarCreditos();
   }
 
   /// Botão 2 — Fechar comanda
@@ -1045,6 +1057,7 @@ class _SugestaoCreditoState extends State<_SugestaoCredito> {
       final cr = await PacotesService.creditoPara(
         clienteUid: str(c['clienteUid']),
         clienteEmail: str(c['clienteEmail']),
+        clienteId: str(c['clienteId']),
         clienteNome: str(c['clienteNome']),
         servicoId: str(i['servicoId']),
         servicoNome: str(i['servicoNome']).isEmpty ? str(i['nome']) : str(i['servicoNome']),

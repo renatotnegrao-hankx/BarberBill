@@ -230,6 +230,7 @@ class PacotesService {
     await por('clienteUid', uid);
     await por('clienteId', uid);
     await por('clienteId', str(clienteId));
+    await por('clienteUid', str(clienteId));
     if (email.isNotEmpty) {
       await por('clienteEmail', email);
       // cadastros da barbearia com o mesmo e-mail (vendas antigas sem o e-mail gravado)
@@ -239,7 +240,13 @@ class PacotesService {
         }
       } catch (_) {}
     }
-    if (achados.isEmpty && clienteNome.trim().isNotEmpty && clienteNome != 'Sem cadastro') await por('clienteNome', clienteNome.trim());
+    // sem ligação por login, e-mail ou cadastro: pelo nome, sem ligar para maiúsculas, acentos e espaços
+    final nome = normServico(clienteNome);
+    if (achados.isEmpty && nome.isNotEmpty && clienteNome != 'Sem cadastro') {
+      for (final d in (await vendas.where('status', isEqualTo: 'ativo').get()).docs) {
+        if (normServico(str(d.data()['clienteNome'])) == nome) achados[d.id] = d;
+      }
+    }
     return achados.values.toList();
   }
 
