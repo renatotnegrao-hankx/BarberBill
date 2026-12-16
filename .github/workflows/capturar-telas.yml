@@ -27,6 +27,7 @@ jobs:
         with:
           name: telas-${{ matrix.tema }}
           path: tool/telas/out/
+          retention-days: 3
       - name: Guardar no repositório
         run: |
           mkdir -p telas-reais/${{ matrix.tema }}
