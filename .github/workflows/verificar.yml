@@ -44,6 +44,7 @@ jobs:
           path: |
             analise.txt
             tool/e2e/out/
+          retention-days: 3
       - name: Guardar as telas dos testes (ramo resultados-e2e)
         if: always() && hashFiles('tool/e2e/out/resultado.txt') != ''
         run: |
