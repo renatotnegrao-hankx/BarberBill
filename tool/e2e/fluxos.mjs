@@ -573,16 +573,15 @@ try {
   confere('Pacote pelo app: marcado como pago libera os créditos (ativo, 10 créditos, validade)', vp.status === 'ativo' && vp.creditosTotal === 10 && !!vp.validadeAte, JSON.stringify({ s: vp.status, c: vp.creditosTotal }));
   const lp = (await db.doc(`barbearias/BT/lancamentos/pac_${pedId}`).get()).data() || {};
   confere('Pacote pelo app: pagamento entra no financeiro (Venda de pacotes, R$ 500, pago)', lp.valor === 500 && lp.categoria === 'Venda de pacotes' && lp.status === 'pago', JSON.stringify(lp));
-  // comanda do cliente com o serviço: oferece usar o crédito e mostra "Crédito de pacote — Corte"
+  // comanda ligada só pelo e-mail (nome diferente do da venda): o crédito entra sozinho ao abrir a comanda
   await B.doc('BT/comandas/OSP7').set({ status: 'aberta', numero: 3007, profissionalId: 'P1', profissionalNome: 'Rafael', formaPagamento: 'Pix', criadaEm: T(agora - H),
-    clienteNome: 'João Cliente', clienteUid: uCli, itens: [{ k: 1, tipo: 'servico', nome: 'Corte', servicoId: 'S1', valor: 40, qtd: 1, desconto: 0, profissionalId: 'P1', profissionalNome: 'Rafael' }] });
+    clienteNome: 'Joãozinho', clienteEmail: 'cliente@teste.com', itens: [{ k: 1, tipo: 'servico', nome: 'Corte', servicoId: 'S1', valor: 40, qtd: 1, desconto: 0, profissionalId: 'P1', profissionalNome: 'Rafael' }] });
   await espera(1500);
   await toque(p, 'Comandas', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
   await toque(p, 'Comanda nº 3007', { espera: 3500 });
-  confere('Comanda: avisa que o cliente tem crédito de pacote', await tem(p, /tem crédito de pacote/, 6));
-  await toque(p, 'Usar crédito', { exato: true, espera: 3000 });
+  await espera(4000);
   const it7 = ((await db.doc('barbearias/BT/comandas/OSP7').get()).data().itens || [])[0] || {};
-  confere('Comanda: serviço vira "Crédito de pacote — Corte" (R$ 0)', it7.nome === 'Crédito de pacote — Corte' && it7.pacoteVendaId === pedId && it7.valor === 0, JSON.stringify(it7));
+  confere('Comanda: ao abrir, serviço vira "Crédito de pacote — Corte" (R$ 0) pelo e-mail do cliente', it7.nome === 'Crédito de pacote — Corte' && it7.pacoteVendaId === pedId && it7.valor === 0, JSON.stringify(it7));
   await foto(p, 'comanda-credito-pacote');
   // fechar a comanda: consome o crédito e gera a comissão do barbeiro + conta a pagar
   await toque(p, 'Fechar comanda', { exato: true, espera: 1500 });
