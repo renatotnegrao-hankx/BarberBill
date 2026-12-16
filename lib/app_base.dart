@@ -29,6 +29,15 @@ Future<void> iniciarApp({required FirebaseOptions firebase, required String titu
     debugPrint('ERRO FLUTTER: ${d.exceptionAsString()}\n${d.stack}');
     erroAnterior?.call(d);
   };
+  // Se algum trecho da tela falhar, mostra o motivo no lugar (em vez de um bloco cinza sem explicação).
+  ErrorWidget.builder = (d) => Directionality(
+        textDirection: TextDirection.ltr,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Text('Não foi possível mostrar este trecho. Tire um print e envie ao suporte.\n\n${d.exceptionAsString()}',
+              maxLines: 8, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFFB3261E), fontSize: 13)),
+        ),
+      );
   runApp(ListenableBuilder(
     listenable: Listenable.merge([temaAtual, temaEscuro, coresUsuario, versaoCores]),
     builder: (context, _) => MaterialApp(

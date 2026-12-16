@@ -872,9 +872,10 @@ try {
   const p = await abrir('barbearia');
   await entrar(p, 'dono@teste.com');
   confere('Barbearia (celular): Início igual ao computador — agenda do barbeiro e movimento de hoje', await tem(p, /Agenda de /, 10) && await tem(p, /Movimento de hoje/, 6));
-  confere('Barbearia (celular): atalhos sem Contas a receber/pagar e Lembretes', await tem(p, /Acesso rápido/, 6) && !(await tem(p, /^Lembretes$/, 1)));
   await foto(p, 'barbearia-inicio-icones');
   await rolarFim(p);
+  confere('Barbearia (celular): atalhos sem Contas a receber/pagar e Lembretes', await tem(p, /Acesso rápido/, 6) && !(await tem(p, /^Lembretes$/, 1)));
+  await foto(p, 'barbearia-inicio-fim');
   await toque(p, 'Mais atalhos', { semRolar: true, espera: 1500 });
   await rolarFim(p);
   confere('Barbearia: "Mais atalhos" mostra o Relatório do contador e o Fechamento de comissões', await tem(p, /Relatório do contador/, 6) && await tem(p, /Fechamento de comissões/, 3),

@@ -899,10 +899,10 @@ class InicioProPage extends StatelessWidget {
               return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 _ProximosPorBarbeiro(agendamentosHoje: deHoje),
                 const _AgendaDoBarbeiroEmFoco(),
+                ...alertas,
                 indicadores,
                 ...financeiro,
                 const _PacotesHojeCard(),
-                ...alertas,
                 const _MovimentoDoDia(),
               ]);
             }
@@ -918,7 +918,6 @@ class InicioProPage extends StatelessWidget {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     const _AgendaDoBarbeiroEmFoco(),
                     indicadores,
-                    ...financeiro,
                     tituloSecao('Acesso rápido'),
                     gradeAtalhos,
                   ]),
@@ -929,6 +928,7 @@ class InicioProPage extends StatelessWidget {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     const _PacotesHojeCard(),
                     ...alertas,
+                    ...financeiro,
                     const _MovimentoDoDia(),
                   ]),
                 ),
@@ -937,13 +937,14 @@ class InicioProPage extends StatelessWidget {
           },
         );
         if (!largo) {
+          final soCelular = box.maxWidth < 600;
           return ListView(padding: const EdgeInsets.only(bottom: 20), children: [
             if (faixaTeste != null) faixaTeste,
             saudacaoW,
             pendentes,
             painel,
-            tituloSecao('Acesso rápido'),
-            gradeAtalhos,
+            if (soCelular) tituloSecao('Acesso rápido'),
+            if (soCelular) gradeAtalhos,
           ]);
         }
         return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 28), children: [
