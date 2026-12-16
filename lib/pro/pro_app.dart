@@ -43,6 +43,7 @@ import 'gestao_pacotes_page.dart';
 import 'recorrencia_page.dart';
 import 'jornada_page.dart';
 import 'lembretes_page.dart';
+import 'inicio_cards.dart';
 
 /// Porta de entrada do BarberBills Pro: login → barbearia → assinatura → app.
 class ProGate extends StatelessWidget {
@@ -885,11 +886,21 @@ class InicioProPage extends StatelessWidget {
             final alertas = <Widget>[
               AlertaEstoque(onTap: () => abrirTelaAzul(context, 'Estoque', const EstoquePage())),
             ];
+            // Cartões de caixa e contas: só para o dono (o barbeiro não vê o financeiro da barbearia).
+            final financeiro = <Widget>[
+              if (meuProfissionalId == null) ...[
+                CaixaHojeCard(onTap: () => irPara(3)),
+                ContasVencendoCard(receber: false, onTap: () => abrirTelaAzul(context, 'Contas a pagar', const FinanceiroPage(inicial: 1))),
+                ContasVencendoCard(receber: true, onTap: () => abrirTelaAzul(context, 'Contas a receber', const FinanceiroPage(inicial: 0))),
+              ],
+            ];
             if (box.maxWidth < 600) {
               // Celular: mesma organização do computador, uma coluna só (tablet usa as duas colunas do computador)
               return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 _ProximosPorBarbeiro(agendamentosHoje: deHoje),
                 const _AgendaDoBarbeiroEmFoco(),
+                indicadores,
+                ...financeiro,
                 const _PacotesHojeCard(),
                 ...alertas,
                 const _MovimentoDoDia(),
@@ -901,7 +912,17 @@ class InicioProPage extends StatelessWidget {
               _ProximosPorBarbeiro(agendamentosHoje: deHoje),
               const SizedBox(height: 6),
               Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Expanded(flex: 3, child: _AgendaDoBarbeiroEmFoco()),
+                // Coluna da esquerda: agenda e, abaixo dela, números do dia, caixa, contas e atalhos.
+                Expanded(
+                  flex: 3,
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    const _AgendaDoBarbeiroEmFoco(),
+                    indicadores,
+                    ...financeiro,
+                    tituloSecao('Acesso rápido'),
+                    gradeAtalhos,
+                  ]),
+                ),
                 const SizedBox(width: 8),
                 Expanded(
                   flex: 2,

@@ -853,6 +853,20 @@ try {
   await p.close();
 } catch (e) { confere('Fluxo do cliente sem erros', false, e.stack); }
 
+// ================= INÍCIO NO TABLET (duas colunas), com atendimentos hoje em vários status =================
+try {
+  for (const [id, prof, nome, h, extra] of [['T1', 'P2', 'Diego', 8, { status: 'concluido' }], ['T2', 'P2', 'Diego', 9, { confirmado: true, resposta: 'aceito' }], ['T3', 'P2', 'Diego', 23, {}]]) {
+    await ag('BT', id, prof, nome, dia(0, h), 'Cliente Tablet ' + id, null, extra);
+  }
+  const p = await abrir('barbearia', 800, 1280);
+  await entrar(p, 'dono@teste.com');
+  confere('Início no tablet: agenda do barbeiro aparece (sem bloco cinza)', await tem(p, /Agenda de /, 10));
+  confere('Início no tablet: cartões de caixa e contas', await tem(p, /Caixa de hoje/, 6) && await tem(p, /a pagar/, 3));
+  await foto(p, 'tablet-inicio-cards');
+  await p.mouse.wheel({ deltaY: 700 }); await foto(p, 'tablet-inicio-cards-baixo');
+  await p.close();
+} catch (e) { confere('Início no tablet sem erros', false, e.stack); }
+
 // ================= INÍCIO COM ÍCONES (padrão) x AGENDA PRIMEIRO (opção da empresa) =================
 try {
   const p = await abrir('barbearia');
