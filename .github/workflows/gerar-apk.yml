@@ -144,6 +144,7 @@ jobs:
         with:
           name: BarberBill-AAB
           path: BarberBill.aab
+          retention-days: 3
 
       - name: Remover APKs antigos da aba Releases (download só pelo Google Play)
         env:
