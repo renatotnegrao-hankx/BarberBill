@@ -1663,7 +1663,7 @@ class _MovimentoDoDia extends StatelessWidget {
                       padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
                       child: Text('Nenhum agendamento ou confirmação hoje. Aparecem aqui assim que acontecerem.', style: TextStyle(color: textoSuave)),
                     ),
-                  for (final e in eventos.take(30)) ...[
+                  for (final e in eventos.take(5)) ...[
                     Divider(height: 1, color: linhaCor),
                     _linha(e.$1, e.$2, e.$3),
                   ],
