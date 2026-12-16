@@ -179,7 +179,7 @@ async function entrar(p, email) {
 try {
   const p = await abrir('barbearia');
   await entrar(p, 'dono@teste.com');
-  confere('Barbearia: com a opção ligada, abre direto na Agenda', await tem(p, /Toque em um dia|Semana|Mês/));
+  confere('Barbearia: abre na aba Início', await tem(p, /Movimento de hoje|Agenda de /, 10));
   await foto(p, 'barbearia-agenda-inicial');
   const l = await rotulos(p);
   confere('Agenda: pedidos de clientes aguardando resposta em destaque (2)', await tem(p, /2 agendamentos aguardando sua resposta/));
@@ -890,7 +890,7 @@ try {
   await toque(p, 'Trocar perfil', { semRolar: true, espera: 3000 });
   confere('Troca de perfil: do cliente abre a escolha de novo', await tem(p, /Escolha o seu perfil para acessar/, 8));
   await toque(p, 'Barbearia Dono', { espera: 7000 });
-  confere('Troca de perfil: cliente → barbearia volta para a agenda', await tem(p, /Toque em um dia|Semana|Mês/, 10) && !(await tem(p, /Escolha o seu perfil para acessar|Toque no preço/, 1)));
+  confere('Troca de perfil: cliente → barbearia volta para o Início', await tem(p, /Movimento de hoje|Agenda de /, 10) && !(await tem(p, /Escolha o seu perfil para acessar|Toque no preço/, 1)));
   await foto(p, 'troca-virou-barbearia');
   await toque(p, 'Menu', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
   await rolarFim(p);
