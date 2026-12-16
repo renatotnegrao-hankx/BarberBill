@@ -244,6 +244,9 @@ class PacotesService {
     final nome = normServico(clienteNome);
     if (achados.isEmpty && nome.isNotEmpty && clienteNome != 'Sem cadastro') {
       for (final d in (await vendas.where('status', isEqualTo: 'ativo').get()).docs) {
+        // venda ligada a outro e-mail é de outra pessoa com o mesmo nome
+        final dele = str(d.data()['clienteEmail']).trim().toLowerCase();
+        if (email.isNotEmpty && dele.isNotEmpty && dele != email) continue;
         if (normServico(str(d.data()['clienteNome'])) == nome) achados[d.id] = d;
       }
     }

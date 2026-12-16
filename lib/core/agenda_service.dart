@@ -138,6 +138,8 @@ class AgendaService {
     bool bloqueio = false,
     String? ignorarId, // ao remarcar, o horário antigo não conta como conflito
     bool pagamentoExigido = false, // barbearia exige pagamento antecipado pelo app
+    String clienteEmail = '', // e-mail do cadastro: liga o atendimento aos créditos de pacote
+    String? clienteId, // cadastro do cliente na barbearia
   }) async {
     final duracao = duracaoMin ?? (toInt(servico?['duracaoMin']) <= 0 ? 30 : toInt(servico?['duracaoMin']));
     final fim = inicio.add(Duration(minutes: duracao));
@@ -171,7 +173,10 @@ class AgendaService {
       'clienteNome': bloqueio ? 'Agenda bloqueada' : clienteNome,
       'clienteTelefone': clienteTelefone,
       if (!bloqueio && clienteUid != null && clienteUid == auth.currentUser?.uid && str(auth.currentUser?.email).isNotEmpty)
-        'clienteEmail': auth.currentUser!.email!.toLowerCase(),
+        'clienteEmail': auth.currentUser!.email!.toLowerCase()
+      else if (!bloqueio && clienteEmail.trim().isNotEmpty)
+        'clienteEmail': clienteEmail.trim().toLowerCase(),
+      if (!bloqueio && clienteId != null) 'clienteId': clienteId,
       'servicoId': servicoId,
       'servicoNome': bloqueio ? 'Agenda bloqueada' : str(servico?['nome']),
       'duracaoMin': duracao,
@@ -319,6 +324,8 @@ class AgendaService {
     String? servicoId,
     String? clienteNome,
     String? clienteTelefone,
+    String clienteEmail = '',
+    String? clienteId,
   }) async {
     final m = ag.data();
     final antIni = toDate(m['data'])!, antFim = toDate(m['fim'])!;
@@ -354,6 +361,8 @@ class AgendaService {
       },
       if (clienteNome != null) 'clienteNome': clienteNome,
       if (clienteTelefone != null) 'clienteTelefone': clienteTelefone,
+      if (clienteEmail.isNotEmpty) 'clienteEmail': clienteEmail,
+      if (clienteId != null) 'clienteId': clienteId,
     });
     batch.set(col('ocupados').doc(ag.id), {
       'inicio': Timestamp.fromDate(inicio),
@@ -411,6 +420,7 @@ class AgendaService {
         : await PacotesService.creditoPara(
             clienteUid: str(ag['clienteUid']),
             clienteEmail: str(ag['clienteEmail']),
+            clienteId: str(ag['clienteId']),
             clienteNome: str(ag['clienteNome']),
             servicoId: str(ag['servicoId']),
             servicoNome: str(ag['servicoNome']),
@@ -441,6 +451,7 @@ class AgendaService {
       'clienteNome': ag != null ? str(ag['clienteNome']) : clienteNome,
       'clienteUid': ag?['clienteUid'],
       if (str(ag?['clienteEmail']).isNotEmpty) 'clienteEmail': str(ag?['clienteEmail']),
+      if (str(ag?['clienteId']).isNotEmpty) 'clienteId': str(ag?['clienteId']),
       'agendamentoId': agendamentoId,
       'itens': itens,
       'status': 'aberta',
