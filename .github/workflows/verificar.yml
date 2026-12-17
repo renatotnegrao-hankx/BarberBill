@@ -1,21 +1,31 @@
-name: Verificar código (análise, testes de ponta a ponta no emulador)
+name: Verificar código (testes rápidos + E2E completo)
+
 on:
   push:
     branches-ignore: [main, resultados-e2e]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
+    inputs:
+      testes_completos:
+        description: 'Executar também os testes completos de ponta a ponta'
+        type: boolean
+        default: false
+
 permissions:
   contents: write
+
 jobs:
-  verificar:
+  testes-rapidos:
+    name: Análise Flutter e testes Pix
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
-        with: { channel: stable, flutter-version: 3.38.x, cache: true }
-      - uses: actions/setup-node@v4
-        with: { node-version: 20 }
-      - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: '21' }
+        with:
+          channel: stable
+          flutter-version: 3.38.x
+          cache: true
       - name: Preparar
         run: |
           python3 tool/gerar_firebase_options.py google-services.json lib/firebase_options.dart
@@ -23,30 +33,83 @@ jobs:
           rm -rf test lib/main.dart
           flutter pub get
       - name: Análise do código
-        run: flutter analyze --no-fatal-infos --no-fatal-warnings lib 2>&1 | tee analise.txt; ! grep -q " error " analise.txt
+        shell: bash
+        run: |
+          set -o pipefail
+          flutter analyze --no-fatal-infos --no-fatal-warnings lib 2>&1 | tee analise.txt
+          ! grep -q " error " analise.txt
       - name: Testes do código Pix (padrão Banco Central)
         run: dart run tool/pix_teste.dart
-      - name: Testes das regras do banco
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: resultado-rapido
+          path: analise.txt
+          if-no-files-found: ignore
+          retention-days: 3
+
+  testes-regras:
+    name: Testes das regras do banco
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Instalar dependências das regras
+        working-directory: tool/regras
+        run: npm install --no-audit --no-fund
+      - name: Testar regras no Firebase Emulator
+        run: npx --yes firebase-tools@13 emulators:exec --only firestore --project barberbill-teste "cd tool/regras && node teste.mjs"
+
+  testes-completos:
+    name: Testes E2E completos (barbearia, barbeiro e cliente)
+    if: >-
+      github.event_name == 'pull_request' ||
+      (github.event_name == 'workflow_dispatch' && inputs.testes_completos)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.38.x
+          cache: true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Preparar projeto Web
         run: |
-          (cd tool/regras && npm i --silent)
-          npx --yes firebase-tools@13 emulators:exec --only firestore --project barberbill-teste "cd tool/regras && node teste.mjs"
-      - name: Gerar versão web
+          python3 tool/gerar_firebase_options.py google-services.json lib/firebase_options.dart
+          flutter create --platforms=web --org com.barberbill --project-name barberbill .
+          rm -rf test lib/main.dart
+          flutter pub get
+      - name: Gerar versão Web para os testes
         run: flutter build web --release -t lib/main_unico.dart
-      - name: Testes de ponta a ponta (barbearia, barbeiro e cliente) no emulador
+      - name: Testes de ponta a ponta no emulador
         if: hashFiles('tool/e2e/fluxos.mjs') != ''
         run: |
-          (cd tool/e2e && npm i --silent)
+          cd tool/e2e
+          npm install --no-audit --no-fund
+          cd ../..
           npx --yes firebase-tools@13 emulators:exec --only firestore,auth --project barberbill-4c64d "node tool/e2e/fluxos.mjs build/web"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: resultado
-          path: |
-            analise.txt
-            tool/e2e/out/
+          name: resultado-e2e
+          path: tool/e2e/out/
+          if-no-files-found: ignore
           retention-days: 3
       - name: Guardar as telas dos testes (ramo resultados-e2e)
-        if: always() && hashFiles('tool/e2e/out/resultado.txt') != ''
+        if: always() && github.event_name == 'push' && hashFiles('tool/e2e/out/resultado.txt') != ''
         run: |
           cd tool/e2e/out
           git init -q && git checkout -q -b resultados-e2e
