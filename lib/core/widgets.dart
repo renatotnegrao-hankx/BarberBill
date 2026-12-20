@@ -329,7 +329,7 @@ class CartaoMenu extends StatelessWidget {
             CircleAvatar(
                 radius: 21,
                 backgroundColor: destaque ? Colors.white : cor,
-                child: Icon(icone, color: destaque ? const Color(0xFFC62828) : Colors.white, size: 22)),
+                child: Icon(icone, color: destaque ? dourado : Colors.white, size: 22)),
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
