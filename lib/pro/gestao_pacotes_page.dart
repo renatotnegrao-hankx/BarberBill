@@ -88,7 +88,6 @@ class _ListaPacotesState extends State<_ListaPacotes> {
                 reservados[k] = (reservados[k] ?? 0) + (toDouble(i['qtd']) <= 0 ? 1 : toDouble(i['qtd']).round());
               }
             }
-            final zeradas = movsAj.where((m) => m['tipo'] == 'consumo' && toDouble(m['comissao']) <= 0 && str(m['profissionalId']).isNotEmpty).length;
             final ativos = todas.where((d) => d.data()['status'] == 'ativo' && !PacotesService.encerrado(d.data())).toList();
             final pend = todas.where((d) => d.data()['status'] == 'pendente').toList();
             final encerrados = todas.where((d) => PacotesService.encerrado(d.data())).length;
@@ -116,23 +115,6 @@ class _ListaPacotesState extends State<_ListaPacotes> {
                 }
                 return quando(b.data()).compareTo(quando(a.data()));
               });
-            final recalcular = TextButton(
-              onPressed: () async {
-                if (!await confirmar(context,
-                    'Recalcular as comissões zeradas com a comissão atual de cada barbeiro (Equipe) e lançar no contas a pagar?',
-                    ok: 'Recalcular')) return;
-                try {
-                  final (n, v) = await PacotesService.recalcularComissoesZeradas();
-                  if (!context.mounted) return;
-                  aviso(context, n == 0
-                      ? 'Nada para recalcular: confira se o barbeiro tem % de comissão em Equipe.'
-                      : '$n comissão(ões) recalculada(s): ${brl(v)} lançado(s) no contas a pagar.');
-                } catch (e) {
-                  if (context.mounted) aviso(context, '$e');
-                }
-              },
-              child: const Text('Recalcular comissões zeradas'),
-            );
             return LayoutBuilder(builder: (context, cx) {
               final largo = cx.maxWidth >= 900;
               final mostrar = lista.take(_limite).toList();
@@ -148,7 +130,6 @@ class _ListaPacotesState extends State<_ListaPacotes> {
                 if (pend.isNotEmpty && _filtro != 'pendentes')
                   _alerta(laranja, Icons.hourglass_top, '${pend.length} pacote(s) pedido(s) pelo app esperando o pagamento na barbearia',
                       TextButton(onPressed: () => setState(() => _filtro = 'pendentes'), child: const Text('Ver pedidos'))),
-                if (zeradas > 0) _alerta(vermelho, Icons.calculate_outlined, '$zeradas crédito(s) usado(s) com comissão R\$ 0,00', recalcular),
                 const SizedBox(height: 10),
                 // 3) Filtros e busca
                 Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
