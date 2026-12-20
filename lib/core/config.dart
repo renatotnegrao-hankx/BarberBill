@@ -131,7 +131,7 @@ List<Color> get gradMarca => _esc
 // Cor de destaque de cada barbearia (escolha em Menu › Empresa). O fundo é sempre escuro.
 const temasCor = <String, TemaCor>{
   'azul': TemaCor('Turquesa e oceano (padrão)', Color(0xFF14B8A6), Color(0xFF0D7C70), Color(0xFF12404B), Color(0xFF08191F)),
-  'vermelho': TemaCor('Preto e vermelho', Color(0xFFC62828), Color(0xFF9A1B1B), Color(0xFF2A2A2E), Color(0xFF111113)),
+  'pretovermelho': TemaCor('Preto e vermelho', Color(0xFFC62828), Color(0xFF9A1B1B), Color(0xFF2A2A2E), Color(0xFF111113)),
   'marca': TemaCor('Vermelho e azul', Color(0xFFE3000F), Color(0xFFA8000B), Color(0xFF0E2A6E), Color(0xFF06112E)),
   'dourado': TemaCor('Dourado', Color(0xFFF5B014), Color(0xFFB8820A), Color(0xFF2A2212), Color(0xFF16130C)),
   'preto': TemaCor('Champanhe', Color(0xFFD9B26A), Color(0xFF9C7C42), Color(0xFF29231A), Color(0xFF15120E)),
