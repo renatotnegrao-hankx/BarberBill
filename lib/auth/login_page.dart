@@ -379,7 +379,7 @@ class _LoginPageState extends State<LoginPage> {
                     key: _form,
                     child: AutofillGroup(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                        Center(child: LogoMarca(largura: 240)),
+                        Center(child: LogoMarca(largura: 150)),
                         const SizedBox(height: 14),
                         if (widget.podeTrocarPerfil) ...[const SeloPerfil(), const SizedBox(height: 14)],
                         _abas(),
