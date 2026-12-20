@@ -1218,7 +1218,8 @@ class _AgendaDoBarbeiroEmFocoState extends State<_AgendaDoBarbeiroEmFoco> {
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: col('profissionais').orderBy('nome').snapshots(),
       builder: (c, s) {
-        final profs = (s.data?.docs ?? <Doc>[]).where((d) => d.data()['ativo'] != false).toList();
+        // List<Doc> explícita: a lista do Firestore tem um tipo interno e quebrava o orElse abaixo.
+        final profs = <Doc>[...(s.data?.docs ?? <Doc>[]).where((d) => d.data()['ativo'] != false)];
         if (profs.isEmpty) return const SizedBox();
         return ValueListenableBuilder<String?>(
           valueListenable: barbeiroEmFoco,
