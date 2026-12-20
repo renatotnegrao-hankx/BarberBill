@@ -169,7 +169,7 @@ class _LoginPageState extends State<LoginPage> {
         case 'popup-closed-by-user' || 'cancelled-popup-request' || 'web-context-canceled' || 'canceled' || 'user-cancelled':
           break;
         case 'account-exists-with-different-credential':
-          aviso(context, 'Este e-mail já tem cadastro com senha. Entre com e-mail e senha (ou toque em "Esqueci a senha").');
+          aviso(context, 'Este e-mail já tem cadastro com senha. Entre com e-mail e senha (ou toque em "Esqueci minha senha").');
         case 'operation-not-allowed':
           aviso(context, 'O login com $nome ainda não foi ativado. Entre com e-mail e senha por enquanto.');
         case 'popup-blocked':
@@ -184,13 +184,21 @@ class _LoginPageState extends State<LoginPage> {
     }
   }
 
+  /// Botões de entrar com Google (e Apple, quando ativado), embaixo do cartão.
   Widget _botoesSociais() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Expanded(child: Divider(color: linhaCor)),
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Text('ou', style: TextStyle(color: textoSuave, fontSize: 13))),
+          Expanded(child: Divider(color: linhaCor)),
+        ]),
+        const SizedBox(height: 14),
         OutlinedButton(
           style: OutlinedButton.styleFrom(
             backgroundColor: Colors.white,
             foregroundColor: const Color(0xFF1F1F1F),
             side: const BorderSide(color: Color(0xFFDADCE0)),
-            minimumSize: const Size.fromHeight(50),
+            minimumSize: const Size.fromHeight(52),
+            shape: const StadiumBorder(),
           ),
           onPressed: _ocupado ? null : () => _social('google'),
           child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -208,20 +216,106 @@ class _LoginPageState extends State<LoginPage> {
         if (loginAppleAtivo) ...[
           const SizedBox(height: 10),
           FilledButton.icon(
-            style: FilledButton.styleFrom(backgroundColor: Colors.black, foregroundColor: Colors.white, minimumSize: const Size.fromHeight(50)),
+            style: FilledButton.styleFrom(
+                backgroundColor: Colors.black, foregroundColor: Colors.white, minimumSize: const Size.fromHeight(52), shape: const StadiumBorder()),
             onPressed: _ocupado ? null : () => _social('apple'),
             icon: const Icon(Icons.apple, size: 24),
             label: const Text('Continuar com Apple', style: TextStyle(fontWeight: FontWeight.w700)),
           ),
         ],
-        const SizedBox(height: 16),
-        Row(children: [
-          Expanded(child: Divider(color: linhaCor)),
-          Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: Text('ou com e-mail', style: TextStyle(color: textoSuave, fontSize: 12.5))),
-          Expanded(child: Divider(color: linhaCor)),
-        ]),
-        const SizedBox(height: 16),
       ]);
+
+  /// Abas "Entrar" / "Criar conta" no topo, como um botão dividido ao meio.
+  Widget _abas() {
+    Widget aba(String texto, bool cadastro) {
+      final sel = _cadastro == cadastro;
+      return Expanded(
+        child: Semantics(
+          button: true,
+          selected: sel,
+          label: texto,
+          excludeSemantics: true,
+          child: InkWell(
+            onTap: _ocupado || sel ? null : () => setState(() => _cadastro = cadastro),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              height: 44,
+              alignment: Alignment.center,
+              color: sel ? misturar(superficie, dourado, .16) : Colors.transparent,
+              child: Text(sel ? '✓ $texto' : texto,
+                  style: TextStyle(color: sel ? textoApp : textoMedio, fontWeight: sel ? FontWeight.w800 : FontWeight.w600, fontSize: 15.5)),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(color: superficie, borderRadius: BorderRadius.circular(30), border: Border.all(color: linhaCor)),
+      child: Row(children: [
+        aba('Entrar', false),
+        Container(width: 1, height: 44, color: linhaCor),
+        aba('Criar conta', true),
+      ]),
+    );
+  }
+
+  /// Campo com o nome em cima e fundo cinza com linha embaixo.
+  Widget _campo(
+    String nome,
+    TextEditingController c, {
+    TextInputType? teclado,
+    TextCapitalization maiusculas = TextCapitalization.none,
+    bool senha = false,
+    String? ajuda,
+    String? Function(String?)? validar,
+    Iterable<String>? autofill,
+    TextInputAction acao = TextInputAction.next,
+  }) {
+    final borda = UnderlineInputBorder(
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(10)),
+      borderSide: BorderSide(color: textoMedio, width: 1),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        ExcludeSemantics(child: Text(nome, style: TextStyle(color: textoMedio, fontSize: 14.5))),
+        const SizedBox(height: 6),
+        TextFormField(
+          controller: c,
+          keyboardType: teclado,
+          textCapitalization: maiusculas,
+          obscureText: senha && !_verSenha,
+          autofillHints: autofill,
+          textInputAction: acao,
+          onFieldSubmitted: acao == TextInputAction.done ? (_) => _ocupado ? null : _enviar() : null,
+          validator: validar,
+          decoration: InputDecoration(
+            // O nome fica no campo só para leitores de tela (a dica é transparente).
+            hintText: nome,
+            hintStyle: const TextStyle(color: Colors.transparent),
+            helperText: ajuda,
+            filled: true,
+            fillColor: superficie2,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+            border: borda,
+            enabledBorder: borda,
+            focusedBorder: borda.copyWith(borderSide: BorderSide(color: dourado, width: 2)),
+            errorBorder: borda.copyWith(borderSide: BorderSide(color: vermelho, width: 1.5)),
+            focusedErrorBorder: borda.copyWith(borderSide: BorderSide(color: vermelho, width: 2)),
+            suffixIcon: senha
+                ? IconButton(
+                    tooltip: _verSenha ? 'Esconder senha' : 'Mostrar senha',
+                    icon: Icon(_verSenha ? Icons.visibility_off : Icons.visibility, color: textoSuave),
+                    onPressed: () => setState(() => _verSenha = !_verSenha),
+                  )
+                : null,
+          ),
+        ),
+      ]),
+    );
+  }
 
   Future<void> _demo() async {
     setState(() => _ocupado = true);
@@ -242,7 +336,7 @@ class _LoginPageState extends State<LoginPage> {
 
   Future<void> _esqueci() async {
     final email = _email.text.trim();
-    if (!email.contains('@')) return aviso(context, 'Digite seu e-mail acima e toque de novo em "Esqueci a senha".');
+    if (!email.contains('@')) return aviso(context, 'Digite seu e-mail acima e toque de novo em "Esqueci minha senha".');
     try {
       await auth.sendPasswordResetEmail(email: email);
       if (mounted) aviso(context, 'Enviamos um link para redefinir a senha em $email.');
@@ -253,119 +347,126 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   Widget build(BuildContext context) {
-    final titulo = widget.barbeiro
-        ? (_cadastro ? 'Crie seu acesso de barbeiro' : 'Área do barbeiro')
-        : widget.pro
-            ? (_cadastro ? 'Cadastre sua barbearia' : (widget.podeTrocarPerfil ? 'Área da barbearia' : 'BarberBills Pro'))
-            : (_cadastro ? 'Crie sua conta' : (widget.podeTrocarPerfil ? 'Área do cliente' : 'BarberBills'));
-    final sub = widget.barbeiro
+    final cadastroBarbearia = widget.pro && !widget.barbeiro;
+    final titulo = !_cadastro
+        ? 'Entrar'
+        : widget.barbeiro
+            ? 'Crie seu acesso de barbeiro'
+            : cadastroBarbearia
+                ? 'Cadastre sua barbearia'
+                : 'Crie sua conta';
+    final String? sub = widget.barbeiro
         ? 'Use o mesmo e-mail que o dono da barbearia cadastrou para você. Seu acesso é grátis.'
-        : widget.pro
-        ? (_cadastro
-            ? 'Agenda, comandas, caixa, estoque e financeiro num só app. 30 dias grátis, depois planos a partir de R\$ 14,90/mês.'
-            : 'Gestão completa para a sua barbearia.')
-        : 'Agende seu horário na sua barbearia favorita. Grátis.';
+        : _cadastro
+            ? (cadastroBarbearia
+                ? '30 dias grátis. Depois, planos a partir de R\$ 14,90/mês.'
+                : 'Agende seu horário na sua barbearia favorita. Grátis.')
+            : null;
+    final mostraDemo = cadastroBarbearia && !_cadastro;
     return Scaffold(
       body: Container(
         decoration: BoxDecoration(
           gradient: LinearGradient(colors: gradMarca, begin: Alignment.topCenter, end: Alignment.bottomCenter),
         ),
         child: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(22),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 420),
-                child: Form(
-                  key: _form,
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    Center(
-                      child: LogoMarca(largura: 300),
-                    ),
-                    const SizedBox(height: 14),
-                    if (widget.podeTrocarPerfil) ...[const SeloPerfil(), const SizedBox(height: 14)],
-                    Text(titulo, textAlign: TextAlign.center, style: TextStyle(color: textoApp, fontSize: 24, fontWeight: FontWeight.w800)),
-                    const SizedBox(height: 6),
-                    Text(sub, textAlign: TextAlign.center, style: TextStyle(color: textoSuave)),
-                    const SizedBox(height: 18),
-                    _botoesSociais(),
-                    if (_cadastro) ...[
-                      TextFormField(
-                        controller: _nome,
-                        textCapitalization: TextCapitalization.words,
-                        decoration: rotulo('Seu nome'),
-                        validator: (v) => (v ?? '').trim().isEmpty ? 'Informe o nome' : null,
-                      ),
-                      espaco,
-                      if (widget.pro && !widget.barbeiro) ...[
-                        TextFormField(
-                          controller: _barbearia,
-                          textCapitalization: TextCapitalization.words,
-                          decoration: rotulo('Nome da barbearia', ajuda: widget.podeTrocarPerfil ? null : 'É barbeiro convidado? Pode deixar em branco.'),
+          child: Stack(children: [
+            Center(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(20, 20, 20, mostraDemo ? 56 : 20),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 440),
+                  child: Form(
+                    key: _form,
+                    child: AutofillGroup(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        Center(child: LogoMarca(largura: 240)),
+                        const SizedBox(height: 14),
+                        if (widget.podeTrocarPerfil) ...[const SeloPerfil(), const SizedBox(height: 14)],
+                        _abas(),
+                        const SizedBox(height: 14),
+                        Container(
+                          padding: const EdgeInsets.fromLTRB(18, 20, 18, 10),
+                          decoration: BoxDecoration(
+                            color: superficie,
+                            borderRadius: BorderRadius.circular(24),
+                            border: Border.all(color: linhaCor),
+                            boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .06), blurRadius: 18, offset: const Offset(0, 6))],
+                          ),
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                            Text(titulo, style: TextStyle(color: textoApp, fontSize: 23, fontWeight: FontWeight.w800)),
+                            if (sub != null) ...[
+                              const SizedBox(height: 4),
+                              Text(sub, style: TextStyle(color: textoSuave, fontSize: 13.5)),
+                            ],
+                            const SizedBox(height: 16),
+                            if (_cadastro) ...[
+                              _campo('Seu nome', _nome,
+                                  maiusculas: TextCapitalization.words,
+                                  autofill: const [AutofillHints.name],
+                                  validar: (v) => (v ?? '').trim().isEmpty ? 'Informe o nome' : null),
+                              if (cadastroBarbearia)
+                                _campo('Nome da barbearia', _barbearia,
+                                    maiusculas: TextCapitalization.words,
+                                    ajuda: widget.podeTrocarPerfil ? null : 'É barbeiro convidado? Pode deixar em branco.'),
+                              _campo('Telefone / WhatsApp', _tel, teclado: TextInputType.phone, autofill: const [AutofillHints.telephoneNumber]),
+                            ],
+                            _campo('E-mail', _email,
+                                teclado: TextInputType.emailAddress,
+                                autofill: const [AutofillHints.email],
+                                validar: (v) => (v ?? '').contains('@') ? null : 'E-mail inválido'),
+                            _campo('Senha', _senha,
+                                senha: true,
+                                acao: TextInputAction.done,
+                                autofill: [_cadastro ? AutofillHints.newPassword : AutofillHints.password],
+                                validar: (v) => (v ?? '').length < 6 ? 'Mínimo de 6 caracteres' : null),
+                            const SizedBox(height: 4),
+                            FilledButton(
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size.fromHeight(54),
+                                shape: const StadiumBorder(),
+                                textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                              ),
+                              onPressed: _ocupado ? null : _enviar,
+                              child: _ocupado
+                                  ? SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: corSobreAcao))
+                                  : Text(_cadastro ? (cadastroBarbearia ? 'Começar teste grátis' : 'Criar conta') : 'Entrar'),
+                            ),
+                            const SizedBox(height: 6),
+                            if (!_cadastro)
+                              Center(
+                                child: TextButton(
+                                  onPressed: _esqueci,
+                                  child: Text('Esqueci minha senha', style: TextStyle(color: douradoTexto, fontWeight: FontWeight.w700)),
+                                ),
+                              )
+                            else
+                              const SizedBox(height: 6),
+                          ]),
                         ),
-                        espaco,
-                      ],
-                      TextFormField(controller: _tel, keyboardType: TextInputType.phone, decoration: rotulo('Telefone / WhatsApp')),
-                      espaco,
-                    ],
-                    TextFormField(
-                      controller: _email,
-                      keyboardType: TextInputType.emailAddress,
-                      decoration: rotulo('E-mail'),
-                      validator: (v) => (v ?? '').contains('@') ? null : 'E-mail inválido',
+                        const SizedBox(height: 18),
+                        _botoesSociais(),
+                        if (widget.podeTrocarPerfil) ...[
+                          const SizedBox(height: 14),
+                          const Center(child: BotaoTrocarPerfil()),
+                        ],
+                      ]),
                     ),
-                    espaco,
-                    TextFormField(
-                      controller: _senha,
-                      obscureText: !_verSenha,
-                      decoration: InputDecoration(
-                        labelText: 'Senha',
-                        suffixIcon: IconButton(
-                          icon: Icon(_verSenha ? Icons.visibility_off : Icons.visibility),
-                          onPressed: () => setState(() => _verSenha = !_verSenha),
-                        ),
-                      ),
-                      validator: (v) => (v ?? '').length < 6 ? 'Mínimo de 6 caracteres' : null,
-                    ),
-                    const SizedBox(height: 18),
-                    FilledButton(
-                      onPressed: _ocupado ? null : _enviar,
-                      child: _ocupado
-                          ? SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: corSobreAcao))
-                          : Text(_cadastro ? (widget.pro && !widget.barbeiro ? 'Começar teste grátis' : 'Criar conta') : 'Já tenho cadastro — entrar'),
-                    ),
-                    const SizedBox(height: 10),
-                    OutlinedButton(
-                      style: OutlinedButton.styleFrom(backgroundColor: superficie),
-                      onPressed: () => setState(() => _cadastro = !_cadastro),
-                      child: Text(_cadastro ? 'Já tenho cadastro' : 'Criar uma conta'),
-                    ),
-                    if (!_cadastro)
-                      TextButton(
-                        onPressed: _esqueci,
-                        child: Text('Esqueci a senha', style: TextStyle(color: textoApp)),
-                      ),
-                    if (widget.pro && !widget.barbeiro && !_cadastro) ...[
-                      const SizedBox(height: 6),
-                      FilledButton.icon(
-                        style: FilledButton.styleFrom(backgroundColor: superficie, foregroundColor: douradoTexto, side: BorderSide(color: dourado)),
-                        onPressed: _ocupado ? null : _demo,
-                        icon: const Icon(Icons.play_circle_outline),
-                        label: const Text('Ver demonstração (dados de exemplo)'),
-                      ),
-                      const SizedBox(height: 4),
-                      Text('Abre uma barbearia fictícia completa, sem cadastro.',
-                          textAlign: TextAlign.center, style: TextStyle(color: textoSuave, fontSize: 12)),
-                    ],
-                    if (widget.podeTrocarPerfil) ...[
-                      const SizedBox(height: 14),
-                      const Center(child: BotaoTrocarPerfil()),
-                    ],
-                  ]),
+                  ),
                 ),
               ),
             ),
-          ),
+            if (mostraDemo)
+              Positioned(
+                right: 8,
+                bottom: 6,
+                child: TextButton.icon(
+                  style: TextButton.styleFrom(foregroundColor: textoSuave, textStyle: const TextStyle(fontSize: 12.5)),
+                  onPressed: _ocupado ? null : _demo,
+                  icon: const Icon(Icons.play_circle_outline, size: 16),
+                  label: const Text('Ver demonstração'),
+                ),
+              ),
+          ]),
         ),
       ),
     );

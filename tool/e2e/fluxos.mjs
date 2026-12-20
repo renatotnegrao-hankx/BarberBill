@@ -169,10 +169,9 @@ let nFoto = 0;
 async function foto(p, nome) { nFoto++; await espera(1500); await p.screenshot({ path: `${OUT}/${String(nFoto).padStart(2, '0')}-${nome}.png` }); }
 async function entrar(p, email) {
   await tem(p, /E-mail|Entrar|cadastro/i, 10);
-  if ((await rotulos(p)).some((x) => /^Já tenho cadastro$/.test(x))) await toque(p, 'Já tenho cadastro', { exato: true });
   await digitar(p, 'E-mail', email);
   await digitar(p, 'Senha', 'teste123');
-  await toque(p, 'Já tenho cadastro — entrar', { espera: 6000 });
+  await toque(p, 'Entrar', { exato: true, ultimo: true, espera: 6000 });
 }
 
 // ================= BARBEARIA =================
@@ -768,7 +767,7 @@ try {
 try {
   const p = await abrir('barbearia');
   await tem(p, /E-mail|Entrar|cadastro/i, 10);
-  await toque(p, 'Criar uma conta', { exato: true, espera: 1500 });
+  await toque(p, 'Criar conta', { exato: true, espera: 1500 });
   await digitar(p, 'Seu nome', 'João Cliente');
   await digitar(p, 'Nome da barbearia', 'Barbearia do João');
   await digitar(p, 'E-mail', 'cliente@teste.com');
@@ -915,7 +914,7 @@ try {
   confere('Sair: no site leva à página pública (troca a página, sem voltar para a área logada)', /saiu=1/.test(p.url()), p.url());
   confere('Sair: sessão encerrada — volta para a escolha de perfil', await tem(p, /Escolha o seu perfil para acessar/, 8));
   await toque(p, 'Cliente Quero', { espera: 4000 });
-  confere('Sair: escolhe Cliente e vai para a tela de entrar', await tem(p, /Entrando como|Já tenho cadastro|E-mail/, 8) && !(await tem(p, /Escolha o seu perfil para acessar/, 1)));
+  confere('Sair: escolhe Cliente e vai para a tela de entrar', await tem(p, /Entrando como|Criar conta|E-mail/, 8) && !(await tem(p, /Escolha o seu perfil para acessar/, 1)));
   await foto(p, 'troca-sair-cliente-login');
   await p.close();
 } catch (e) { confere('Troca de perfil sem erros', false, e.stack); }
