@@ -450,14 +450,6 @@ class _ProShellState extends State<ProShell> {
                       icon: const Icon(Icons.lock_reset, color: textoMenu, size: 18),
                       label: const Text('Trocar senha', style: TextStyle(color: textoMenu)),
                     ),
-              if (perfilAtual.value != null)
-                compacto
-                    ? IconButton(tooltip: 'Trocar perfil', onPressed: () => escolherPerfil(null), icon: const Icon(Icons.swap_horiz, color: textoMenu))
-                    : TextButton.icon(
-                        onPressed: () => escolherPerfil(null),
-                        icon: const Icon(Icons.swap_horiz, color: textoMenu, size: 18),
-                        label: const Text('Trocar perfil', style: TextStyle(color: textoMenu)),
-                      ),
               compacto
                   ? IconButton(tooltip: 'Sair', onPressed: sairDaConta, icon: const Icon(Icons.logout, color: textoMenu))
                   : TextButton.icon(

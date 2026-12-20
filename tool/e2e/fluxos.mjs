@@ -876,17 +876,18 @@ try {
   await rolarFim(p);
   await toque(p, 'Trocar perfil', { semRolar: true, espera: 3000 });
   confere('Troca de perfil: abre a escolha "Escolha o seu perfil para acessar?"', await tem(p, /Escolha o seu perfil para acessar/, 8));
-  confere('Escolha de perfil: "Cliente", "Barbearia" e "Barbeiro" separados', await tem(p, /^Cliente/, 2) && await tem(p, /^Barbearia/, 2) && await tem(p, /^Barbeiro/, 2));
+  confere('Escolha de perfil: só "Cliente" e "Profissional & Salão"', await tem(p, /^Cliente/, 2) && await tem(p, /^Profissional & Salão/, 2) && !(await tem(p, /^Barbeiro/, 1)));
   await foto(p, 'troca-escolha');
   await toque(p, 'Cliente Quero', { espera: 6000 }); // sem pergunta de confirmação
   confere('Troca de perfil: barbearia → cliente entra na área do cliente', await tem(p, /Toque no preço|Olá/, 10) && !(await tem(p, /Escolha o seu perfil para acessar/, 1)) && !(await tem(p, /^Caixa$/, 1)));
   await foto(p, 'troca-virou-cliente');
-  confere('Troca de perfil: botão "Trocar perfil" em destaque no topo do cliente', await tem(p, /^Trocar perfil/, 4));
+  confere('Troca de perfil: sem o botão "Trocar perfil" no topo (fica só no menu)', !(await tem(p, /^Trocar perfil/, 2)));
+  confere('Troca de perfil: a escolha fica gravada na conta', (await db.doc(`users/${uDono}`).get()).data()?.perfil === 'cliente');
   await toque(p, 'Perfil', { exato: true, ultimo: true, semRolar: true, espera: 2000 });
   await rolarFim(p);
   await toque(p, 'Trocar perfil', { semRolar: true, espera: 3000 });
   confere('Troca de perfil: do cliente abre a escolha de novo', await tem(p, /Escolha o seu perfil para acessar/, 8));
-  await toque(p, 'Barbearia Dono', { espera: 7000 });
+  await toque(p, 'Profissional & Salão', { espera: 7000 });
   confere('Troca de perfil: cliente → barbearia volta para o Início', await tem(p, /Movimento de hoje|Agenda de /, 10) && !(await tem(p, /Escolha o seu perfil para acessar|Toque no preço/, 1)));
   await foto(p, 'troca-virou-barbearia');
   await toque(p, 'Menu', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
@@ -895,12 +896,53 @@ try {
   await toque(p, 'Sair', { exato: true, ultimo: true, semRolar: true, espera: 4000 });
   await escondeAviso(p); await espera(4000);
   confere('Sair: no site leva à página pública (troca a página, sem voltar para a área logada)', /saiu=1/.test(p.url()), p.url());
-  confere('Sair: sessão encerrada — volta para a escolha de perfil', await tem(p, /Escolha o seu perfil para acessar/, 8));
-  await toque(p, 'Cliente Quero', { espera: 4000 });
-  confere('Sair: escolhe Cliente e vai para a tela de entrar', await tem(p, /Entrando como|Criar conta|E-mail/, 8) && !(await tem(p, /Escolha o seu perfil para acessar/, 1)));
+  confere('Sair: sessão encerrada — volta direto para a tela de entrar (sem escolha de perfil)', await tem(p, /Criar conta/, 8) && !(await tem(p, /Escolha o seu perfil para acessar/, 1)));
   await foto(p, 'troca-sair-cliente-login');
   await p.close();
 } catch (e) { confere('Troca de perfil sem erros', false, e.stack); }
+
+// ================= CADASTRO COM PERFIL (Cliente ou Profissional & Salão) =================
+try {
+  let p = await abrir(null);
+  confere('Entrada: abre direto na tela de entrar, sem escolha de perfil', await tem(p, /Criar conta/, 10) && !(await tem(p, /Escolha o seu perfil para acessar/, 1)));
+  confere('Entrada: "Ver demonstração" discreto na tela de entrar', await tem(p, /Ver demonstração/, 3));
+  await toque(p, 'Criar conta', { exato: true, espera: 1500 });
+  confere('Cadastro: escolha "Cliente" e "Profissional & Salão"', await tem(p, /^Cliente$/, 3) && await tem(p, /^Profissional & Salão$/, 3));
+  await toque(p, 'Profissional & Salão', { exato: true, espera: 1200 });
+  await digitar(p, 'Seu nome', 'Paula Salão');
+  await digitar(p, 'Nome do salão ou barbearia', 'Salão da Paula');
+  await digitar(p, 'E-mail', 'paula.pro@teste.com');
+  await digitar(p, 'Senha', 'teste123');
+  await foto(p, 'cadastro-profissional');
+  await toque(p, 'Começar teste grátis', { exato: true, espera: 9000 });
+  const up = (await admin.auth().getUserByEmail('paula.pro@teste.com').catch(() => null));
+  const dp = up ? (await db.doc(`users/${up.uid}`).get()).data() || {} : {};
+  const bp = up ? await db.collection('barbearias').where('donoUid', '==', up.uid).get() : { size: 0 };
+  confere('Cadastro Profissional & Salão: grava o perfil "pro" e cria o salão', dp.perfil === 'pro' && bp.size === 1, JSON.stringify(dp));
+  confere('Cadastro Profissional & Salão: entra direto no salão', await tem(p, /Movimento de hoje|Agenda de |Salão da Paula|Semana|Mês/, 15));
+  await p.close();
+  // novo aparelho: entra e vai sozinho para o perfil escolhido no cadastro
+  p = await abrir(null);
+  await entrar(p, 'paula.pro@teste.com');
+  confere('Login: profissional entra direto no salão (perfil gravado na conta)', await tem(p, /Movimento de hoje|Agenda de |Salão da Paula|Semana|Mês/, 15) && !(await tem(p, /Escolha o seu perfil|Toque no preço/, 1)));
+  await p.close();
+  // cliente
+  p = await abrir(null);
+  await toque(p, 'Criar conta', { exato: true, espera: 1500 });
+  await toque(p, 'Cliente', { exato: true, espera: 1200 });
+  await digitar(p, 'Seu nome', 'Caio Cliente');
+  await digitar(p, 'E-mail', 'caio.cli@teste.com');
+  await digitar(p, 'Senha', 'teste123');
+  await toque(p, 'Criar conta', { exato: true, ultimo: true, espera: 8000 });
+  const uc = (await admin.auth().getUserByEmail('caio.cli@teste.com').catch(() => null));
+  const dc = uc ? (await db.doc(`users/${uc.uid}`).get()).data() || {} : {};
+  confere('Cadastro Cliente: grava o perfil "cliente" e abre a área do cliente', dc.perfil === 'cliente' && await tem(p, /Toque no preço|Olá|barbearia/i, 12), JSON.stringify(dc));
+  await p.close();
+  p = await abrir(null);
+  await entrar(p, 'caio.cli@teste.com');
+  confere('Login: cliente entra direto na área do cliente', await tem(p, /Toque no preço|Olá|barbearia/i, 12) && !(await tem(p, /Escolha o seu perfil|Movimento de hoje/, 1)));
+  await p.close();
+} catch (e) { confere('Cadastro com perfil sem erros', false, e.stack); }
 
 // ================= PAGAMENTO PELO APP (cliente) =================
 try {

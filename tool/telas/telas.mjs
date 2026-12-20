@@ -47,7 +47,6 @@ async function entrarDemo() {
   await espera(7000);
 }
 async function abrirDemo() {
-  await toque('Barbearia');
   await toque('Ver demonstração', { espera: 9000 });
   for (let i = 0; i < 20; i++) {
     await semantica();

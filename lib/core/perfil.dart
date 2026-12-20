@@ -1,17 +1,25 @@
+import 'package:cloud_firestore/cloud_firestore.dart' show SetOptions;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'config.dart';
 import 'navegar_stub.dart' if (dart.library.js_interop) 'navegar_web.dart';
-import 'util.dart' show auth, configRef;
+import 'util.dart' show auth, configRef, usersRef;
 import 'widgets.dart';
 
 /// Perfil escolhido no menu de entrada do app único: barbearia, barbeiro ou cliente.
 enum Perfil { barbearia, barbeiro, cliente }
 
-/// Perfil em uso (null = mostrar o menu de escolha). Fica salvo no aparelho.
+/// Perfil em uso. Fica salvo no aparelho e na conta: quem escolheu no cadastro entra sempre nele.
+/// null = ainda não sabe (mostra a tela de entrar, ou descobre pela conta depois do login).
 final perfilAtual = ValueNotifier<Perfil?>(null);
+
+/// true = a pessoa tocou em "Trocar perfil" no menu: mostra a escolha Cliente / Profissional & Salão.
+final trocandoPerfil = ValueNotifier<bool>(false);
+
+/// Como o perfil fica gravado na conta: 'cliente' ou 'pro' (profissional & salão).
+String nomePerfilConta(Perfil p) => p == Perfil.cliente ? 'cliente' : 'pro';
 
 const _chave = 'perfil_escolhido';
 const _chaveTema = 'tema_escuro';
@@ -306,11 +314,8 @@ class _CoresPageState extends State<CoresPage> {
   }
 }
 
-/// Ao abrir o app, sempre aparece a escolha de perfil (cliente, dono de barbearia ou barbeiro).
-/// O login continua salvo: depois de escolher, entra direto. Só os testes automáticos (?emulador=1)
-/// reaproveitam o perfil salvo, para não precisar escolher a cada tela testada.
+/// Ao abrir o app, volta para o último perfil usado neste aparelho (o login continua salvo).
 Future<void> carregarPerfil() async {
-  if (Uri.base.queryParameters['emulador'] != '1') return;
   try {
     final p = await SharedPreferences.getInstance();
     final v = p.getString(_chave);
@@ -324,10 +329,13 @@ Future<void> carregarPerfil() async {
 /// (senão a tela antiga continua na frente e a troca parece não acontecer).
 final navegadorRaiz = GlobalKey<NavigatorState>();
 
-Future<void> escolherPerfil(Perfil? perfil) async {
+/// Escolhe o perfil. Com [perfil] null abre a escolha "Trocar perfil".
+/// O perfil escolhido também fica gravado na conta, para valer em qualquer aparelho.
+Future<void> escolherPerfil(Perfil? perfil, {bool gravarNaConta = true}) async {
   try {
     navegadorRaiz.currentState?.popUntil((r) => r.isFirst);
   } catch (_) {}
+  trocandoPerfil.value = perfil == null;
   perfilAtual.value = perfil;
   try {
     final p = await SharedPreferences.getInstance();
@@ -337,6 +345,12 @@ Future<void> escolherPerfil(Perfil? perfil) async {
       await p.setString(_chave, perfil.name);
     }
   } catch (_) {}
+  final u = auth.currentUser;
+  if (perfil != null && gravarNaConta && u != null && !u.isAnonymous) {
+    try {
+      await usersRef.doc(u.uid).set({'perfil': nomePerfilConta(perfil)}, SetOptions(merge: true));
+    } catch (_) {}
+  }
 }
 
 /// Como cada perfil aparece: ícone, cor, para quem é e o que tem dentro.
@@ -352,7 +366,7 @@ class InfoPerfil {
 const infoPerfis = {
   Perfil.cliente: InfoPerfil(Icons.person_outline, Color(0xFF1D4ED8), 'Cliente', 'Quero marcar meu corte ou barba.',
       ['Encontrar barbearias perto de mim', 'Agendar, remarcar e cancelar horários', 'Grátis']),
-  Perfil.barbearia: InfoPerfil(Icons.storefront, Color(0xFF14B8A6), 'Barbearia', 'Dono da barbearia: agenda da equipe, caixa e gestão.',
+  Perfil.barbearia: InfoPerfil(Icons.storefront, Color(0xFF14B8A6), 'Profissional & Salão', 'Barbeiro, cabeleireiro ou dono de salão: agenda, caixa e gestão.',
       ['Agenda da equipe, caixa e financeiro', 'Barbeiros, serviços, produtos e clientes', '30 dias grátis']),
   Perfil.barbeiro: InfoPerfil(Icons.content_cut, Color(0xFF2FAE5D), 'Barbeiro', 'Atendo em uma ou mais barbearias.',
       ['Minha agenda e meus atendimentos', 'Comissões e aluguel de cadeiras', 'Convite feito pela barbearia']),
@@ -361,6 +375,7 @@ const infoPerfis = {
 /// Sai da conta e volta direto para a escolha de perfil (sem ficar na tela de carregando).
 Future<void> sairDaConta() async {
   await escolherPerfil(null);
+  trocandoPerfil.value = false; // depois de sair, mostra a tela de entrar
   try {
     await auth.signOut();
   } catch (_) {}
@@ -449,7 +464,6 @@ class EscolhaPerfilPage extends StatelessWidget {
                     const SizedBox(height: 24),
                     _opcao(context, Perfil.cliente),
                     _opcao(context, Perfil.barbearia),
-                    _opcao(context, Perfil.barbeiro),
                     const SizedBox(height: 6),
                     Text('Na dúvida? Quem só quer cortar o cabelo é "Cliente".',
                         textAlign: TextAlign.center, style: TextStyle(color: textoSuave, fontSize: 12.5)),
@@ -508,27 +522,7 @@ class BotaoTrocarPerfilDestaque extends StatelessWidget {
   final Color? cor;
   const BotaoTrocarPerfilDestaque({super.key, this.cor});
   @override
-  Widget build(BuildContext context) {
-    if (perfilAtual.value == null) return const SizedBox();
-    final c = cor ?? douradoTexto;
-    return Padding(
-      padding: const EdgeInsets.only(right: 8, left: 2),
-      child: Tooltip(
-        message: 'Trocar perfil: entrar como cliente, dono de barbearia ou barbeiro',
-        child: OutlinedButton.icon(
-          onPressed: () => escolherPerfil(null),
-          style: OutlinedButton.styleFrom(
-            foregroundColor: c,
-            side: BorderSide(color: c, width: 1.6),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            minimumSize: const Size(0, 34),
-            visualDensity: VisualDensity.compact,
-            shape: const StadiumBorder(),
-          ),
-          icon: const Icon(Icons.swap_horiz, size: 18),
-          label: const Text('Trocar perfil', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5)),
-        ),
-      ),
-    );
-  }
+  // O perfil fica salvo desde o cadastro: a troca agora fica só no Menu › Trocar perfil.
+  Widget build(BuildContext context) => const SizedBox();
+
 }
