@@ -493,6 +493,8 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
           child: Text('Toque no preço do serviço para agendar: depois é só escolher o barbeiro, o dia e o horário.',
               style: TextStyle(color: textoSuave)),
         ),
+        // "Meus agendamentos" (próximos e anteriores) fica aqui na aba Agendar
+        _ultimos(ultimos, porId, favoritas),
       ] else
         SaudacaoCliente(nome: nome),
       Padding(
@@ -547,7 +549,6 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
             subtitle: const Text('Sem problema: digite sua cidade, bairro ou endereço na busca acima.'),
           ),
         ),
-      if (!agendar) _ultimos(ultimos, porId, favoritas),
       if (favs.isNotEmpty) ...[
         const Secao('⭐ Favoritas'),
         for (final b in favs) _item(b, true),
@@ -592,7 +593,7 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
   @override
   Widget build(BuildContext context) {
     final favoritas = ((widget.dados['favoritas'] as List?) ?? const []).map((e) => str(e)).toSet();
-    const titulos = ['BarberBills', 'Buscar', 'Meus agendamentos', 'Conversas', 'Meus pacotes', 'Meu perfil'];
+    const titulos = ['BarberBills', 'Agendar', 'Meus agendamentos', 'Conversas', 'Meus pacotes', 'Meu perfil'];
     return Scaffold(
       appBar: AppBar(
         // Início: o mesmo logo do site (versão clara no tema escuro); nas outras abas, o nome da aba
@@ -661,9 +662,7 @@ class BarraCliente extends StatelessWidget {
         onDestinationSelected: (i) => aoTocar(_abas[i]),
         destinations: [
           const NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Início'),
-          busca
-              ? const NavigationDestination(icon: Icon(Icons.search), selectedIcon: Icon(Icons.search), label: 'Buscar')
-              : const NavigationDestination(icon: Icon(Icons.calendar_month_outlined), selectedIcon: Icon(Icons.calendar_month), label: 'Agendar'),
+          const NavigationDestination(icon: Icon(Icons.calendar_month_outlined), selectedIcon: Icon(Icons.calendar_month), label: 'Agendar'),
           const NavigationDestination(icon: Icon(Icons.event_note_outlined), selectedIcon: Icon(Icons.event_note), label: 'Agendamentos'),
           const NavigationDestination(icon: Icon(Icons.card_giftcard_outlined), selectedIcon: Icon(Icons.card_giftcard), label: 'Pacotes'),
           const NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Perfil'),
@@ -1599,6 +1598,22 @@ class _HistoricoClientePageState extends State<HistoricoClientePage> {
             );
           }
 
+          // Aba "Agendamentos": só os 5 últimos (do mais novo para o mais antigo); o resto em "Ver todos"
+          if (widget.embutido) {
+            return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
+              const Secao('Últimos 5 agendamentos'),
+              for (final e in todos.take(5)) linha(e),
+              if (todos.length > 5)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+                  child: OutlinedButton.icon(
+                    onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => HistoricoClientePage(uid: uid, barbearias: barbearias))),
+                    icon: const Icon(Icons.history),
+                    label: Text('Ver todos (${todos.length})'),
+                  ),
+                ),
+            ]);
+          }
           return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
             Secao('Próximos (${futuros.length})'),
             if (futuros.isEmpty) const Padding(padding: EdgeInsets.all(16), child: Text('Nenhum horário marcado.')),

@@ -791,14 +791,14 @@ try {
   confere('Cliente: marca o aviso como lido', a2v.data().avisoCliente === false);
   await foto(p, 'cliente-inicio');
   confere('Cliente: início mostra os preços dos serviços para agendar', await tem(p, /R\$\s?\d/));
-  confere('Cliente: barra de menus visível já na lista de barbearias, sem a aba Atendimento', await tem(p, /^Agendamentos$/) && await tem(p, /^Buscar$/) && await tem(p, /Pacotes/) && !(await tem(p, /^Atendimento$/, 1)));
+  confere('Cliente: barra de menus visível já na lista de barbearias, sem a aba Atendimento', await tem(p, /^Agendamentos$/) && await tem(p, /^Agendar$/) && await tem(p, /Pacotes/) && !(await tem(p, /^Atendimento$/, 1)));
   confere('Cliente: Início no estilo BarberBills (saudação, destaque e atalhos)', await tem(p, /O que você deseja agendar hoje/, 4) && await tem(p, /Corte, Barba/, 3) && await tem(p, /^Acabamento$/, 3));
   confere('Cliente: menu tem "Pacotes" (pacotes ativos e créditos)', await tem(p, /^Pacotes$/, 3));
   confere('Cliente: mostra se a barbearia está "Aberto agora" ou "Fechado agora"', await tem(p, /Aberto agora|Fechado agora/, 4));
-  if (await toque(p, 'Ver barbearia', { exato: true, espera: 4000 })) {
+  if (await toque(p, 'Destaque Barbearia Teste', { exato: true, espera: 4000 })) {
     confere('Cliente: pacotes à venda em destaque com "Comprar (pagar na barbearia)"', await tem(p, /pacotes à venda/i, 6) && await tem(p, /Comprar \(pagar na barbearia\)/, 2) && await tem(p, /10 cortes/, 2));
     await foto(p, 'cliente-vitrine-pacotes');
-  } else confere('Cliente: botão Ver barbearia', false);
+  } else confere('Cliente: abre a barbearia pelos destaques', false);
   if (await toque(p, 'Agendar', { exato: true, ultimo: true, semRolar: true, espera: 4000 })) {
     confere('Cliente: agendar com barbeiros em cartões e calendário do mês inteiro',
       await tem(p, /2\. Barbeiro/, 6) && await tem(p, /3\. Dia/) && await tem(p, /(Janeiro|Fevereiro|Março|Abril|Maio|Junho|Julho|Agosto|Setembro|Outubro|Novembro|Dezembro) de \d{4}/));
@@ -1010,12 +1010,17 @@ try {
   await entrar(p, 'cliente@teste.com');
   await espera(5000);
   await toque(p, 'Ok', { exato: true, semRolar: true, espera: 1500 });
+  await toque(p, 'Agendar', { exato: true, ultimo: true, semRolar: true, espera: 3000 });
   await rolarTopo(p);
-  confere('Cliente (Início): horário esperando o barbeiro aparece como "aguardando confirmação"', await tem(p, /Platinado Marcado[\s\S]*Status: aguardando confirmação/, 10));
-  confere('Cliente (Início): horário aceito aparece como "confirmado"', await tem(p, /Luzes Aceitas[\s\S]*Status: confirmado/, 4));
-  confere('Cliente (Início): horário concluído sai de Próximos', !(await tem(p, /Hidratação Concluída[\s\S]*Status: (aguardando|confirmado)/, 2)));
-  confere('Cliente (Início): horário que ele cancelou some', !(await tem(p, /Sobrancelha Cancelada/, 2)));
-  confere('Cliente (Início): Anteriores mostra só os 2 últimos concluídos', await tem(p, /Corte Recente/, 4) && !(await tem(p, /Barba Antiga/, 2)));
+  confere('Cliente (Agendar): "Meus agendamentos" fica na aba Agendar, não no Início', await tem(p, /Meus agendamentos/, 6));
+  confere('Cliente (Agendar): horário esperando o barbeiro aparece como "aguardando confirmação"', await tem(p, /Platinado Marcado[\s\S]*Status: aguardando confirmação/, 10));
+  confere('Cliente (Agendar): horário aceito aparece como "confirmado"', await tem(p, /Luzes Aceitas[\s\S]*Status: confirmado/, 4));
+  confere('Cliente (Agendar): horário concluído sai de Próximos', !(await tem(p, /Hidratação Concluída[\s\S]*Status: (aguardando|confirmado)/, 2)));
+  confere('Cliente (Agendar): horário que ele cancelou some', !(await tem(p, /Sobrancelha Cancelada/, 2)));
+  confere('Cliente (Agendar): Anteriores mostra só os 2 últimos concluídos', await tem(p, /Corte Recente/, 4) && !(await tem(p, /Barba Antiga/, 2)));
+  await toque(p, 'Agendamentos', { exato: true, ultimo: true, semRolar: true, espera: 4000 });
+  confere('Cliente (Agendamentos): mostra só os 5 últimos agendamentos', await tem(p, /Últimos 5 agendamentos/, 8) && await tem(p, /Ver todos \(/, 3));
+  await foto(p, 'cliente-ultimos-5');
   await foto(p, 'cliente-inicio-meus-agendamentos');
   await p.close();
 } catch (e) { confere('Início do cliente sem erros', false, e.stack); }
