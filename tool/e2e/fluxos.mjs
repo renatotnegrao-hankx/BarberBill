@@ -926,6 +926,17 @@ try {
   await entrar(p, 'paula.pro@teste.com');
   confere('Login: profissional entra direto no salão (perfil gravado na conta)', await tem(p, /Movimento de hoje|Agenda de |Salão da Paula|Semana|Mês/, 15) && !(await tem(p, /Escolha o seu perfil|Toque no preço/, 1)));
   await p.close();
+  // na aba Entrar dá para escolher outro perfil nos cartões
+  p = await abrir(null);
+  await tem(p, /Criar conta/, 10);
+  confere('Entrar: mostra os cartões Cliente, Barbearia e Profissional', await tem(p, /^Cliente$/, 3) && await tem(p, /^Barbearia$/, 3) && await tem(p, /^Profissional$/, 3));
+  await toque(p, 'Cliente', { exato: true, espera: 1000 });
+  await digitar(p, 'E-mail', 'paula.pro@teste.com');
+  await digitar(p, 'Senha', 'teste123');
+  await toque(p, 'Entrar', { exato: true, ultimo: true, espera: 8000 });
+  confere('Entrar escolhendo Cliente: abre a área do cliente e grava na conta', await tem(p, /Toque no preço|Olá|barbearia/i, 12) && !(await tem(p, /Movimento de hoje/, 1))
+    && (await db.doc(`users/${up.uid}`).get()).data()?.perfil === 'cliente');
+  await p.close();
   // profissional (barbeiro)
   p = await abrir(null);
   await toque(p, 'Criar conta', { exato: true, espera: 1500 });

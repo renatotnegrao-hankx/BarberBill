@@ -15,6 +15,10 @@ enum Perfil { barbearia, barbeiro, cliente }
 /// null = ainda não sabe (mostra a tela de entrar, ou descobre pela conta depois do login).
 final perfilAtual = ValueNotifier<Perfil?>(null);
 
+/// Perfil escolhido nos cartões da aba "Entrar": vale para este login (e fica gravado na conta).
+/// null = entra no perfil que já está gravado na conta.
+Perfil? perfilPedidoNoLogin;
+
 /// true = a pessoa tocou em "Trocar perfil" no menu: mostra a escolha Cliente / Barbearia / Profissional.
 final trocandoPerfil = ValueNotifier<bool>(false);
 

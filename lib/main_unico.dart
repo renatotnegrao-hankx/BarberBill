@@ -86,6 +86,13 @@ class _DescobrirPerfil extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // Demonstração (login anônimo): abre a barbearia de exemplo.
+    // Escolheu um perfil nos cartões antes de entrar: usa esse.
+    final pedido = perfilPedidoNoLogin;
+    if (pedido != null && !user.isAnonymous) {
+      perfilPedidoNoLogin = null;
+      _usar(pedido);
+      return const Carregando();
+    }
     if (user.isAnonymous) {
       _usar(Perfil.barbearia);
       return const Carregando();

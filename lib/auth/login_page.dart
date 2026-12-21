@@ -98,6 +98,7 @@ class _LoginPageState extends State<LoginPage> {
     setState(() => _ocupado = true);
     try {
       if (!_cadastro) {
+        if (widget.unificado) perfilPedidoNoLogin = _tipo == null ? null : perfilDaConta(_tipo!);
         await auth.signInWithEmailAndPassword(email: _email.text.trim(), password: _senha.text);
         return;
       }
@@ -180,7 +181,7 @@ class _LoginPageState extends State<LoginPage> {
           'telefone': '',
           'role': 'cliente',
           // conta nova pela aba "Criar conta": já grava o perfil escolhido (senão o app pergunta uma vez)
-          if (widget.unificado && _cadastro && _tipo != null) 'perfil': _tipo,
+          if (widget.unificado && _tipo != null) 'perfil': _tipo,
           'criadoEm': FieldValue.serverTimestamp(),
         });
         if (widget.unificado && _cadastro) await _guardarPerfil();
@@ -230,6 +231,7 @@ class _LoginPageState extends State<LoginPage> {
                     aviso(context, 'Escolha se você é Cliente, Barbearia ou Profissional.');
                     return;
                   }
+                  if (widget.unificado) perfilPedidoNoLogin = _tipo == null ? null : perfilDaConta(_tipo!);
                   _social('google');
                 },
           child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -429,7 +431,9 @@ class _LoginPageState extends State<LoginPage> {
             : cadastroBarbearia
                 ? 'Cadastre sua barbearia'
                 : 'Crie sua conta';
-    final String? sub = widget.unificado && _cadastro && _tipo == null
+    final String? sub = widget.unificado && !_cadastro
+        ? 'Escolha como você quer entrar.'
+        : widget.unificado && _cadastro && _tipo == null
         ? 'Escolha como você vai usar o BarberBills.'
         : widget.barbeiro || (widget.unificado && _cadastro && _tipo == 'profissional')
         ? 'Use o mesmo e-mail que o salão cadastrou para você. 15 dias grátis.'
@@ -475,7 +479,7 @@ class _LoginPageState extends State<LoginPage> {
                               Text(sub, style: TextStyle(color: textoSuave, fontSize: 13.5)),
                             ],
                             const SizedBox(height: 16),
-                            if (widget.unificado && _cadastro) ...[_escolhaTipo(), const SizedBox(height: 16)],
+                            if (widget.unificado) ...[_escolhaTipo(), const SizedBox(height: 16)],
                             if (_cadastro) ...[
                               _campo('Seu nome', _nome,
                                   maiusculas: TextCapitalization.words,
