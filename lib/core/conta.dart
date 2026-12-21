@@ -116,7 +116,7 @@ class ItensConta extends StatelessWidget {
             child: ListTile(
               leading: const Icon(Icons.swap_horiz),
               title: const Text('Trocar perfil'),
-              subtitle: const Text('Entrar como Cliente ou Profissional & Salão com este e-mail'),
+              subtitle: const Text('Entrar como Cliente, Barbearia ou Profissional com este e-mail'),
               onTap: () => escolherPerfil(null),
             ),
           ),

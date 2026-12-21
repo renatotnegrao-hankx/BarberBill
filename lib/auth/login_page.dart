@@ -50,7 +50,7 @@ class LoginPage extends StatefulWidget {
   final bool barbeiro; // entrada do barbeiro da equipe (não cria barbearia)
   final bool podeTrocarPerfil; // app único: mostra "Trocar perfil"
   /// Tela de entrar do app único sem perfil escolhido: no cadastro a pessoa escolhe
-  /// Cliente ou Profissional & Salão, e esse perfil fica gravado na conta.
+  /// Cliente, Barbearia ou Profissional, e esse perfil fica gravado na conta.
   final bool unificado;
   const LoginPage({super.key, required this.pro, this.barbeiro = false, this.podeTrocarPerfil = false, this.unificado = false});
   @override
@@ -67,15 +67,16 @@ class _LoginPageState extends State<LoginPage> {
   bool _cadastro = false;
   bool _ocupado = false;
   bool _verSenha = false;
-  String? _tipo; // tela unificada: 'cliente' ou 'pro'
+  String? _tipo; // tela unificada: 'cliente', 'barbearia' ou 'profissional'
 
-  /// Cadastro que cria (ou procura) salão: perfil Barbearia, ou "Profissional & Salão" na tela unificada.
-  bool get _proCadastro => widget.unificado ? _tipo == 'pro' : (widget.pro && !widget.barbeiro);
+  /// Cadastro que cria (ou procura) salão: perfil Barbearia.
+  bool get _proCadastro => widget.unificado ? _tipo == 'barbearia' : (widget.pro && !widget.barbeiro);
 
   /// Tela unificada: grava o perfil escolhido no aparelho e na conta.
   Future<void> _guardarPerfil() async {
     if (!widget.unificado || _tipo == null) return;
-    await escolherPerfil(_tipo == 'pro' ? Perfil.barbearia : Perfil.cliente);
+    final p = perfilDaConta(_tipo!);
+    if (p != null) await escolherPerfil(p);
   }
 
   String _erroAuth(FirebaseAuthException e) => switch (e.code) {
@@ -91,7 +92,7 @@ class _LoginPageState extends State<LoginPage> {
 
   Future<void> _enviar() async {
     if (widget.unificado && _cadastro && _tipo == null) {
-      return aviso(context, 'Escolha se você é Cliente ou Profissional & Salão.');
+      return aviso(context, 'Escolha se você é Cliente, Barbearia ou Profissional.');
     }
     if (!_form.currentState!.validate()) return;
     setState(() => _ocupado = true);
@@ -118,7 +119,7 @@ class _LoginPageState extends State<LoginPage> {
         }
         await _guardarPerfil();
         if (mounted) {
-          final perfil = widget.barbeiro ? 'Barbeiro' : (_proCadastro ? 'Profissional & Salão' : 'Cliente');
+          final perfil = widget.barbeiro ? 'Barbeiro' : (_proCadastro ? 'Barbearia' : (_tipo == 'profissional' ? 'Profissional' : 'Cliente'));
           aviso(context, 'Este e-mail já tinha cadastro: você entrou com ele no perfil $perfil.');
         }
         return;
@@ -226,7 +227,7 @@ class _LoginPageState extends State<LoginPage> {
               ? null
               : () {
                   if (widget.unificado && _cadastro && _tipo == null) {
-                    aviso(context, 'Escolha se você é Cliente ou Profissional & Salão.');
+                    aviso(context, 'Escolha se você é Cliente, Barbearia ou Profissional.');
                     return;
                   }
                   _social('google');
@@ -375,7 +376,7 @@ class _LoginPageState extends State<LoginPage> {
     }
   }
 
-  /// Cadastro na tela unificada: Cliente ou Profissional & Salão (fica gravado na conta).
+  /// Cadastro na tela unificada: Cliente, Barbearia ou Profissional (fica gravado na conta).
   Widget _escolhaTipo() {
     Widget opcao(String tipo, IconData icone, String titulo, String sub) {
       final sel = _tipo == tipo;
@@ -410,9 +411,11 @@ class _LoginPageState extends State<LoginPage> {
     }
 
     return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      opcao('cliente', Icons.person_outline, 'Cliente', 'Quero agendar meu corte'),
-      const SizedBox(width: 10),
-      opcao('pro', Icons.storefront, 'Profissional & Salão', 'Atendo clientes ou tenho salão'),
+      opcao('cliente', Icons.person_outline, 'Cliente', 'Quero agendar'),
+      const SizedBox(width: 8),
+      opcao('barbearia', Icons.storefront, 'Barbearia', 'Tenho um salão'),
+      const SizedBox(width: 8),
+      opcao('profissional', Icons.content_cut, 'Profissional', 'Atendo em salões'),
     ]);
   }
 
@@ -428,8 +431,8 @@ class _LoginPageState extends State<LoginPage> {
                 : 'Crie sua conta';
     final String? sub = widget.unificado && _cadastro && _tipo == null
         ? 'Escolha como você vai usar o BarberBills.'
-        : widget.barbeiro
-        ? 'Use o mesmo e-mail que o dono da barbearia cadastrou para você. Seu acesso é grátis.'
+        : widget.barbeiro || (widget.unificado && _cadastro && _tipo == 'profissional')
+        ? 'Use o mesmo e-mail que o salão cadastrou para você. 15 dias grátis.'
         : _cadastro
             ? (cadastroBarbearia
                 ? '30 dias grátis. Depois, planos a partir de R\$ 14,90/mês.'
@@ -481,9 +484,7 @@ class _LoginPageState extends State<LoginPage> {
                               if (cadastroBarbearia)
                                 _campo(widget.unificado ? 'Nome do salão ou barbearia' : 'Nome da barbearia', _barbearia,
                                     maiusculas: TextCapitalization.words,
-                                    ajuda: widget.unificado
-                                        ? 'Trabalha no salão de outra pessoa? Pode deixar em branco.'
-                                        : (widget.podeTrocarPerfil ? null : 'É barbeiro convidado? Pode deixar em branco.')),
+                                    ajuda: widget.unificado || widget.podeTrocarPerfil ? null : 'É barbeiro convidado? Pode deixar em branco.'),
                               _campo('Telefone / WhatsApp', _tel, teclado: TextInputType.phone, autofill: const [AutofillHints.telephoneNumber]),
                             ],
                             _campo('E-mail', _email,

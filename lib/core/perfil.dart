@@ -15,11 +15,23 @@ enum Perfil { barbearia, barbeiro, cliente }
 /// null = ainda não sabe (mostra a tela de entrar, ou descobre pela conta depois do login).
 final perfilAtual = ValueNotifier<Perfil?>(null);
 
-/// true = a pessoa tocou em "Trocar perfil" no menu: mostra a escolha Cliente / Profissional & Salão.
+/// true = a pessoa tocou em "Trocar perfil" no menu: mostra a escolha Cliente / Barbearia / Profissional.
 final trocandoPerfil = ValueNotifier<bool>(false);
 
-/// Como o perfil fica gravado na conta: 'cliente' ou 'pro' (profissional & salão).
-String nomePerfilConta(Perfil p) => p == Perfil.cliente ? 'cliente' : 'pro';
+/// Como o perfil fica gravado na conta: 'cliente', 'barbearia' ou 'profissional'.
+String nomePerfilConta(Perfil p) => switch (p) {
+      Perfil.cliente => 'cliente',
+      Perfil.barbearia => 'barbearia',
+      Perfil.barbeiro => 'profissional',
+    };
+
+/// Perfil gravado na conta ('pro' é o nome antigo de Barbearia). null = não gravado.
+Perfil? perfilDaConta(String v) => switch (v) {
+      'cliente' => Perfil.cliente,
+      'barbearia' || 'pro' => Perfil.barbearia,
+      'profissional' => Perfil.barbeiro,
+      _ => null,
+    };
 
 const _chave = 'perfil_escolhido';
 const _chaveTema = 'tema_escuro';
@@ -366,9 +378,9 @@ class InfoPerfil {
 const infoPerfis = {
   Perfil.cliente: InfoPerfil(Icons.person_outline, Color(0xFF1D4ED8), 'Cliente', 'Quero marcar meu corte ou barba.',
       ['Encontrar barbearias perto de mim', 'Agendar, remarcar e cancelar horários', 'Grátis']),
-  Perfil.barbearia: InfoPerfil(Icons.storefront, Color(0xFF14B8A6), 'Profissional & Salão', 'Barbeiro, cabeleireiro ou dono de salão: agenda, caixa e gestão.',
+  Perfil.barbearia: InfoPerfil(Icons.storefront, Color(0xFF14B8A6), 'Barbearia', 'Dono do salão: agenda da equipe, caixa e gestão.',
       ['Agenda da equipe, caixa e financeiro', 'Barbeiros, serviços, produtos e clientes', '30 dias grátis']),
-  Perfil.barbeiro: InfoPerfil(Icons.content_cut, Color(0xFF2FAE5D), 'Barbeiro', 'Atendo em uma ou mais barbearias.',
+  Perfil.barbeiro: InfoPerfil(Icons.content_cut, Color(0xFF2FAE5D), 'Profissional', 'Barbeiro ou cabeleireiro: atendo em um ou mais salões.',
       ['Minha agenda e meus atendimentos', 'Comissões e aluguel de cadeiras', 'Convite feito pela barbearia']),
 };
 
@@ -464,6 +476,7 @@ class EscolhaPerfilPage extends StatelessWidget {
                     const SizedBox(height: 24),
                     _opcao(context, Perfil.cliente),
                     _opcao(context, Perfil.barbearia),
+                    _opcao(context, Perfil.barbeiro),
                     const SizedBox(height: 6),
                     Text('Na dúvida? Quem só quer cortar o cabelo é "Cliente".',
                         textAlign: TextAlign.center, style: TextStyle(color: textoSuave, fontSize: 12.5)),

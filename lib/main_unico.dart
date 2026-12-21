@@ -14,7 +14,7 @@ import 'firebase_options.dart';
 import 'pro/pro_app.dart';
 
 /// BarberBills — app único: abertura com o logo, depois a tela de entrar.
-/// No cadastro a pessoa escolhe Cliente ou Profissional & Salão, e daí em diante entra sempre nesse perfil.
+/// No cadastro a pessoa escolhe Cliente, Barbearia ou Profissional, e daí em diante entra sempre nesse perfil.
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await carregarPerfil();
@@ -74,7 +74,7 @@ class _SemPerfil extends StatelessWidget {
 }
 
 /// Logado e sem perfil no aparelho: usa o perfil da conta (escolhido no cadastro).
-/// Conta antiga sem perfil gravado: dono ou barbeiro vai para Profissional & Salão; senão pergunta uma vez.
+/// Conta antiga sem perfil gravado: dono vai para Barbearia, barbeiro para Profissional; senão pergunta uma vez.
 class _DescobrirPerfil extends StatelessWidget {
   final User user;
   const _DescobrirPerfil({super.key, required this.user});
@@ -99,14 +99,11 @@ class _DescobrirPerfil extends StatelessWidget {
         }
         if (!s.hasData || !s.data!.exists) return const Carregando(texto: 'Preparando sua conta...');
         final d = s.data!.data()!;
-        final perfil = str(d['perfil']);
         final role = str(d['role']);
-        if (perfil == 'pro' || role == 'dono' || role == 'barbeiro') {
-          _usar(Perfil.barbearia);
-          return const Carregando();
-        }
-        if (perfil == 'cliente') {
-          _usar(Perfil.cliente);
+        final p = perfilDaConta(str(d['perfil'])) ??
+            (role == 'dono' ? Perfil.barbearia : (role == 'barbeiro' ? Perfil.barbeiro : null));
+        if (p != null) {
+          _usar(p);
           return const Carregando();
         }
         return const EscolhaPerfilPage();

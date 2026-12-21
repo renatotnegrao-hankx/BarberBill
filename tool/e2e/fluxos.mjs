@@ -876,7 +876,7 @@ try {
   await rolarFim(p);
   await toque(p, 'Trocar perfil', { semRolar: true, espera: 3000 });
   confere('Troca de perfil: abre a escolha "Escolha o seu perfil para acessar?"', await tem(p, /Escolha o seu perfil para acessar/, 8));
-  confere('Escolha de perfil: só "Cliente" e "Profissional & Salão"', await tem(p, /^Cliente/, 2) && await tem(p, /^Profissional & Salão/, 2) && !(await tem(p, /^Barbeiro/, 1)));
+  confere('Escolha de perfil: "Cliente", "Barbearia" e "Profissional"', await tem(p, /^Cliente/, 2) && await tem(p, /^Barbearia/, 2) && await tem(p, /^Profissional/, 2));
   await foto(p, 'troca-escolha');
   await toque(p, 'Cliente Quero', { espera: 6000 }); // sem pergunta de confirmação
   confere('Troca de perfil: barbearia → cliente entra na área do cliente', await tem(p, /Toque no preço|Olá/, 10) && !(await tem(p, /Escolha o seu perfil para acessar/, 1)) && !(await tem(p, /^Caixa$/, 1)));
@@ -887,7 +887,7 @@ try {
   await rolarFim(p);
   await toque(p, 'Trocar perfil', { semRolar: true, espera: 3000 });
   confere('Troca de perfil: do cliente abre a escolha de novo', await tem(p, /Escolha o seu perfil para acessar/, 8));
-  await toque(p, 'Profissional & Salão', { espera: 7000 });
+  await toque(p, 'Barbearia Dono', { espera: 7000 });
   confere('Troca de perfil: cliente → barbearia volta para o Início', await tem(p, /Movimento de hoje|Agenda de /, 10) && !(await tem(p, /Escolha o seu perfil para acessar|Toque no preço/, 1)));
   await foto(p, 'troca-virou-barbearia');
   await toque(p, 'Menu', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
@@ -907,8 +907,8 @@ try {
   confere('Entrada: abre direto na tela de entrar, sem escolha de perfil', await tem(p, /Criar conta/, 10) && !(await tem(p, /Escolha o seu perfil para acessar/, 1)));
   confere('Entrada: "Ver demonstração" discreto na tela de entrar', await tem(p, /Ver demonstração/, 3));
   await toque(p, 'Criar conta', { exato: true, espera: 1500 });
-  confere('Cadastro: escolha "Cliente" e "Profissional & Salão"', await tem(p, /^Cliente$/, 3) && await tem(p, /^Profissional & Salão$/, 3));
-  await toque(p, 'Profissional & Salão', { exato: true, espera: 1200 });
+  confere('Cadastro: escolha "Cliente", "Barbearia" e "Profissional"', await tem(p, /^Cliente$/, 3) && await tem(p, /^Barbearia$/, 3) && await tem(p, /^Profissional$/, 3));
+  await toque(p, 'Barbearia', { exato: true, espera: 1200 });
   await digitar(p, 'Seu nome', 'Paula Salão');
   await digitar(p, 'Nome do salão ou barbearia', 'Salão da Paula');
   await digitar(p, 'E-mail', 'paula.pro@teste.com');
@@ -918,13 +918,27 @@ try {
   const up = (await admin.auth().getUserByEmail('paula.pro@teste.com').catch(() => null));
   const dp = up ? (await db.doc(`users/${up.uid}`).get()).data() || {} : {};
   const bp = up ? await db.collection('barbearias').where('donoUid', '==', up.uid).get() : { size: 0 };
-  confere('Cadastro Profissional & Salão: grava o perfil "pro" e cria o salão', dp.perfil === 'pro' && bp.size === 1, JSON.stringify(dp));
-  confere('Cadastro Profissional & Salão: entra direto no salão', await tem(p, /Movimento de hoje|Agenda de |Salão da Paula|Semana|Mês/, 15));
+  confere('Cadastro Barbearia: grava o perfil "barbearia" e cria o salão', dp.perfil === 'barbearia' && bp.size === 1, JSON.stringify(dp));
+  confere('Cadastro Barbearia: entra direto no salão', await tem(p, /Movimento de hoje|Agenda de |Salão da Paula|Semana|Mês/, 15));
   await p.close();
   // novo aparelho: entra e vai sozinho para o perfil escolhido no cadastro
   p = await abrir(null);
   await entrar(p, 'paula.pro@teste.com');
   confere('Login: profissional entra direto no salão (perfil gravado na conta)', await tem(p, /Movimento de hoje|Agenda de |Salão da Paula|Semana|Mês/, 15) && !(await tem(p, /Escolha o seu perfil|Toque no preço/, 1)));
+  await p.close();
+  // profissional (barbeiro)
+  p = await abrir(null);
+  await toque(p, 'Criar conta', { exato: true, espera: 1500 });
+  await toque(p, 'Profissional', { exato: true, espera: 1200 });
+  await digitar(p, 'Seu nome', 'Pedro Profissional');
+  await digitar(p, 'E-mail', 'pedro.prof@teste.com');
+  await digitar(p, 'Senha', 'teste123');
+  await toque(p, 'Criar conta', { exato: true, ultimo: true, espera: 9000 });
+  const ur = (await admin.auth().getUserByEmail('pedro.prof@teste.com').catch(() => null));
+  const dr = ur ? (await db.doc(`users/${ur.uid}`).get()).data() || {} : {};
+  const br = ur ? await db.collection('barbearias').where('donoUid', '==', ur.uid).get() : { size: 1 };
+  confere('Cadastro Profissional: grava o perfil "profissional", não cria salão e abre a área do profissional', dr.perfil === 'profissional' && br.size === 0 && !(await tem(p, /Cadastre sua barbearia|Toque no preço/, 2)), JSON.stringify(dr));
+  await foto(p, 'cadastro-profissional-barbeiro');
   await p.close();
   // cliente
   p = await abrir(null);

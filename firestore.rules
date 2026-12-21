@@ -83,7 +83,7 @@ service cloud.firestore {
         // dados pessoais e barbearia favorita
         (soMuda(['nome', 'telefone', 'barbeariaFavorita', 'favoritas', 'ultimos', 'fcmTokens', 'lembretes',
                  'lembretesEmail', 'lembretesPush', 'emailConfirmacao', 'perfil'])
-            && (!('perfil' in request.resource.data) || request.resource.data.perfil in ['cliente', 'pro'])
+            && (!('perfil' in request.resource.data) || request.resource.data.perfil in ['cliente', 'pro', 'barbearia', 'profissional'])
             && (!('ultimos' in request.resource.data) || request.resource.data.ultimos.size() <= 10)
             && (!('lembretesEmail' in request.resource.data) || request.resource.data.lembretesEmail is bool)
             && (!('lembretesPush' in request.resource.data) || request.resource.data.lembretesPush is bool)
