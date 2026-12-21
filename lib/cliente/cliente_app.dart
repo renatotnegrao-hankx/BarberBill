@@ -21,6 +21,7 @@ import '../core/perfil.dart' show BotaoTema, BotaoTrocarPerfilDestaque, ItemTema
 import '../core/seletor_horario.dart';
 import '../core/util.dart';
 import '../core/widgets.dart';
+import 'visual_cliente.dart';
 
 /// Marca a barbearia como favorita (ou tira dos favoritos) e avisa a barbearia
 /// (ela passa a ver o cliente em "Clientes").
@@ -150,14 +151,57 @@ class _AberturaLogoState extends State<AberturaLogo> {
   @override
   Widget build(BuildContext context) {
     final largura = (MediaQuery.sizeOf(context).width * .72).clamp(200.0, 380.0);
+    // Abertura no estilo BarberBills: preto, onda vermelha embaixo, logo e "Seu estilo, seu horário."
     return Scaffold(
-      body: Container(
-        width: double.infinity,
-        decoration: BoxDecoration(gradient: LinearGradient(colors: gradMarca, begin: Alignment.topCenter, end: Alignment.bottomCenter)),
-        child: Center(child: LogoMarca(largura: largura)),
-      ),
+      backgroundColor: const Color(0xFF0B0B0D),
+      body: Stack(children: [
+        Positioned.fill(child: CustomPaint(painter: _OndaVermelha(dourado))),
+        Center(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Image.asset('assets/logo_vertical_claro.png', width: largura, fit: BoxFit.contain, semanticLabel: 'BarberBills'),
+            const SizedBox(height: 22),
+            const Text('Seu estilo,\nseu horário.',
+                textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 24, height: 1.2, fontWeight: FontWeight.w400)),
+          ]),
+        ),
+      ]),
     );
   }
+}
+
+/// Onda vermelha da abertura (parte de baixo da tela).
+class _OndaVermelha extends CustomPainter {
+  final Color cor;
+  _OndaVermelha(this.cor);
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final onda = Path()
+      ..moveTo(0, h * .70)
+      ..cubicTo(w * .35, h * .80, w * .60, h * .58, w, h * .66)
+      ..lineTo(w, h)
+      ..lineTo(0, h)
+      ..close();
+    canvas.drawPath(
+      onda,
+      Paint()
+        ..shader = LinearGradient(
+          colors: [cor, Color.lerp(cor, Colors.black, .65)!],
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+        ).createShader(Offset.zero & size),
+    );
+    final brilho = Path()
+      ..moveTo(0, h * .66)
+      ..cubicTo(w * .35, h * .76, w * .60, h * .54, w, h * .62)
+      ..lineTo(w, h * .66)
+      ..cubicTo(w * .60, h * .58, w * .35, h * .80, 0, h * .70)
+      ..close();
+    canvas.drawPath(brilho, Paint()..color = Color.lerp(cor, Colors.black, .45)!.withAlpha(150));
+  }
+
+  @override
+  bool shouldRepaint(_OndaVermelha old) => old.cor != cor;
 }
 
 /// Minhas barbearias: favoritas no topo e busca/filtro para encontrar outras.
@@ -364,30 +408,35 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
     return Card(
       margin: const EdgeInsets.fromLTRB(12, 6, 12, 6),
       clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: linhaCor)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         InkWell(
           onTap: () => widget.aoAbrir(b.id),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 4, 6),
+            padding: const EdgeInsets.fromLTRB(10, 10, 4, 6),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              _logo(b),
+              FotoBarbearia(b: b, largura: 96, altura: 82),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(b.nome, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16.5)),
-                  const SizedBox(height: 3),
-                  Wrap(spacing: 8, runSpacing: 2, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                    SeloAberto(cfg: b),
-                    if (km != null) Text('📍 ${fmtDistancia(km)}', style: TextStyle(color: textoMedio, fontSize: 12.5)),
-                  ]),
-                  if (b.endereco.isNotEmpty)
-                    Text(b.endereco, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: textoSuave, fontSize: 12.5)),
+                  const SizedBox(height: 4),
+                  if (km != null || b.endereco.isNotEmpty)
+                    Row(children: [
+                      Icon(Icons.location_on_outlined, size: 15, color: douradoTexto),
+                      const SizedBox(width: 3),
+                      Expanded(
+                        child: Text([if (km != null) fmtDistancia(km), if (b.endereco.isNotEmpty) b.endereco].join(' • '),
+                            maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: textoSuave, fontSize: 12.5)),
+                      ),
+                    ]),
+                  const SizedBox(height: 5),
+                  SeloAberto(cfg: b),
                 ]),
               ),
               IconButton(
                 tooltip: fav ? 'Tirar dos favoritos' : 'Favoritar',
-                icon: Icon(fav ? Icons.star : Icons.star_border, color: fav ? const Color(0xFFF2B01E) : null),
+                icon: Icon(fav ? Icons.favorite : Icons.favorite_border, color: fav ? dourado : textoSuave),
                 onPressed: () => favoritar(b.id, widget.dados, !fav),
               ),
             ]),
@@ -434,27 +483,41 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
     if (_pos != null) outras.sort((a, b) => _km(a)!.compareTo(_km(b)!));
     return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
       if (!agendar) AvisosRespostas(uid: auth.currentUser!.uid, todasBarbearias: true),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 2),
-        child: Text(agendar ? 'Onde você quer agendar?' : 'Olá${nome.isEmpty ? '' : ', $nome'}!',
-            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
-      ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-        child: Text('Toque no preço do serviço para agendar: depois é só escolher o barbeiro, o dia e o horário.',
-            style: TextStyle(color: textoSuave)),
-      ),
+      if (agendar) ...[
+        const Padding(
+          padding: EdgeInsets.fromLTRB(16, 14, 16, 2),
+          child: Text('Onde você quer agendar?', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: Text('Toque no preço do serviço para agendar: depois é só escolher o barbeiro, o dia e o horário.',
+              style: TextStyle(color: textoSuave)),
+        ),
+      ] else
+        SaudacaoCliente(nome: nome),
       Padding(
         padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
         child: TextField(
           decoration: InputDecoration(
-            prefixIcon: const Icon(Icons.search),
+            suffixIcon: const Icon(Icons.search),
             hintText: 'Buscar barbearia, cidade ou bairro',
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(30)),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(30), borderSide: BorderSide(color: linhaCor)),
+            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(30), borderSide: BorderSide(color: linhaCor)),
+            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(30), borderSide: BorderSide(color: dourado, width: 1.6)),
           ),
           onChanged: (v) => setState(() => _busca = v.trim().toLowerCase()),
         ),
       ),
+      if (!agendar && _busca.isEmpty) ...[
+        BannerAgendar(aoTocar: () => setState(() => _aba = 1)),
+        CategoriasCliente(aoTocar: () => setState(() => _aba = 1)),
+        DestaquesBarbearias(
+          barbearias: [...favs, ...todas.where((b) => !favoritas.contains(b.id))].take(8).toList(),
+          aoAbrir: (b) => widget.aoAbrir(b.id),
+          aoVerTodas: () => setState(() => _aba = 1),
+        ),
+      ],
       SizedBox(
         height: 46,
         child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4), children: [
@@ -529,27 +592,27 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
   @override
   Widget build(BuildContext context) {
     final favoritas = ((widget.dados['favoritas'] as List?) ?? const []).map((e) => str(e)).toSet();
-    const titulos = ['BarberBills', 'Agendar', 'Meus horários', 'Conversas', 'Meus pacotes', 'Meu perfil'];
+    const titulos = ['BarberBills', 'Buscar', 'Meus agendamentos', 'Conversas', 'Meus pacotes', 'Meu perfil'];
     return Scaffold(
       appBar: AppBar(
         // Início: o mesmo logo do site (versão clara no tema escuro); nas outras abas, o nome da aba
-        toolbarHeight: _aba == 0 ? 96 : null,
+        toolbarHeight: _aba == 0 ? 60 : null,
         title: _aba == 0
             ? Image.asset(
                 Theme.of(context).brightness == Brightness.dark ? 'assets/logo_horizontal_claro.png' : 'assets/logo_horizontal.png',
-                height: 80,
+                height: 34,
                 fit: BoxFit.contain,
                 semanticLabel: 'BarberBills',
               )
             : Text(titulos[_aba]),
         // no Início o logo ocupa o espaço (lembretes e tema ficam no Perfil); "Trocar perfil" sempre visível
         actions: [
-          if (_aba != 0 && auth.currentUser != null) BotaoLembretes(uid: auth.currentUser!.uid, dados: widget.dados),
+          if (auth.currentUser != null) BotaoLembretes(uid: auth.currentUser!.uid, dados: widget.dados),
           if (_aba != 0) const BotaoTema(),
           const BotaoTrocarPerfilDestaque(),
         ],
       ),
-      bottomNavigationBar: BarraCliente(aba: _aba, aoTocar: (i) => setState(() => _aba = i)),
+      bottomNavigationBar: BarraCliente(aba: _aba, busca: true, aoTocar: (i) => setState(() => _aba = i)),
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: db.collection('barbearias').snapshots(),
         builder: (c, s) {
@@ -589,20 +652,21 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
 class BarraCliente extends StatelessWidget {
   final int aba;
   final ValueChanged<int> aoTocar;
-  const BarraCliente({super.key, required this.aba, required this.aoTocar});
+  final bool busca; // na lista de barbearias a 2ª aba é "Buscar"; dentro de uma barbearia é "Agendar"
+  const BarraCliente({super.key, required this.aba, required this.aoTocar, this.busca = false});
   static const _abas = [0, 1, 2, 4, 5];
   @override
   Widget build(BuildContext context) => NavigationBar(
         selectedIndex: _abas.contains(aba) ? _abas.indexOf(aba) : 0,
-        backgroundColor: superficie,
-        indicatorColor: azulMarinho.withAlpha(40),
         onDestinationSelected: (i) => aoTocar(_abas[i]),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Início'),
-          NavigationDestination(icon: Icon(Icons.calendar_month_outlined), selectedIcon: Icon(Icons.calendar_month), label: 'Agendar'),
-          NavigationDestination(icon: Icon(Icons.event_note_outlined), selectedIcon: Icon(Icons.event_note), label: 'Horários'),
-          NavigationDestination(icon: Icon(Icons.card_giftcard_outlined), selectedIcon: Icon(Icons.card_giftcard), label: 'Pacotes'),
-          NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Perfil'),
+        destinations: [
+          const NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Início'),
+          busca
+              ? const NavigationDestination(icon: Icon(Icons.search), selectedIcon: Icon(Icons.search), label: 'Buscar')
+              : const NavigationDestination(icon: Icon(Icons.calendar_month_outlined), selectedIcon: Icon(Icons.calendar_month), label: 'Agendar'),
+          const NavigationDestination(icon: Icon(Icons.event_note_outlined), selectedIcon: Icon(Icons.event_note), label: 'Agendamentos'),
+          const NavigationDestination(icon: Icon(Icons.card_giftcard_outlined), selectedIcon: Icon(Icons.card_giftcard), label: 'Pacotes'),
+          const NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Perfil'),
         ],
       );
 }
@@ -649,7 +713,7 @@ class _ClienteShellState extends State<ClienteShell> {
       ]),
       _Perfil(uid: widget.uid, dados: widget.dados, aoVoltar: widget.aoVoltar),
     ];
-    const titulos = ['', 'Agendar horário', 'Meus horários', 'Fale com a barbearia', 'Meus pacotes', 'Perfil'];
+    const titulos = ['', 'Agendar horário', 'Meus agendamentos', 'Fale com a barbearia', 'Meus pacotes', 'Perfil'];
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(tooltip: 'Minhas barbearias', icon: const Icon(Icons.arrow_back), onPressed: widget.aoVoltar),
@@ -690,11 +754,11 @@ class _Inicio extends StatelessWidget {
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          FilledButton.icon(onPressed: () => irPara(1), icon: const Icon(Icons.calendar_month), label: const Text('Agendar horário')),
+          FilledButton.icon(onPressed: () => irPara(1), icon: const Icon(Icons.calendar_month), label: const Text('Agendar serviço')),
         ]),
       ),
       VitrinePacotes(uid: uid, nome: nome),
-      const Secao('Serviços e preços — toque para agendar'),
+      const Secao('Serviços — toque para agendar'),
       StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         // créditos de pacote do cliente: o serviço aparece com o preço normal e o aviso de que o pacote cobre
         stream: PacotesService.vendas.where('clienteUid', isEqualTo: uid).snapshots(),
@@ -712,17 +776,34 @@ class _Inicio extends StatelessWidget {
         builder: (c, s) => Column(children: [
           // serviço com preço R$ 0 não aparece para o cliente (evita agendar sem pagar)
           for (final d in (s.data?.docs ?? <Doc>[]).where((d) => d.data()['ativo'] != false && toDouble(d.data()['preco']) > 0))
-            ListTile(
-              leading: const Icon(Icons.content_cut),
-              title: Text(str(d.data()['nome'])),
-              subtitle: Text((creditos[d.id] ?? 0) > 0
-                  ? '${toInt(d.data()['duracaoMin'])} min · coberto pelo seu pacote (${creditos[d.id]} crédito(s))'
-                  : '${toInt(d.data()['duracaoMin'])} min · toque para agendar'),
-              trailing: FilledButton.tonal(
-                onPressed: () => agendarServico(d.id),
-                child: Text(brl(toDouble(d.data()['preco'])), style: const TextStyle(fontWeight: FontWeight.w800)),
-              ),
+            InkWell(
               onTap: () => agendarServico(d.id),
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
+                decoration: BoxDecoration(border: Border(bottom: BorderSide(color: linhaCor))),
+                child: Row(children: [
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(str(d.data()['nome']), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5)),
+                      const SizedBox(height: 3),
+                      Row(children: [
+                        Icon(Icons.schedule, size: 14, color: textoSuave),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            (creditos[d.id] ?? 0) > 0
+                                ? '${toInt(d.data()['duracaoMin'])} min · coberto pelo seu pacote (${creditos[d.id]} crédito(s))'
+                                : '${toInt(d.data()['duracaoMin'])} min',
+                            style: TextStyle(color: textoSuave, fontSize: 12.5),
+                          ),
+                        ),
+                      ]),
+                    ]),
+                  ),
+                  Text(brl(toDouble(d.data()['preco'])), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+                  Icon(Icons.chevron_right, color: textoSuave),
+                ]),
+              ),
             ),
         ]),
       );
@@ -780,14 +861,25 @@ class _AgendarState extends State<_Agendar> {
 
   Future<void> _confirmar() async {
     if (_servico == null || _prof == null || _hora == null) return;
-    final ok = await confirmar(
-      context,
-      '${_servico!.data()['nome']} com ${_prof!.data()['nome']}\n${fmtData(_hora!)} às ${fmtHora(_hora!)}\n'
-      '${_pacote == null ? 'Valor: ${brl(toDouble(_servico!.data()['preco']))}' : 'Pacote "${_pacote!.data()['nome']}": ${brl(toDouble(_pacote!.data()['preco']))}, pago na barbearia. '
-          'Este atendimento já usa 1 crédito do pacote.'}',
-    );
-    if (!ok || !mounted) return;
     final cfgB = ConfigScope.of(context);
+    final dadosAg = DadosAgendamento(
+      barbearia: cfgB,
+      servico: str(_servico!.data()['nome']),
+      profissional: str(_prof!.data()['nome']),
+      inicio: _hora!,
+      duracaoMin: toInt(_servico!.data()['duracaoMin']) <= 0 ? 30 : toInt(_servico!.data()['duracaoMin']),
+      valor: _pacote == null ? brl(toDouble(_servico!.data()['preco'])) : 'Pacote "${_pacote!.data()['nome']}": ${brl(toDouble(_pacote!.data()['preco']))}',
+    );
+    final ok = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ResumoAgendamentoPage(
+          d: dadosAg,
+          observacao: _pacote == null ? null : 'O pacote é pago na barbearia. Este atendimento já usa 1 crédito do pacote.',
+        ),
+      ),
+    );
+    if (ok != true || !mounted) return;
     final nomeBarbearia = cfgB.nome;
     setState(() => _salvando = true);
     try {
@@ -839,7 +931,12 @@ class _AgendarState extends State<_Agendar> {
         _pacote = null;
       });
       if (comPacote) {
-        aviso(context, 'Horário agendado! Pague o pacote na barbearia: os créditos aparecem aqui assim que ela confirmar.');
+        await Navigator.push(context, MaterialPageRoute(
+          builder: (_) => AgendamentoConfirmadoPage(
+            d: dadosAg,
+            aviso: 'Pague o pacote na barbearia: os créditos aparecem aqui assim que ela confirmar.',
+          ),
+        ));
       } else if (cfgB.recebePeloApp) {
         final obrig = cfgB.pagamentoObrigatorio;
         final pagar = await showDialog<bool>(
@@ -858,8 +955,9 @@ class _AgendarState extends State<_Agendar> {
         );
         if (pagar == true && mounted) await pagarAgendamento(context, agId);
       } else {
-        aviso(context, 'Horário agendado!');
+        await Navigator.push(context, MaterialPageRoute(builder: (_) => AgendamentoConfirmadoPage(d: dadosAg)));
       }
+      if (!mounted) return;
       widget.aoConcluir();
     } catch (e) {
       if (mounted) aviso(context, 'Não foi possível agendar: $e');
@@ -1005,7 +1103,7 @@ class _AgendarState extends State<_Agendar> {
         final cfg = ConfigScope.of(context);
         _ajustarDia(cfg);
         return ListView(padding: paddingFormulario(context), children: [
-          const Text('1. Serviço', style: TextStyle(fontWeight: FontWeight.w700)),
+          const Text('1. Serviço', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
           Wrap(spacing: 8, runSpacing: 4, children: [
             for (final sv in servicos)
               ChoiceChip(
@@ -1030,15 +1128,15 @@ class _AgendarState extends State<_Agendar> {
               aoEscolher: (p) => setState(() => _pacote = p),
             ),
           const SizedBox(height: 14),
-          const Text('2. Barbeiro', style: TextStyle(fontWeight: FontWeight.w700)),
+          const Text('2. Barbeiro', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
           const SizedBox(height: 8),
           _barbeiros(profs, cfg),
           const SizedBox(height: 16),
-          const Text('3. Dia', style: TextStyle(fontWeight: FontWeight.w700)),
+          const Text('3. Dia', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
           const SizedBox(height: 8),
           _calendario(cfg),
           const SizedBox(height: 16),
-          Text(_prof == null ? '4. Horários' : '4. Horários de ${fmtData(_dia)}', style: const TextStyle(fontWeight: FontWeight.w700)),
+          Text(_prof == null ? '4. Horários' : '4. Horários de ${fmtData(_dia)}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
           const SizedBox(height: 6),
           if (_servico == null || _prof == null)
             Text('Escolha serviço e barbeiro para ver os horários.', style: TextStyle(color: textoSuave))
@@ -1053,7 +1151,7 @@ class _AgendarState extends State<_Agendar> {
           const SizedBox(height: 20),
           FilledButton(
             onPressed: (_hora == null || _salvando) ? null : _confirmar,
-            child: Text(_hora == null ? 'Escolha um horário' : 'Agendar ${fmtData(_hora!)} às ${fmtHora(_hora!)}'),
+            child: Text(_hora == null ? 'Escolha um horário' : 'Continuar · ${fmtData(_hora!)} às ${fmtHora(_hora!)}'),
           ),
         ]);
       },

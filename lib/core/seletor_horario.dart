@@ -48,14 +48,12 @@ class _SeletorHorarioState extends State<SeletorHorario> {
     final (hora, livre) = h;
     final sel = widget.selecionado != null && widget.selecionado!.isAtSameMomentAs(hora);
     final cor = azulMarinho;
+    // pílulas no estilo BarberBills: livre com contorno, escolhido cheio na cor de destaque
     return Material(
       color: sel ? cor : (livre ? superficie : superficie2),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(10),
-        side: BorderSide(color: sel ? cor : (livre ? cor.withAlpha(110) : linhaCor), width: sel ? 2 : 1),
-      ),
+      shape: StadiumBorder(side: BorderSide(color: sel ? cor : (livre ? textoSuave.withAlpha(120) : linhaCor), width: sel ? 2 : 1.2)),
       child: InkWell(
-        borderRadius: BorderRadius.circular(10),
+        customBorder: const StadiumBorder(),
         onTap: livre ? () => widget.onSelect(hora) : null,
         child: Center(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -130,7 +128,7 @@ class _SeletorHorarioState extends State<SeletorHorario> {
                 physics: const NeverScrollableScrollPhysics(),
                 mainAxisSpacing: 8,
                 crossAxisSpacing: 8,
-                childAspectRatio: 1.9,
+                childAspectRatio: 2.3,
                 children: [for (final h in lista) _celula(h)],
               ),
             ],

@@ -42,7 +42,7 @@ const tema = process.env.TEMA || 'claro';
 /// Abre o app limpo, escolhe Barbearia e entra na demonstração.
 async function entrarDemo() {
   await p.goto(URL, { waitUntil: 'networkidle2', timeout: 120000 });
-  await p.evaluate(t => { localStorage.clear(); localStorage.setItem('flutter.tema_escuro', t === 'escuro' ? 'true' : 'false'); }, tema);
+  await p.evaluate(t => { localStorage.clear(); localStorage.setItem('flutter.tema_escuro_v2', t === 'escuro' ? 'true' : 'false'); }, tema);
   await p.reload({ waitUntil: 'networkidle2' });
   await espera(7000);
 }

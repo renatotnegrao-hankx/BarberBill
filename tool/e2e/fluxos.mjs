@@ -79,7 +79,7 @@ async function abrir(perfil, largura = 412, altura = 915) {
   p.on('pageerror', (e) => console.log('ERRO NA PÁGINA:', e.message));
   p.on('console', (m) => { if (/error|Erro|exception|PERFIL/i.test(m.text())) console.log('console:', m.text().slice(0, 300)); });
   await p.goto('http://127.0.0.1:5055/?emulador=1', { waitUntil: 'networkidle2', timeout: 120000 });
-  await p.evaluate((pf) => { localStorage.setItem('flutter.perfil_escolhido', JSON.stringify(pf)); localStorage.setItem('flutter.tema_escuro', 'false'); }, perfil);
+  await p.evaluate((pf) => { localStorage.setItem('flutter.perfil_escolhido', JSON.stringify(pf)); localStorage.setItem('flutter.tema_escuro_v2', 'false'); }, perfil);
   await p.reload({ waitUntil: 'networkidle2' });
   await escondeAviso(p);
   await espera(6000);
@@ -791,7 +791,8 @@ try {
   confere('Cliente: marca o aviso como lido', a2v.data().avisoCliente === false);
   await foto(p, 'cliente-inicio');
   confere('Cliente: início mostra os preços dos serviços para agendar', await tem(p, /R\$\s?\d/));
-  confere('Cliente: barra de menus visível já na lista de barbearias, sem a aba Atendimento', await tem(p, /Horários/) && await tem(p, /Pacotes/) && !(await tem(p, /^Atendimento$/, 1)));
+  confere('Cliente: barra de menus visível já na lista de barbearias, sem a aba Atendimento', await tem(p, /^Agendamentos$/) && await tem(p, /^Buscar$/) && await tem(p, /Pacotes/) && !(await tem(p, /^Atendimento$/, 1)));
+  confere('Cliente: Início no estilo BarberBills (saudação, destaque e atalhos)', await tem(p, /O que você deseja agendar hoje/, 4) && await tem(p, /Corte, Barba/, 3) && await tem(p, /^Acabamento$/, 3));
   confere('Cliente: menu tem "Pacotes" (pacotes ativos e créditos)', await tem(p, /^Pacotes$/, 3));
   confere('Cliente: mostra se a barbearia está "Aberto agora" ou "Fechado agora"', await tem(p, /Aberto agora|Fechado agora/, 4));
   if (await toque(p, 'Ver barbearia', { exato: true, espera: 4000 })) {
@@ -978,7 +979,7 @@ try {
   await toque(p, 'Ok', { exato: true, espera: 1500 });
   await toque(p, 'Barbearia Teste', { espera: 4000 });
   await toque(p, 'Ok', { exato: true, espera: 1500 });
-  await toque(p, 'Horários', { exato: true, ultimo: true, espera: 3000 });
+  await toque(p, 'Agendamentos', { exato: true, ultimo: true, espera: 3000 });
   await espera(4000);
   confere('Pagamento desligado: cliente NÃO vê "Pagar agora"', !(await tem(p, /Pagar agora/, 3)));
   await foto(p, 'cliente-sem-pagar-agora');

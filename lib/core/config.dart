@@ -48,8 +48,8 @@ final versaoCores = ValueNotifier<int>(0);
 
 /// Combinações prontas (destaque + secundária).
 const esquemasCores = <(String, Color, Color)>[
-  ('Turquesa e oceano (padrão)', Color(0xFF14B8A6), Color(0xFF0E2A33)),
-  ('Preto e vermelho BarberBills', Color(0xFFC62828), Color(0xFF141416)),
+  ('Preto e vermelho BarberBills (padrão)', Color(0xFFE0161E), Color(0xFF111113)),
+  ('Turquesa e oceano', Color(0xFF14B8A6), Color(0xFF0E2A33)),
   ('Vermelho e azul BarberBills', Color(0xFFE3000F), Color(0xFF0A2156)),
   ('Dourado e preto', Color(0xFFF5B014), Color(0xFF16130C)),
   ('Azul e grafite', Color(0xFF2F80ED), Color(0xFF1C2430)),
@@ -78,11 +78,11 @@ double _mescla(double claro, double escuro) {
   return m == 0 ? 0 : (_esc ? escuro : claro) * m;
 }
 
-Color get _fundoBase => _esc ? const Color(0xFF0E0E10) : const Color(0xFFF6F6F7);
+Color get _fundoBase => _esc ? const Color(0xFF0B0B0D) : const Color(0xFFF6F6F7);
 Color get fundoApp => misturar(_fundoBase, corSecundaria, _mescla(.035, .09));
-Color get superficie => misturar(_esc ? const Color(0xFF1A1A1E) : Colors.white, corSecundaria, _mescla(.012, .07));
-Color get superficie2 => misturar(_esc ? const Color(0xFF24242A) : const Color(0xFFF0F0F2), corSecundaria, _mescla(.05, .10));
-Color get linhaCor => misturar(_esc ? const Color(0xFF2E2E36) : const Color(0xFFE4E4E7), corSecundaria, _mescla(.06, .10));
+Color get superficie => misturar(_esc ? const Color(0xFF17171A) : Colors.white, corSecundaria, _mescla(.012, .07));
+Color get superficie2 => misturar(_esc ? const Color(0xFF222226) : const Color(0xFFF0F0F2), corSecundaria, _mescla(.05, .10));
+Color get linhaCor => misturar(_esc ? const Color(0xFF2C2C32) : const Color(0xFFE4E4E7), corSecundaria, _mescla(.06, .10));
 Color get textoApp => _esc ? const Color(0xFFF4F4F5) : const Color(0xFF18181B);
 Color get textoSuave => _esc ? const Color(0xFFA1A1AA) : const Color(0xFF6B6B76);
 Color get textoMedio => _esc ? const Color(0xFFD4D4D8) : const Color(0xFF3F3F46);
@@ -92,16 +92,16 @@ Color get tintAmarelo => _esc ? const Color(0xFF3A2D10) : const Color(0xFFFFF4D6
 Color get tintRoxo => _esc ? const Color(0xFF2E1A35) : const Color(0xFFF3E8FA);
 Color get tintAzul => _esc ? const Color(0xFF14263D) : const Color(0xFFE8F0FB);
 Color get tintCiano => _esc ? const Color(0xFF10302D) : const Color(0xFFE3F5F3);
-/// Cor de destaque (botões, seleção): turquesa por padrão ou a que a pessoa escolheu.
-Color get dourado => coresUsuario.value?.destaque ?? const Color(0xFF14B8A6);
+/// Cor de destaque (botões, seleção): vermelho BarberBills por padrão ou a que a pessoa escolheu.
+Color get dourado => coresUsuario.value?.destaque ?? const Color(0xFFE0161E);
 
 /// Cor secundária (menu lateral, cabeçalhos e cartões escuros).
-Color get corSecundaria => coresUsuario.value?.secundaria ?? const Color(0xFF0E2A33);
+Color get corSecundaria => coresUsuario.value?.secundaria ?? const Color(0xFF111113);
 
 /// Destaque em texto: no claro, escurece até ter contraste com o fundo branco; no escuro, clareia se precisar.
 Color get douradoTexto {
   final c = dourado;
-  if (coresUsuario.value == null) return _esc ? const Color(0xFF2DD4BF) : const Color(0xFF0D7C70);
+  if (coresUsuario.value == null) return _esc ? const Color(0xFFFF4A50) : const Color(0xFFC0101A);
   var t = c;
   if (_esc) {
     for (var i = 0; i < 6 && t.computeLuminance() < .25; i++) {
@@ -119,19 +119,20 @@ Color get douradoTexto {
 Color get corSobreAcao => dourado.computeLuminance() > .40 ? const Color(0xFF111111) : Colors.white;
 
 /// Fundo do menu lateral (computador/tablet): a secundária bem escura.
-Color get corMenuLateral => coresUsuario.value == null ? const Color(0xFF0A1F26) : misturar(corSecundaria, Colors.black, .35);
+Color get corMenuLateral => coresUsuario.value == null ? const Color(0xFF0A0A0C) : misturar(corSecundaria, Colors.black, .35);
 List<Color> get gradEscuro => coresUsuario.value == null
-    ? const [Color(0xFF12404B), Color(0xFF08191F)]
+    ? const [Color(0xFF1C1C20), Color(0xFF0A0A0C)]
     : [misturar(corSecundaria, dourado, .12), misturar(corSecundaria, Colors.black, .45)];
 /// Fundo das telas de entrada (abertura, perfis, login): segue o tema.
 List<Color> get gradMarca => _esc
     ? gradEscuro
-    : (coresUsuario.value == null ? const [Color(0xFFE3F6F3), Color(0xFFF6F7F7)] : [misturar(Colors.white, dourado, .12), fundoApp]);
+    : (coresUsuario.value == null ? const [Color(0xFFFCEDED), Color(0xFFF6F6F7)] : [misturar(Colors.white, dourado, .12), fundoApp]);
 
 // Cor de destaque de cada barbearia (escolha em Menu › Empresa). O fundo é sempre escuro.
 const temasCor = <String, TemaCor>{
-  'azul': TemaCor('Turquesa e oceano (padrão)', Color(0xFF14B8A6), Color(0xFF0D7C70), Color(0xFF12404B), Color(0xFF08191F)),
-  'pretovermelho': TemaCor('Preto e vermelho', Color(0xFFC62828), Color(0xFF9A1B1B), Color(0xFF2A2A2E), Color(0xFF111113)),
+  'azul': TemaCor('Preto e vermelho (padrão)', Color(0xFFE0161E), Color(0xFFA80F15), Color(0xFF1C1C20), Color(0xFF0A0A0C)),
+  'pretovermelho': TemaCor('Preto e vermelho', Color(0xFFE0161E), Color(0xFFA80F15), Color(0xFF1C1C20), Color(0xFF0A0A0C)),
+  'turquesa': TemaCor('Turquesa e oceano', Color(0xFF14B8A6), Color(0xFF0D7C70), Color(0xFF12404B), Color(0xFF08191F)),
   'marca': TemaCor('Vermelho e azul', Color(0xFFE3000F), Color(0xFFA8000B), Color(0xFF0E2A6E), Color(0xFF06112E)),
   'dourado': TemaCor('Dourado', Color(0xFFF5B014), Color(0xFFB8820A), Color(0xFF2A2212), Color(0xFF16130C)),
   'preto': TemaCor('Champanhe', Color(0xFFD9B26A), Color(0xFF9C7C42), Color(0xFF29231A), Color(0xFF15120E)),
@@ -357,7 +358,7 @@ class AppConfig {
       iaUsoMesRef: ((m['iaUso'] is Map ? m['iaUso']['mes'] : null) ?? '').toString(),
       iaUsoQtd: ((m['iaUso'] is Map ? m['iaUso']['n'] : null) as num? ?? 0).toInt(),
       tema: temasCor.containsKey(str(m['tema'])) ? str(m['tema']) : 'azul',
-      coresApp: m['coresApp'] is Map && (m['coresApp'] as Map)['v'] == 4 && (m['coresApp'] as Map)['d'] is num && (m['coresApp'] as Map)['s'] is num
+      coresApp: m['coresApp'] is Map && (m['coresApp'] as Map)['v'] == 5 && (m['coresApp'] as Map)['d'] is num && (m['coresApp'] as Map)['s'] is num
           ? CoresUsuario(Color(((m['coresApp'] as Map)['d'] as num).toInt()), Color(((m['coresApp'] as Map)['s'] as num).toInt()),
               (((m['coresApp'] as Map)['m'] ?? 1) as num).toInt())
           : null,
@@ -459,7 +460,7 @@ class _BarbeariaScopeState extends State<BarbeariaScope> {
   }
 }
 
-/// Visual único: oceano com destaque turquesa (padrão do BarberBills).
+/// Visual único: preto com destaque vermelho (padrão do BarberBills), escuro por padrão.
 ThemeData temaBarber() {
   final scheme = ColorScheme.fromSeed(seedColor: azulMarinho, brightness: _esc ? Brightness.dark : Brightness.light).copyWith(
     primary: azulMarinho,
@@ -513,33 +514,34 @@ ThemeData temaBarber() {
         foregroundColor: corSobreAcao,
         disabledBackgroundColor: superficie2,
         disabledForegroundColor: textoSuave,
-        minimumSize: const Size(48, 50),
-        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        minimumSize: const Size(48, 52),
+        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+        shape: const StadiumBorder(),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        foregroundColor: _esc ? azulMarinho : douradoTexto,
-        side: BorderSide(color: linhaCor),
+        foregroundColor: _esc ? textoApp : douradoTexto,
+        side: BorderSide(color: _esc ? textoSuave : linhaCor, width: 1.2),
         minimumSize: const Size(48, 50),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        shape: const StadiumBorder(),
       ),
     ),
-    textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: _esc ? azulMarinho : douradoTexto)),
+    textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: douradoTexto)),
     chipTheme: ChipThemeData(
       backgroundColor: superficie2,
       selectedColor: azulMarinho,
       side: BorderSide(color: linhaCor),
       labelStyle: TextStyle(color: textoApp),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      shape: const StadiumBorder(),
     ),
     navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: superficie,
-      indicatorColor: azulMarinho.withAlpha(40),
-      iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(color: s.contains(WidgetState.selected) ? (_esc ? azulMarinho : douradoTexto) : textoSuave)),
+      backgroundColor: _esc ? const Color(0xFF0E0E10) : superficie,
+      indicatorColor: Colors.transparent,
+      height: 66,
+      iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(color: s.contains(WidgetState.selected) ? douradoTexto : textoSuave, size: 25)),
       labelTextStyle: WidgetStateProperty.resolveWith((s) => TextStyle(
-          fontSize: 12, color: s.contains(WidgetState.selected) ? (_esc ? azulMarinho : douradoTexto) : textoSuave, fontWeight: FontWeight.w600)),
+          fontSize: 11.5, color: s.contains(WidgetState.selected) ? douradoTexto : textoSuave, fontWeight: s.contains(WidgetState.selected) ? FontWeight.w800 : FontWeight.w600)),
     ),
     dialogTheme: DialogThemeData(backgroundColor: superficie, surfaceTintColor: superficie),
     bottomSheetTheme: BottomSheetThemeData(backgroundColor: superficie, surfaceTintColor: superficie),
@@ -550,7 +552,7 @@ ThemeData temaBarber() {
       trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? azulMarinho : superficie2),
     ),
     floatingActionButtonTheme: FloatingActionButtonThemeData(backgroundColor: azulMarinho, foregroundColor: corSobreAcao, shape: const StadiumBorder()),
-    tabBarTheme: TabBarThemeData(labelColor: _esc ? azulMarinho : douradoTexto, unselectedLabelColor: textoSuave, indicatorColor: azulMarinho, dividerColor: linhaCor),
+    tabBarTheme: TabBarThemeData(labelColor: douradoTexto, unselectedLabelColor: textoSuave, indicatorColor: azulMarinho, dividerColor: linhaCor),
   );
 }
 
