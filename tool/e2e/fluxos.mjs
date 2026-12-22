@@ -1022,6 +1022,11 @@ try {
   await toque(p, 'Agendamentos', { exato: true, ultimo: true, semRolar: true, espera: 4000 });
   confere('Cliente (Agendamentos): mostra só os 5 últimos agendamentos', await tem(p, /Últimos 5 agendamentos/i, 8));
   await foto(p, 'cliente-ultimos-5');
+  if (await toque(p, 'Avaliar atendimento', { espera: 2000 })) {
+    await toque(p, '5 estrelas', { exato: true, semRolar: true, espera: 800 });
+    await toque(p, 'Enviar avaliação', { exato: true, semRolar: true, espera: 4000 });
+    confere('Cliente: avalia o atendimento concluído com estrelas', await tem(p, /Sua avaliação/, 8));
+  } else confere('Cliente: botão "Avaliar atendimento" nos concluídos', false);
   await foto(p, 'cliente-inicio-meus-agendamentos');
   await p.close();
 } catch (e) { confere('Início do cliente sem erros', false, e.stack); }

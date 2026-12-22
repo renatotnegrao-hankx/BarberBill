@@ -255,6 +255,23 @@ service cloud.firestore {
       match /pacotes/{id}       { allow read: if logado(); allow write: if donoAtivo(bid); }
       match /profissionais/{id} { allow read: if logado(); allow write: if donoAtivo(bid); }
 
+      // Avaliação do cliente (1 a 5 estrelas), uma por atendimento concluído; não dá para editar.
+      // O id do documento é o id do agendamento. O dono pode apagar uma avaliação abusiva.
+      match /avaliacoes/{agId} {
+        allow read: if logado();
+        allow create: if logado()
+          && request.resource.data.keys().hasOnly(['clienteUid', 'clienteNome', 'profissionalId', 'nota', 'comentario', 'criadoEm'])
+          && request.resource.data.clienteUid == request.auth.uid
+          && request.resource.data.nota is int && request.resource.data.nota >= 1 && request.resource.data.nota <= 5
+          && (!('comentario' in request.resource.data) || (request.resource.data.comentario is string && request.resource.data.comentario.size() <= 300))
+          && request.resource.data.clienteNome is string && request.resource.data.clienteNome.size() <= 80
+          && request.resource.data.criadoEm == request.time
+          && get(/databases/$(database)/documents/barbearias/$(bid)/agendamentos/$(agId)).data.clienteUid == request.auth.uid
+          && get(/databases/$(database)/documents/barbearias/$(bid)/agendamentos/$(agId)).data.status == 'concluido'
+          && get(/databases/$(database)/documents/barbearias/$(bid)/agendamentos/$(agId)).data.profissionalId == request.resource.data.profissionalId;
+        allow delete: if souDono(bid);
+      }
+
       match /agendamentos/{id} {
         allow read: if souDono(bid) || (logado() && resource.data.clienteUid == request.auth.uid)
                     || souProf(bid, resource.data.profissionalId);

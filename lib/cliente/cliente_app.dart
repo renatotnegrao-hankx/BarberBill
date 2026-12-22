@@ -22,6 +22,7 @@ import '../core/seletor_horario.dart';
 import '../core/util.dart';
 import '../core/widgets.dart';
 import 'visual_cliente.dart';
+import '../core/avaliacoes.dart';
 
 /// Marca a barbearia como favorita (ou tira dos favoritos) e avisa a barbearia
 /// (ela passa a ver o cliente em "Clientes").
@@ -420,7 +421,9 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(b.nome, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16.5)),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 3),
+                  NotaDaBarbearia(bid: b.id),
+                  const SizedBox(height: 3),
                   if (km != null || b.endereco.isNotEmpty)
                     Row(children: [
                       Icon(Icons.location_on_outlined, size: 15, color: douradoTexto),
@@ -808,7 +811,10 @@ class _InicioState extends State<_Inicio> {
                 contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                 leading: AvatarProf(p.data(), raio: 26),
                 title: Text(str(p.data()['nome']), style: const TextStyle(fontWeight: FontWeight.w800)),
-                subtitle: const Text('Toque para agendar com este profissional'),
+                subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  NotaDaBarbearia(bid: ConfigScope.of(c).id, profId: p.id),
+                  Text(str(p.data()['especialidade']).isEmpty ? 'Toque para agendar com este profissional' : str(p.data()['especialidade'])),
+                ]),
                 trailing: Icon(Icons.chevron_right, color: textoSuave),
                 onTap: () => widget.irPara(1),
               ),
@@ -845,6 +851,10 @@ class _InicioState extends State<_Inicio> {
         child: ListView(padding: const EdgeInsets.only(bottom: 16), children: [
           const CapaPerfil(),
           AvisosRespostas(uid: uid),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+            child: NotaDaBarbearia(bid: cfg.id, tamanho: 15, comPalavra: true),
+          ),
           VitrinePacotes(uid: uid, nome: widget.nome),
           _abas(),
           if (_aba == 1) _profissionais(),
@@ -1122,10 +1132,16 @@ class _AgendarState extends State<_Agendar> {
                       AvatarProf(p.data(), raio: 30, destaque: sel),
                       const SizedBox(width: 14),
                       Expanded(
-                        child: Text(str(p.data()['nome']),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: sel ? cor : textoApp)),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(str(p.data()['nome']),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: sel ? cor : textoApp)),
+                          NotaDaBarbearia(bid: cfg.id, profId: p.id),
+                          if (str(p.data()['especialidade']).isNotEmpty)
+                            Text(str(p.data()['especialidade']),
+                                maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: textoSuave, fontSize: 12.5)),
+                        ]),
                       ),
                       Icon(sel ? Icons.radio_button_checked : Icons.radio_button_off, color: sel ? cor : textoSuave, size: 26),
                     ]),
@@ -1650,6 +1666,29 @@ class _HistoricoClientePageState extends State<HistoricoClientePage> {
   String get uid => widget.uid;
   Map<String, String> get barbearias => widget.barbearias;
   late final Future<List<(String, Map<String, dynamic>)>> _futuro = _carregar();
+  final _notas = <String, int>{}; // agendamentoId → nota que o cliente já deu
+
+  Future<void> _avaliar(String bid, Map<String, dynamic> m) async {
+    final id = str(m['_id']);
+    final r = await pedirAvaliacao(context, '${str(m['servicoNome'])} com ${str(m['profissionalNome'])} · ${barbearias[bid] ?? ''}');
+    if (r == null || !mounted) return;
+    try {
+      await Avaliacoes.enviar(
+        bid: bid,
+        agendamentoId: id,
+        uid: uid,
+        clienteNome: str(auth.currentUser?.displayName),
+        profissionalId: str(m['profissionalId']),
+        nota: r.$1,
+        comentario: r.$2,
+      );
+      if (!mounted) return;
+      setState(() => _notas[id] = r.$1);
+      aviso(context, 'Obrigado pela avaliação!');
+    } catch (e) {
+      if (mounted) aviso(context, 'Não foi possível enviar a avaliação: $e');
+    }
+  }
 
   Future<List<(String, Map<String, dynamic>)>> _carregar() async {
     final out = <(String, Map<String, dynamic>)>[];
@@ -1657,8 +1696,9 @@ class _HistoricoClientePageState extends State<HistoricoClientePage> {
       try {
         final q = await db.collection('barbearias').doc(bid).collection('agendamentos').where('clienteUid', isEqualTo: uid).get();
         for (final d in q.docs) {
-          out.add((bid, d.data()));
+          out.add((bid, {...d.data(), '_id': d.id}));
         }
+        _notas.addAll(await Avaliacoes.minhas(bid, uid));
       } catch (_) {}
     }));
     out.sort((a, b) => (toDate(b.$2['data']) ?? DateTime(2000)).compareTo(toDate(a.$2['data']) ?? DateTime(2000)));
@@ -1687,12 +1727,34 @@ class _HistoricoClientePageState extends State<HistoricoClientePage> {
                   ? (aguardandoResposta(m, agora) ? 'Aguardando confirmação' : 'Confirmado', douradoTexto)
                   : ('Não concluído', textoSuave),
             };
+            final concluido = str(m['status']) == 'concluido';
+            final minhaNota = _notas[str(m['_id'])];
             return Card(
-              child: ListTile(
-                title: Text('${fmtData(quando)} às ${fmtHora(quando)} · ${barbearias[e.$1] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w700)),
-                subtitle: Text('${str(m['servicoNome'])} com ${str(m['profissionalNome'])}'),
-                trailing: Text(st.$1, style: TextStyle(color: st.$2, fontWeight: FontWeight.w700, fontSize: 12)),
-              ),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                ListTile(
+                  title: Text('${fmtData(quando)} às ${fmtHora(quando)} · ${barbearias[e.$1] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text('${str(m['servicoNome'])} com ${str(m['profissionalNome'])}'),
+                  trailing: Text(st.$1, style: TextStyle(color: st.$2, fontWeight: FontWeight.w700, fontSize: 12)),
+                ),
+                if (concluido)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                    child: minhaNota != null
+                        ? Row(children: [
+                            Text('Sua avaliação: ', style: TextStyle(color: textoSuave, fontSize: 12.5)),
+                            for (var i = 1; i <= 5; i++)
+                              Icon(i <= minhaNota ? Icons.star_rounded : Icons.star_outline_rounded, size: 18, color: const Color(0xFFFFB020)),
+                          ])
+                        : Align(
+                            alignment: Alignment.centerLeft,
+                            child: OutlinedButton.icon(
+                              onPressed: () => _avaliar(e.$1, m),
+                              icon: const Icon(Icons.star_outline_rounded, size: 18),
+                              label: const Text('Avaliar atendimento'),
+                            ),
+                          ),
+                  ),
+              ]),
             );
           }
 

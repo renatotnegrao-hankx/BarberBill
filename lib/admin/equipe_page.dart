@@ -83,6 +83,7 @@ class _Profissionais extends StatelessWidget {
     final m = d?.data() ?? {};
     final nome = TextEditingController(text: str(m['nome']));
     final tel = TextEditingController(text: str(m['telefone']));
+    final espec = TextEditingController(text: str(m['especialidade']));
     final doc = TextEditingController(text: str(m['documento']));
     final pix = TextEditingController(text: str(m['pix']));
     final pct = TextEditingController(text: m['comissaoPct'] == null ? '50' : fmtNum(toDouble(m['comissaoPct'])));
@@ -131,6 +132,12 @@ class _Profissionais extends StatelessWidget {
               espaco,
               TextField(controller: nome, textCapitalization: TextCapitalization.words, decoration: rotulo('Nome')),
               espaco,
+              TextField(
+                controller: espec,
+                textCapitalization: TextCapitalization.sentences,
+                maxLength: 40,
+                decoration: rotulo('Especialidade (aparece para o cliente)').copyWith(hintText: 'Ex.: Especialista em corte, Degradê e barboterapia'),
+              ),
               TextField(controller: tel, keyboardType: TextInputType.phone, decoration: rotulo('Telefone')),
               espaco,
               TextField(controller: doc, decoration: rotulo('CPF / CNPJ (MEI)')),
@@ -177,6 +184,7 @@ class _Profissionais extends StatelessWidget {
     if (ok != true || nome.text.trim().isEmpty) return;
     final dados = {
       'nome': nome.text.trim(),
+      'especialidade': espec.text.trim(),
       'telefone': tel.text.trim(),
       'documento': doc.text.trim(),
       'pix': pix.text.trim(),

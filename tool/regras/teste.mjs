@@ -424,6 +424,21 @@ await caso('Cliente cancela o próprio pedido ainda não pago', async () => {
 });
 await caso('Cliente NÃO mexe no saldo do pacote', () => assertFails(updateDoc(doc(cli2, 'barbearias/B1/pacotes_vendidos/os_OSP_1'), { creditosUsados: 0 })));
 
+// ---------- avaliações ----------
+await env.withSecurityRulesDisabled(async (c) => {
+  const f = c.firestore();
+  await setDoc(doc(f, 'barbearias/B1/agendamentos/AV1'), { data: ts(agora - D), fim: ts(agora - D + 30 * 60e3), tipo: 'atendimento', status: 'concluido', clienteUid: 'u_c1', profissionalId: 'P1' });
+  await setDoc(doc(f, 'barbearias/B1/agendamentos/AV2'), { data: ts(agora + D), fim: ts(agora + D + 30 * 60e3), tipo: 'atendimento', status: 'agendado', clienteUid: 'u_c1', profissionalId: 'P1' });
+});
+const nota = (n, extra = {}) => ({ clienteUid: 'u_c1', clienteNome: 'Cli', profissionalId: 'P1', nota: n, criadoEm: serverTimestamp(), ...extra });
+await caso('Cliente avalia atendimento concluído (5 estrelas)', () => assertSucceeds(setDoc(doc(cli1, 'barbearias/B1/avaliacoes/AV1'), nota(5, { comentario: 'Ótimo' }))));
+await caso('Cliente NÃO muda a avaliação depois', () => assertFails(setDoc(doc(cli1, 'barbearias/B1/avaliacoes/AV1'), nota(1))));
+await caso('Cliente NÃO avalia atendimento que ainda não aconteceu', () => assertFails(setDoc(doc(cli1, 'barbearias/B1/avaliacoes/AV2'), nota(5))));
+await caso('Outro cliente NÃO avalia atendimento que não é dele', () => assertFails(setDoc(doc(cli2, 'barbearias/B1/avaliacoes/AV2'), { ...nota(5), clienteUid: 'u_c2' })));
+await caso('Nota fora de 1 a 5 é recusada', () => assertFails(setDoc(doc(cli1, 'barbearias/B1/avaliacoes/A1'), nota(6))));
+await caso('Qualquer cliente logado lê as avaliações', () => assertSucceeds(getDoc(doc(cli2, 'barbearias/B1/avaliacoes/AV1'))));
+await caso('Dono apaga avaliação abusiva', () => assertSucceeds(deleteDoc(doc(dono, 'barbearias/B1/avaliacoes/AV1'))));
+
 console.log(`\nRESULTADO: ${ok} aprovados, ${falhou} reprovados`);
 await env.cleanup();
 process.exit(falhou ? 1 : 0);
