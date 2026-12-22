@@ -446,7 +446,7 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
         Padding(
           padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
           child: Row(children: [
-            TextButton.icon(onPressed: () => widget.aoAbrir(b.id, {'aba': 1}), icon: const Icon(Icons.calendar_month, size: 18), label: const Text('Agendar')),
+            TextButton.icon(onPressed: () => widget.aoAbrir(b.id, {'aba': 1}), icon: const Icon(Icons.calendar_month, size: 18), label: const Text('Agendar aqui')),
             if (b.lat != null || b.endereco.isNotEmpty)
               TextButton.icon(
                 onPressed: () => abrirRota(lat: b.lat, lng: b.lng, endereco: b.endereco),
