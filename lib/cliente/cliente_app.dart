@@ -528,11 +528,21 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
                 ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
                 : const Icon(Icons.near_me, size: 18),
             label: const Text('Perto de mim'),
+            showCheckmark: false,
+            selectedColor: dourado,
+            labelStyle: TextStyle(color: _pos != null ? corSobreAcao : textoApp, fontWeight: FontWeight.w700),
             selected: _pos != null,
             onSelected: _buscandoPos ? null : _pertoDeMim,
           ),
           const SizedBox(width: 8),
-          FilterChip(label: const Text('Abertas hoje'), selected: _abertasHoje, onSelected: (v) => setState(() => _abertasHoje = v)),
+          FilterChip(
+            label: const Text('Abertas hoje'),
+            showCheckmark: false,
+            selectedColor: dourado,
+            labelStyle: TextStyle(color: _abertasHoje ? corSobreAcao : textoApp, fontWeight: FontWeight.w700),
+            selected: _abertasHoje,
+            onSelected: (v) => setState(() => _abertasHoje = v),
+          ),
           if (_pos != null)
             for (final r in const [2.0, 5.0, 10.0, 25.0, 100.0]) ...[
               const SizedBox(width: 8),
@@ -738,26 +748,128 @@ class _ClienteShellState extends State<ClienteShell> {
   }
 }
 
-class _Inicio extends StatelessWidget {
+/// Página da barbearia no estilo BarberBills: capa, abas Serviços / Profissionais / Sobre
+/// e o botão vermelho "Agendar serviço" sempre à mão embaixo.
+class _Inicio extends StatefulWidget {
   final ValueChanged<int> irPara;
   final ValueChanged<String> agendarServico;
   final String uid;
   final String nome;
   const _Inicio({required this.irPara, required this.agendarServico, required this.uid, required this.nome});
+  @override
+  State<_Inicio> createState() => _InicioState();
+}
+
+class _InicioState extends State<_Inicio> {
+  int _aba = 0; // 0 serviços, 1 profissionais, 2 sobre
+
+  Widget _abas() {
+    Widget aba(int i, String t) {
+      final sel = _aba == i;
+      return Expanded(
+        child: Semantics(
+          button: true,
+          selected: sel,
+          label: t,
+          excludeSemantics: true,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(30),
+            onTap: () => setState(() => _aba = i),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 160),
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: sel ? dourado : Colors.transparent, borderRadius: BorderRadius.circular(30)),
+              child: Text(t, style: TextStyle(color: sel ? corSobreAcao : textoMedio, fontWeight: sel ? FontWeight.w800 : FontWeight.w600)),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
+      child: Container(
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(color: superficie, borderRadius: BorderRadius.circular(30), border: Border.all(color: linhaCor)),
+        child: Row(children: [aba(0, 'Serviços'), aba(1, 'Profissionais'), aba(2, 'Sobre')]),
+      ),
+    );
+  }
+
+  Widget _profissionais() => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: col('profissionais').orderBy('nome').snapshots(),
+        builder: (c, s) {
+          final profs = (s.data?.docs ?? <Doc>[]).where((d) => d.data()['ativo'] != false).toList();
+          if (s.hasData && profs.isEmpty) return const Vazio('Nenhum profissional cadastrado ainda.', icone: Icons.content_cut);
+          return Column(children: [
+            for (final p in profs)
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                leading: AvatarProf(p.data(), raio: 26),
+                title: Text(str(p.data()['nome']), style: const TextStyle(fontWeight: FontWeight.w800)),
+                subtitle: const Text('Toque para agendar com este profissional'),
+                trailing: Icon(Icons.chevron_right, color: textoSuave),
+                onTap: () => widget.irPara(1),
+              ),
+          ]);
+        },
+      );
+
+  Widget _sobre(AppConfig cfg) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          SeloAberto(cfg: cfg),
+          const SizedBox(height: 12),
+          if (cfg.endereco.isNotEmpty)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.location_on_outlined, color: douradoTexto),
+              title: Text(cfg.endereco),
+              trailing: TextButton(
+                onPressed: () => abrirRota(lat: cfg.lat, lng: cfg.lng, endereco: cfg.endereco),
+                child: const Text('Como chegar'),
+              ),
+            ),
+          if (cfg.telefone.isNotEmpty)
+            ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.phone_outlined, color: douradoTexto), title: Text(cfg.telefone)),
+        ]),
+      );
 
   @override
   Widget build(BuildContext context) {
-    return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
-      const CapaPerfil(),
-      AvisosRespostas(uid: uid),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          FilledButton.icon(onPressed: () => irPara(1), icon: const Icon(Icons.calendar_month), label: const Text('Agendar serviço')),
+    final cfg = ConfigScope.of(context);
+    final uid = widget.uid;
+    return Column(children: [
+      Expanded(
+        child: ListView(padding: const EdgeInsets.only(bottom: 16), children: [
+          const CapaPerfil(),
+          AvisosRespostas(uid: uid),
+          VitrinePacotes(uid: uid, nome: widget.nome),
+          _abas(),
+          if (_aba == 1) _profissionais(),
+          if (_aba == 2) _sobre(cfg),
+          if (_aba == 0) ..._servicos(),
         ]),
       ),
-      VitrinePacotes(uid: uid, nome: nome),
-      const Secao('Serviços — toque para agendar'),
+      SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+          child: SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+                onPressed: () => widget.irPara(1), icon: const Icon(Icons.calendar_month), label: const Text('Agendar serviço')),
+          ),
+        ),
+      ),
+    ]);
+  }
+
+  List<Widget> _servicos() {
+    final uid = widget.uid;
+    final agendarServico = widget.agendarServico;
+    return [
       StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         // créditos de pacote do cliente: o serviço aparece com o preço normal e o aviso de que o pacote cobre
         stream: PacotesService.vendas.where('clienteUid', isEqualTo: uid).snapshots(),
@@ -808,7 +920,7 @@ class _Inicio extends StatelessWidget {
       );
         },
       ),
-    ]);
+    ];
   }
 }
 
@@ -983,60 +1095,46 @@ class _AgendarState extends State<_Agendar> {
   }
 
   /// Barbeiros em cartões com foto grande, quantos couberem por linha.
-  Widget _barbeiros(List<Doc> profs, AppConfig cfg) => LayoutBuilder(builder: (context, cx) {
-        final porLinha = (cx.maxWidth / 128).floor().clamp(3, 6);
-        final w = (cx.maxWidth - 10 * (porLinha - 1)) / porLinha;
-        final raio = (w * 0.30).clamp(26.0, 46.0);
-        return Wrap(spacing: 10, runSpacing: 10, children: [
-          for (final p in profs)
-            SizedBox(
-              width: w,
-              child: Builder(builder: (context) {
-                final sel = _prof?.id == p.id;
-                final cor = azulMarinho;
-                return Material(
-                  color: sel ? cor.withAlpha(26) : superficie,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    side: BorderSide(color: sel ? cor : linhaCor, width: sel ? 2 : 1),
-                  ),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(16),
-                    onTap: () => setState(() {
-                      _prof = p;
-                      _hora = null;
-                      _ajustarDia(cfg);
-                    }),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(6, 12, 6, 10),
-                      child: Column(children: [
-                        Stack(clipBehavior: Clip.none, children: [
-                          AvatarProf(p.data(), raio: raio, destaque: sel),
-                          if (sel)
-                            Positioned(
-                              right: -2,
-                              bottom: -2,
-                              child: Container(
-                                padding: const EdgeInsets.all(2),
-                                decoration: BoxDecoration(color: cor, shape: BoxShape.circle, border: Border.all(color: superficie, width: 2)),
-                                child: Icon(Icons.check, size: 15, color: corSobreAcao),
-                              ),
-                            ),
-                        ]),
-                        const SizedBox(height: 8),
-                        Text(str(p.data()['nome']),
+  /// "Selecionar profissional": lista com foto, nome e marcador (o escolhido fica em destaque).
+  Widget _barbeiros(List<Doc> profs, AppConfig cfg) => Column(children: [
+        for (final p in profs)
+          Builder(builder: (context) {
+            final sel = _prof?.id == p.id;
+            final cor = azulMarinho;
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Material(
+                color: sel ? cor.withAlpha(26) : superficie,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  side: BorderSide(color: sel ? cor : linhaCor, width: sel ? 2 : 1),
+                ),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: () => setState(() {
+                    _prof = p;
+                    _hora = null;
+                    _ajustarDia(cfg);
+                  }),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                    child: Row(children: [
+                      AvatarProf(p.data(), raio: 30, destaque: sel),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Text(str(p.data()['nome']),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(fontWeight: FontWeight.w800, color: sel ? cor : textoApp)),
-                      ]),
-                    ),
+                            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: sel ? cor : textoApp)),
+                      ),
+                      Icon(sel ? Icons.radio_button_checked : Icons.radio_button_off, color: sel ? cor : textoSuave, size: 26),
+                    ]),
                   ),
-                );
-              }),
-            ),
-        ]);
-      });
+                ),
+              ),
+            );
+          }),
+      ]);
 
   /// Calendário do mês inteiro; dias sem atendimento ficam apagados.
   Widget _calendario(AppConfig cfg) {

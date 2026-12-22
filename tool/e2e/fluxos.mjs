@@ -796,6 +796,7 @@ try {
   confere('Cliente: menu tem "Pacotes" (pacotes ativos e créditos)', await tem(p, /^Pacotes$/, 3));
   confere('Cliente: mostra se a barbearia está "Aberto agora" ou "Fechado agora"', await tem(p, /Aberto agora|Fechado agora/, 4));
   if (await toque(p, 'Destaque Barbearia Teste', { exato: true, espera: 4000 })) {
+    confere('Barbearia: abas Serviços, Profissionais e Sobre e botão "Agendar serviço"', await tem(p, /^Serviços$/, 6) && await tem(p, /^Profissionais$/, 2) && await tem(p, /^Sobre$/, 2) && await tem(p, /Agendar serviço/, 2));
     confere('Cliente: pacotes à venda em destaque com "Comprar (pagar na barbearia)"', await tem(p, /pacotes à venda/i, 6) && await tem(p, /Comprar \(pagar na barbearia\)/, 2) && await tem(p, /10 cortes/, 2));
     await foto(p, 'cliente-vitrine-pacotes');
   } else confere('Cliente: abre a barbearia pelos destaques', false);
