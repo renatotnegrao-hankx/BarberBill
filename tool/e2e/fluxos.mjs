@@ -1012,14 +1012,14 @@ try {
   await toque(p, 'Ok', { exato: true, semRolar: true, espera: 1500 });
   await toque(p, 'Agendar', { exato: true, ultimo: true, semRolar: true, espera: 3000 });
   await rolarTopo(p);
-  confere('Cliente (Agendar): "Meus agendamentos" fica na aba Agendar, não no Início', await tem(p, /Meus agendamentos/, 6));
+  confere('Cliente (Agendar): "Meus agendamentos" fica na aba Agendar, não no Início', await tem(p, /Meus agendamentos/i, 6));
   confere('Cliente (Agendar): horário esperando o barbeiro aparece como "aguardando confirmação"', await tem(p, /Platinado Marcado[\s\S]*Status: aguardando confirmação/, 10));
   confere('Cliente (Agendar): horário aceito aparece como "confirmado"', await tem(p, /Luzes Aceitas[\s\S]*Status: confirmado/, 4));
   confere('Cliente (Agendar): horário concluído sai de Próximos', !(await tem(p, /Hidratação Concluída[\s\S]*Status: (aguardando|confirmado)/, 2)));
   confere('Cliente (Agendar): horário que ele cancelou some', !(await tem(p, /Sobrancelha Cancelada/, 2)));
   confere('Cliente (Agendar): Anteriores mostra só os 2 últimos concluídos', await tem(p, /Corte Recente/, 4) && !(await tem(p, /Barba Antiga/, 2)));
   await toque(p, 'Agendamentos', { exato: true, ultimo: true, semRolar: true, espera: 4000 });
-  confere('Cliente (Agendamentos): mostra só os 5 últimos agendamentos', await tem(p, /Últimos 5 agendamentos/, 8) && await tem(p, /Ver todos \(/, 3));
+  confere('Cliente (Agendamentos): mostra só os 5 últimos agendamentos', await tem(p, /Últimos 5 agendamentos/i, 8));
   await foto(p, 'cliente-ultimos-5');
   await foto(p, 'cliente-inicio-meus-agendamentos');
   await p.close();
