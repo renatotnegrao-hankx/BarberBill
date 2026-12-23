@@ -12,6 +12,9 @@ main{max-width:540px;margin:30px auto;padding:30px 22px;background:#fff;border-r
 h1{font-size:25px;margin:10px 0}p{color:#2B3A4F;line-height:1.6}.i{font-size:56px}
 button{background:#25D366;color:#fff;border:0;border-radius:28px;padding:15px 28px;font-size:17px;font-weight:700;cursor:pointer}
 button:disabled{opacity:.6;cursor:default}ol{text-align:left;color:#2B3A4F;line-height:1.7}
+.op{display:block;width:100%;margin:10px 0;text-align:left;padding:14px 18px;border-radius:14px}
+.op small{display:block;font-weight:500;font-size:13.5px;opacity:.9;margin-top:3px}
+.op.b2{background:#fff;color:#0A1A31;border:2px solid #25D366}
 </style>
 </head>
 <body>
@@ -26,7 +29,10 @@ button:disabled{opacity:.6;cursor:default}ol{text-align:left;color:#2B3A4F;line-
 <li>Informar o número da barbearia e confirmar com o código que chega nele;</li>
 <li>Cadastrar a forma de pagamento das mensagens (cobradas pela Meta, no cartão da barbearia).</li>
 </ol>
-<p><button id="b" disabled>Carregando…</button></p>
+<div id="ops">
+<button class="op" id="b" disabled>Carregando…</button>
+<button class="op b2" id="b2" disabled>Já uso o WhatsApp Business no celular<small>Continua usando o app no celular junto com o atendente (depende de liberação da Meta)</small></button>
+</div>
 </main>
 <script>
 // App "BarberBills" (Kidsbill Tecnologia Ltda) na Meta e a configuração do Cadastro incorporado
@@ -43,6 +49,7 @@ function fim(ok, msg) {
   $('t').textContent = ok ? 'WhatsApp conectado' : 'Não foi possível conectar';
   $('m').textContent = msg + (ok ? ' Volte para o BarberBills: em Empresa › WhatsApp, ligue o atendente inteligente.' : '');
   $('passos').style.display = 'none';
+  $('b2').style.display = 'none';
   $('b').style.display = ok ? 'none' : '';
   $('b').disabled = false; $('b').textContent = 'Tentar de novo';
 }
@@ -73,15 +80,21 @@ window.fbAsyncInit = function () {
   FB.init({ appId: APP_ID, autoLogAppEvents: true, xfbml: false, version: 'v23.0' });
   if (!/^[a-f0-9]{48}$/.test(estado)) return fim(false, 'Abra esta página pelo app: Empresa › WhatsApp › Conectar meu WhatsApp.');
   if (!CONFIG_ID) return fim(false, 'A conexão com o WhatsApp ainda está em preparação.');
-  $('b').disabled = false; $('b').textContent = 'Conectar WhatsApp';
-  $('b').onclick = () => {
+  // Dois caminhos: número novo (sem WhatsApp no celular) ou o número do WhatsApp Business do celular (coexistência)
+  const entrar = (coexistencia) => {
     if ($('b').textContent === 'Tentar de novo') return location.reload();
+    const extras = { setup: {}, sessionInfoVersion: '3' };
+    if (coexistencia) extras.featureType = 'whatsapp_business_app_onboarding';
     FB.login((resp) => {
       if (resp.authResponse && resp.authResponse.code) { codigo = resp.authResponse.code; concluir(); }
       else fim(false, 'Conexão cancelada.');
-    }, { config_id: CONFIG_ID, response_type: 'code', override_default_response_type: true,
-         extras: { setup: {}, featureType: 'whatsapp_business_app_onboarding', sessionInfoVersion: '3' } });
+    }, { config_id: CONFIG_ID, response_type: 'code', override_default_response_type: true, extras });
   };
+  $('b').disabled = false;
+  $('b').innerHTML = 'Usar um número só para o atendimento<small>Chip novo ou número que não está em nenhum WhatsApp (recomendado)</small>';
+  $('b').onclick = () => entrar(false);
+  $('b2').disabled = false;
+  $('b2').onclick = () => entrar(true);
 };
 </script>
 <script async defer crossorigin="anonymous" src="https://connect.facebook.net/pt_BR/sdk.js"></script>
