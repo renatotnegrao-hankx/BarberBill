@@ -411,7 +411,7 @@ try {
   await espera(3000);
   if (await toque(p, 'Menu', { exato: true, ultimo: true, semRolar: true, espera: 2500 })) {
     if (await toque(p, 'Teste grátis:', { espera: 3000 })) {
-      confere('Assinatura: planos Basic, Standard e Premium', await tem(p, /Basic/) && await tem(p, /Standard/) && await tem(p, /Premium/));
+      confere('Assinatura: planos Starter, Pro, Premium e Premium + WhatsApp', await tem(p, /Starter/) && await tem(p, /Pro/) && await tem(p, /Premium/) && await tem(p, /Premium \+ WhatsApp/));
       await foto(p, 'assinatura-planos');
     }
   }
@@ -700,7 +700,7 @@ try {
   await foto(p, 'barbeiro-fechamentos');
   await toque(p, 'Voltar', { exato: true, semRolar: true, espera: 1500 });
   await toque(p, 'Perfil', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
-  confere('Barbeiro: perfil mostra o teste grátis e os planos (R$ 9,90/mês e R$ 89,90/ano)', await tem(p, /Teste grátis: faltam/) && await tem(p, /9,90/, 2) && await tem(p, /89,90/, 2));
+  confere('Área grátis: perfil não mostra plano nem cobrança', !(await tem(p, /Teste grátis: faltam/, 1)) && !(await tem(p, /89,90/, 1)));
   await foto(p, 'barbeiro-perfil-plano');
   // Abrir a agenda de uma barbearia a partir do Perfil (não pode ficar em "Carregando a barbearia")
   await toque(p, 'Abrir agenda', { espera: 8000 });
@@ -715,17 +715,14 @@ try {
   await p.close();
 } catch (e) { confere('Fluxo do barbeiro sem erros', false, e.stack); }
 
-// ================= BARBEIRO: teste grátis acabou = só a tela de assinar =================
+// ================= BARBEIRO: área grátis (sem plano individual) =================
 try {
   const ref = db.doc(`barbeiros/${uBarb}`);
   const antes = (await ref.get()).data();
   await ref.update({ trialInicio: new Date(agora - 3600e3), trialAte: new Date(agora - 60e3) });
   const p = await abrir('barbeiro');
   await entrar(p, 'multi@teste.com');
-  confere('Barbeiro: sem assinatura depois do teste, vê só a tela de assinar', await tem(p, /Seu teste grátis terminou/, 10) && await tem(p, /89,90/) && await tem(p, /9,90/) && !(await tem(p, /Novo agendamento/, 1)));
-  await foto(p, 'barbeiro-assinar');
-  await ref.update({ assinaturaAte: new Date(agora + 30 * D) });
-  confere('Barbeiro: com assinatura ativa, a área volta a abrir sozinha', await tem(p, /Ver agenda|Novo agendamento/, 10));
+  confere('Área grátis: continua abrindo depois dos 15 dias, sem assinatura', await tem(p, /Ver agenda|Novo agendamento/, 10) && !(await tem(p, /Seu teste grátis terminou/, 1)));
   await p.close();
   await ref.set(antes);
 } catch (e) { confere('Barbeiro: tela de assinar sem erros', false, e.stack); }

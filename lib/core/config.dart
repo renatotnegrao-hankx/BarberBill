@@ -560,9 +560,8 @@ ThemeData temaBarber() {
 /// Para religar no futuro, basta trocar para true e gerar uma nova versão.
 const pagamentoAppAtivo = false;
 
-/// WhatsApp da barbearia + atendente inteligente (Empresa). Liga quando o app da Meta estiver configurado
-/// (chaves no servidor com tool/whatsapp/configurar.sh e a página site/whatsapp.html com o ID da configuração).
-const whatsappAtivo = false;
+/// WhatsApp da barbearia + atendente inteligente (Empresa › WhatsApp da barbearia). À venda desde 23/12/2026.
+const whatsappAtivo = true;
 
 extension PagamentoAppConfig on AppConfig {
   /// A barbearia recebe pagamento antecipado pelo app agora?

@@ -111,3 +111,32 @@ class _ConfigWhatsappState extends State<ConfigWhatsapp> {
     );
   }
 }
+
+/// Aviso para quem não tem o plano com WhatsApp.
+class WhatsappSoPremium extends StatelessWidget {
+  const WhatsappSoPremium({super.key});
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Icon(Icons.lock_outline, color: Color(0xFF25D366)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('WhatsApp da barbearia e atendente inteligente', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+              const SizedBox(height: 4),
+              Text(
+                'Disponível na assinatura Premium + WhatsApp: conecte o número da barbearia e deixe a IA responder, '
+                'agendar, remarcar e cancelar pelo WhatsApp.',
+                style: TextStyle(color: textoMedio),
+              ),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+}

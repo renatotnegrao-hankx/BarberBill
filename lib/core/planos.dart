@@ -14,9 +14,9 @@ class PlanoBarbearia {
   String get produtoAnual => 'bb_${id}_anual';
 }
 
-/// Oferta do Premium + WhatsApp pausada por enquanto (voltar para true para mostrar de novo).
+/// Oferta do Premium + WhatsApp à venda desde 23/12/2026 (false = esconder de novo).
 /// O plano continua reconhecido para quem já o tem.
-const oferecerPremiumWhatsapp = false;
+const oferecerPremiumWhatsapp = true;
 
 const planosBarbearia = [
   PlanoBarbearia('basic', 'Starter', 1, 29.90, 269.90),
@@ -28,11 +28,9 @@ const planosBarbearia = [
 /// Respostas do atendente inteligente por mês (Premium + WhatsApp e teste grátis). Mesmo valor do servidor.
 const limiteRespostasIA = 3000;
 
-/// Plano individual do barbeiro (agenda unificada, financeiro próprio e comissões consolidadas).
+/// Plano individual do barbeiro: retirado em 23/12/2026 (a área é grátis). Preços só para o painel, enquanto houver assinatura antiga.
 const precoBarbeiroMensal = 9.90;
 const precoBarbeiroAnual = 89.90;
-const produtoBarbeiroMensal = 'bb_barbeiro_mensal';
-const produtoBarbeiroAnual = 'bb_barbeiro_anual';
 
 Set<String> get todosProdutosBarbearia => {
       for (final p in planosBarbearia) ...[p.produtoMensal, p.produtoAnual],

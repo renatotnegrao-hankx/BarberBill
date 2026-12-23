@@ -12,15 +12,13 @@ import '../core/planos.dart';
 import '../core/util.dart';
 import '../core/widgets.dart';
 
-/// Assinatura pelo Google Play: planos da barbearia (Starter, Pro, Premium) ou plano individual do barbeiro.
+/// Assinatura pelo Google Play: planos da barbearia (Starter, Pro, Premium).
 /// O app NUNCA libera nada sozinho: grava o comprovante em compras/ e o servidor confere no Google Play.
 class AssinaturaProService {
-  final bool barbeiro;
-  AssinaturaProService({this.barbeiro = false});
   StreamSubscription<List<PurchaseDetails>>? _sub;
   void Function(String msg)? onMensagem;
 
-  Set<String> get _produtos => barbeiro ? {produtoBarbeiroMensal, produtoBarbeiroAnual} : todosProdutosBarbearia;
+  Set<String> get _produtos => todosProdutosBarbearia;
 
   void iniciar() {
     if (kIsWeb) return; // no computador a assinatura é feita pelo app do celular
@@ -40,8 +38,8 @@ class AssinaturaProService {
         try {
           final id = (p.purchaseID ?? '').isNotEmpty ? p.purchaseID! : p.verificationData.serverVerificationData.hashCode.toString();
           await db.collection('compras').doc(id.replaceAll('/', '_')).set({
-            'tipo': barbeiro ? 'barbeiro' : 'barbearia',
-            if (!barbeiro) 'barbeariaId': barbeariaId,
+            'tipo': 'barbearia',
+            'barbeariaId': barbeariaId,
             'uid': auth.currentUser?.uid,
             'produto': p.productID,
             'compraId': p.purchaseID,

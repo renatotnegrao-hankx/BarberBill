@@ -14,56 +14,24 @@ import '../core/pendentes.dart';
 import '../core/agenda_service.dart';
 import '../core/config.dart';
 import '../core/perfil.dart' show ItemTema, sairDaConta;
-import '../core/planos.dart';
 import '../core/util.dart';
 import '../core/vinculos.dart';
 import '../core/widgets.dart';
 import '../financeiro/financeiro_hankx.dart';
 import '../pro/agenda_equipe.dart' show estiloStatus, statusDe;
 import '../pro/agenda_pro.dart' show NovoAgendamentoProPage;
-import '../pro/assinatura_pro.dart' show AssinaturaProService;
 import '../pro/barbeiro_app.dart' show BarbeiroShell;
 import '../pro/bloqueio_page.dart' show BloqueioAgendaPage;
 import '../pro/pro_app.dart' show barraAzul, abrirTelaAzul;
 
 /// Conta do barbeiro (independente das barbearias): barbeiros/{uid}.
-/// Guarda o teste grátis e a assinatura do plano do barbeiro (só o servidor muda a assinatura).
+/// A área do barbeiro é grátis (o plano individual foi retirado em 23/12/2026).
 DocumentReference<Map<String, dynamic>> contaBarbeiroRef() => db.collection('barbeiros').doc(auth.currentUser!.uid);
 
-/// Assinatura do barbeiro (desde 13/12/2026): R$ 9,90/mês ou R$ 89,90/ano, com 15 dias grátis.
-/// Quem já usava a área do barbeiro antes disso ganha 15 dias a partir do lançamento, para ninguém ser bloqueado de surpresa.
-const diasTesteBarbeiro = 15;
-final lancamentoAssinaturaBarbeiro = DateTime(2026, 12, 13);
-
+/// Assinatura antiga do plano individual ainda valendo (não é mais vendida; serve só para mostrar como cancelar).
 bool assinaturaBarbeiroPaga(Map<String, dynamic>? m) => toDate(m?['assinaturaAte'])?.isAfter(DateTime.now()) ?? false;
 
-/// Fim do teste grátis. Contas criadas antes do lançamento: no mínimo 15 dias depois do lançamento.
-DateTime fimTesteBarbeiro(Map<String, dynamic>? m) {
-  final t = toDate(m?['trialAte']);
-  final inicio = toDate(m?['trialInicio']);
-  final contaAntiga = inicio == null || inicio.isBefore(lancamentoAssinaturaBarbeiro);
-  final minimo = lancamentoAssinaturaBarbeiro.add(const Duration(days: diasTesteBarbeiro));
-  if (t == null) return contaAntiga ? minimo : DateTime.now();
-  return contaAntiga && minimo.isAfter(t) ? minimo : t;
-}
-
-/// Liberado = assinatura paga (ou cortesia) ou teste grátis ainda valendo. Conta ainda não criada = liberado (está sendo criada).
-bool planoBarbeiroAtivo(Map<String, dynamic>? m) => m == null || assinaturaBarbeiroPaga(m) || DateTime.now().isBefore(fimTesteBarbeiro(m));
-
-/// Texto curto da situação da assinatura do barbeiro.
-String situacaoBarbeiro(Map<String, dynamic>? m) {
-  if (assinaturaBarbeiroPaga(m)) {
-    final ate = toDate(m!['assinaturaAte'])!;
-    final cancelada = m['assinaturaStatus'] == 'SUBSCRIPTION_STATE_CANCELED' || m['assinaturaRenova'] == false;
-    return 'Assinatura ativa até ${fmtData(ate)}${cancelada ? ' (não renova)' : ''}';
-  }
-  final fim = fimTesteBarbeiro(m);
-  final dias = (fim.difference(DateTime.now()).inHours / 24).ceil();
-  if (dias <= 0) return 'Teste grátis encerrado';
-  return 'Teste grátis: ${dias == 1 ? 'falta 1 dia' : 'faltam $dias dias'} (até ${fmtData(fim)})';
-}
-
-/// Cria a conta do barbeiro com 15 dias de teste na primeira vez (as regras do banco só permitem uma vez).
+/// Cria a conta do barbeiro na primeira vez. As regras do banco exigem o campo trialAte; ele não limita mais nada.
 Future<void> garantirContaBarbeiro() async {
   final ref = contaBarbeiroRef();
   final s = await ref.get();
@@ -73,7 +41,7 @@ Future<void> garantirContaBarbeiro() async {
     'email': emailAtual(),
     'nome': str(auth.currentUser?.displayName),
     'trialInicio': Timestamp.fromDate(agora),
-    'trialAte': Timestamp.fromDate(agora.add(const Duration(days: diasTesteBarbeiro))),
+    'trialAte': Timestamp.fromDate(agora.add(const Duration(days: 15))),
     'criadoEm': FieldValue.serverTimestamp(),
   });
 }
@@ -173,7 +141,6 @@ Stream<List<Map<String, dynamic>>> extrasBarbeiro(List<Vinculo> vinculos) {
 }
 
 /// Área do barbeiro: Início, Agenda (dia/semana/mês de todas as barbearias), Financeiro e Perfil (assinatura e barbearias).
-/// Depois do teste grátis, sem assinatura, mostra só a tela de assinar.
 class BarbeiroHub extends StatefulWidget {
   const BarbeiroHub({super.key});
   @override
@@ -182,7 +149,6 @@ class BarbeiroHub extends StatefulWidget {
 
 class _BarbeiroHubState extends State<BarbeiroHub> {
   int _aba = barbeiroAgendaInicial.value ? 1 : 0;
-  final _assinatura = AssinaturaProService(barbeiro: true);
   late final _pilhas = PilhasAbas(4, () {
     if (mounted) setState(() {});
   });
@@ -199,17 +165,6 @@ class _BarbeiroHubState extends State<BarbeiroHub> {
   void initState() {
     super.initState();
     garantirContaBarbeiro().catchError((_) {});
-    _assinatura
-      ..onMensagem = (m) {
-        if (mounted) aviso(context, m);
-      }
-      ..iniciar();
-  }
-
-  @override
-  void dispose() {
-    _assinatura.encerrar();
-    super.dispose();
   }
 
   @override
@@ -223,12 +178,11 @@ class _BarbeiroHubState extends State<BarbeiroHub> {
           builder: (context, cs) {
             if (!cs.hasData && !cs.hasError) return const Scaffold(body: Center(child: CircularProgressIndicator()));
             final conta = cs.data?.data();
-            if (!cs.hasError && !planoBarbeiroAtivo(conta)) return AssinarBarbeiroPage(servico: _assinatura);
             final paginas = [
               InicioBarbeiroPage(vinculos: vinculos, carregando: !vs.hasData, irPara: _ir),
               AgendaUnificadaPage(vinculos: vinculos, carregando: !vs.hasData),
               _FinanceiroBarbeiro(vinculos: vinculos),
-              _PerfilBarbeiroHub(conta: conta, servico: _assinatura, vinculos: vinculos),
+              _PerfilBarbeiroHub(conta: conta, vinculos: vinculos),
             ];
             return _pilhas.comVoltar(
               aba: _aba,
@@ -255,149 +209,6 @@ class _BarbeiroHubState extends State<BarbeiroHub> {
 
   late final Stream<List<Vinculo>> meusVinculosCache = meusVinculos().asBroadcastStream();
   late final Stream<DocumentSnapshot<Map<String, dynamic>>> contaCache = contaBarbeiroRef().snapshots().asBroadcastStream();
-}
-
-/// Tela de assinatura (teste grátis acabou): só dá para assinar ou sair.
-class AssinarBarbeiroPage extends StatelessWidget {
-  final AssinaturaProService servico;
-  const AssinarBarbeiroPage({super.key, required this.servico});
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: fundoApp,
-      body: SafeArea(
-        child: _largura(
-          max: 560,
-          ListView(padding: const EdgeInsets.fromLTRB(20, 28, 20, 24), children: [
-            Icon(Icons.workspace_premium, size: 64, color: dourado),
-            const SizedBox(height: 10),
-            const Text('Seu teste grátis terminou', textAlign: TextAlign.center, style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
-            const SizedBox(height: 6),
-            Text('Assine para continuar usando a sua agenda, o financeiro e as comissões de todas as barbearias.',
-                textAlign: TextAlign.center, style: TextStyle(color: textoSuave)),
-            const SizedBox(height: 18),
-            for (final t in const [
-              'Agenda de todas as barbearias em um só lugar (dia, semana e mês)',
-              'Aceitar, recusar e reagendar atendimentos',
-              'Financeiro individual e comissões a receber',
-            ])
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Row(children: [const Icon(Icons.check_circle, color: verdeOk, size: 20), const SizedBox(width: 8), Expanded(child: Text(t))]),
-              ),
-            const SizedBox(height: 16),
-            PlanosBarbeiro(servico: servico),
-            const SizedBox(height: 18),
-            TextButton.icon(
-              onPressed: () async {
-                if (await confirmar(context, 'Sair da sua conta?', ok: 'Sair')) await sairDaConta();
-              },
-              icon: const Icon(Icons.logout),
-              label: const Text('Sair da conta'),
-            ),
-          ]),
-        ),
-      ),
-    );
-  }
-}
-
-/// Escolha do plano do barbeiro: mensal R$ 9,90 ou anual R$ 89,90 (Google Play).
-class PlanosBarbeiro extends StatefulWidget {
-  final AssinaturaProService servico;
-  const PlanosBarbeiro({super.key, required this.servico});
-  @override
-  State<PlanosBarbeiro> createState() => _PlanosBarbeiroState();
-}
-
-class _PlanosBarbeiroState extends State<PlanosBarbeiro> {
-  bool _anual = true;
-  bool _ocupado = false;
-
-  Future<void> _assinar() async {
-    setState(() => _ocupado = true);
-    try {
-      final msg = await widget.servico.comprar(_anual ? produtoBarbeiroAnual : produtoBarbeiroMensal);
-      if (msg != null && mounted) aviso(context, msg);
-    } catch (e) {
-      if (mounted) aviso(context, 'Não foi possível abrir o pagamento: $e');
-    } finally {
-      if (mounted) setState(() => _ocupado = false);
-    }
-  }
-
-  Widget _opcao({required bool anual, required String titulo, required double preco, required String sufixo, String? detalhe, String? selo}) {
-    final sel = _anual == anual;
-    final cor = azulMarinho;
-    return Expanded(
-      child: Material(
-        color: sel ? cor.withAlpha(22) : superficie,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: sel ? cor : linhaCor, width: sel ? 2 : 1)),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: () => setState(() => _anual = anual),
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Expanded(child: Text(titulo, style: const TextStyle(fontWeight: FontWeight.w800))),
-                Icon(sel ? Icons.radio_button_checked : Icons.radio_button_off, size: 20, color: sel ? cor : textoSuave),
-              ]),
-              const SizedBox(height: 6),
-              Text(brl(preco), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
-              Text(sufixo, style: TextStyle(color: textoSuave, fontSize: 12.5)),
-              if (detalhe != null) Text(detalhe, style: TextStyle(color: textoSuave, fontSize: 12)),
-              if (selo != null) ...[
-                const SizedBox(height: 6),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(color: tintVerde, borderRadius: BorderRadius.circular(20)),
-                  child: Text(selo, style: const TextStyle(color: verdeOk, fontWeight: FontWeight.w800, fontSize: 11.5)),
-                ),
-              ],
-            ]),
-          ),
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final economia = (100 - precoBarbeiroAnual / (precoBarbeiroMensal * 12) * 100).round();
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      IntrinsicHeight(
-        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          _opcao(anual: false, titulo: 'Mensal', preco: precoBarbeiroMensal, sufixo: 'por mês'),
-          const SizedBox(width: 10),
-          _opcao(
-            anual: true,
-            titulo: 'Anual',
-            preco: precoBarbeiroAnual,
-            sufixo: 'por ano',
-            detalhe: 'equivale a ${brl(precoBarbeiroAnual / 12)}/mês',
-            selo: 'Economize $economia%',
-          ),
-        ]),
-      ),
-      const SizedBox(height: 12),
-      FilledButton(
-        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
-        onPressed: _ocupado ? null : _assinar,
-        child: _ocupado
-            ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5))
-            : Text('Assinar ${_anual ? 'anual' : 'mensal'}', style: const TextStyle(fontWeight: FontWeight.w800)),
-      ),
-      const SizedBox(height: 6),
-      Text(
-        kIsWeb
-            ? 'No computador não dá para pagar: assine pelo app BarberBills no celular Android, com a mesma conta.'
-            : 'Pagamento pelo Google Play. Cancele quando quiser.',
-        textAlign: TextAlign.center,
-        style: TextStyle(color: textoSuave, fontSize: 12),
-      ),
-    ]);
-  }
 }
 
 /// Entra numa barbearia específica (agenda em grade, novo agendamento, bloqueios, comissões daquela casa).
@@ -2047,14 +1858,14 @@ class _ComissoesBarbeiroPageState extends State<ComissoesBarbeiroPage> {
 
 class _PerfilBarbeiroHub extends StatelessWidget {
   final Map<String, dynamic>? conta;
-  final AssinaturaProService servico;
   final List<Vinculo> vinculos;
-  const _PerfilBarbeiroHub({required this.conta, required this.servico, required this.vinculos});
+  const _PerfilBarbeiroHub({required this.conta, required this.vinculos});
 
   @override
   Widget build(BuildContext context) {
     final nome = str(auth.currentUser?.displayName).trim().isEmpty ? 'Barbeiro' : auth.currentUser!.displayName!.trim();
-    final pago = assinaturaBarbeiroPaga(conta);
+    // quem assinou o plano antigo precisa cancelar no Google Play (o app não consegue cancelar por ele)
+    final assinaturaAntiga = !kIsWeb && assinaturaBarbeiroPaga(conta) && str(conta?['assinaturaProduto']).isNotEmpty;
     final cor = azulMarinho;
     return Scaffold(
       appBar: barraAzul(context, 'Perfil'),
@@ -2078,33 +1889,21 @@ class _PerfilBarbeiroHub extends StatelessWidget {
                 ),
               ]),
             ),
-            _secao('Assinatura'),
-            _cartao(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Row(children: [
-                  Icon(pago ? Icons.verified : Icons.hourglass_top, color: pago ? verdeOk : laranja),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text(situacaoBarbeiro(conta), style: const TextStyle(fontWeight: FontWeight.w800))),
-                ]),
-                if (!pago) ...[
-                  const SizedBox(height: 4),
-                  Text('Depois do teste: ${brl(precoBarbeiroMensal)} por mês ou ${brl(precoBarbeiroAnual)} por ano.', style: TextStyle(color: textoSuave, fontSize: 13)),
-                  const SizedBox(height: 14),
-                  PlanosBarbeiro(servico: servico),
-                ],
-                if (pago && !kIsWeb && str(conta?['assinaturaProduto']).isNotEmpty)
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton(
-                      onPressed: () => launchUrl(
-                        Uri.parse('https://play.google.com/store/account/subscriptions?package=com.barberbill.pro&sku=${str(conta?['assinaturaProduto'])}'),
-                        mode: LaunchMode.externalApplication,
-                      ),
-                      child: const Text('Gerenciar ou cancelar no Google Play'),
+            if (assinaturaAntiga) ...[
+              _secao('Assinatura'),
+              _cartao(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('A área do barbeiro agora é grátis. Cancele a sua assinatura no Google Play para não haver nova cobrança.', style: TextStyle(color: textoSuave)),
+                  TextButton(
+                    onPressed: () => launchUrl(
+                      Uri.parse('https://play.google.com/store/account/subscriptions?package=com.barberbill.pro&sku=${str(conta?['assinaturaProduto'])}'),
+                      mode: LaunchMode.externalApplication,
                     ),
+                    child: const Text('Cancelar no Google Play'),
                   ),
-              ]),
-            ),
+                ]),
+              ),
+            ],
             _secao('Minhas barbearias (${vinculos.length})'),
             if (vinculos.isEmpty)
               _cartao(child: Text('Nenhuma ainda — peça para a barbearia cadastrar o seu e-mail na equipe.', style: TextStyle(color: textoSuave)))
