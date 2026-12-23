@@ -19,10 +19,10 @@ class PlanoBarbearia {
 const oferecerPremiumWhatsapp = false;
 
 const planosBarbearia = [
-  PlanoBarbearia('basic', 'Basic', 1, 14.90, 149.90),
-  PlanoBarbearia('standard', 'Standard', 3, 39.90, 399.90),
-  PlanoBarbearia('premium', 'Premium', 10, 49.90, 499.90),
-  PlanoBarbearia('premium_wa', 'Premium + WhatsApp', 10, 59.90, 599.90, whatsapp: true),
+  PlanoBarbearia('basic', 'Starter', 1, 29.90, 269.90),
+  PlanoBarbearia('standard', 'Pro', 3, 49.90, 449.90),
+  PlanoBarbearia('premium', 'Premium', 10, 99.90, 899.90),
+  PlanoBarbearia('premium_wa', 'Premium + WhatsApp', 10, 149.90, 1349.90, whatsapp: true),
 ];
 
 /// Respostas do atendente inteligente por mês (Premium + WhatsApp e teste grátis). Mesmo valor do servidor.

@@ -439,7 +439,7 @@ class _LoginPageState extends State<LoginPage> {
         ? 'Use o mesmo e-mail que o salão cadastrou para você. 15 dias grátis.'
         : _cadastro
             ? (cadastroBarbearia
-                ? '30 dias grátis. Depois, planos a partir de R\$ 14,90/mês.'
+                ? '30 dias grátis. Depois, planos a partir de R\$ 29,90/mês.'
                 : 'Agende seu horário na sua barbearia favorita. Grátis.')
             : null;
     final mostraDemo = (cadastroBarbearia || widget.unificado) && !_cadastro;

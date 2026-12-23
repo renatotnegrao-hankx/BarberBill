@@ -12,7 +12,7 @@ import '../core/planos.dart';
 import '../core/util.dart';
 import '../core/widgets.dart';
 
-/// Assinatura pelo Google Play: planos da barbearia (Basic, Standard, Premium) ou plano individual do barbeiro.
+/// Assinatura pelo Google Play: planos da barbearia (Starter, Pro, Premium) ou plano individual do barbeiro.
 /// O app NUNCA libera nada sozinho: grava o comprovante em compras/ e o servidor confere no Google Play.
 class AssinaturaProService {
   final bool barbeiro;
@@ -73,7 +73,7 @@ class AssinaturaProService {
   }
 }
 
-/// Planos da barbearia: Basic (1 barbeiro), Standard (até 3) e Premium (até 10), mensal ou anual.
+/// Planos da barbearia: Starter (1 barbeiro), Pro (até 3) e Premium (até 10), mensal ou anual.
 class AssinaturaProPage extends StatefulWidget {
   final AssinaturaProService servico;
   final bool bloqueado;
