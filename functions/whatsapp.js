@@ -521,7 +521,7 @@ async function executar(bid, b, chatId, para, nome, e) {
         .sort((x, y) => x.data().data.toMillis() - y.data().data.toMillis())
         .map((d) => ({
           id: d.id, quando: fmtQuando(d.data().data.toMillis()), servico: d.data().servicoNome, barbeiro: d.data().profissionalNome,
-          situacao: d.data().confirmado === true ? 'confirmado' : 'aguardando o barbeiro confirmar',
+          situacao: d.data().confirmado === true ? 'confirmado' : 'aguardando a barbearia confirmar',
         })),
     };
   }
@@ -587,7 +587,7 @@ async function agendar(bid, b, chatId, para, e) {
   await col(bid, 'chats').doc(chatId).set({ clienteNome: nomeCli }, { merge: true });
   return {
     ok: true, id: ref.id, quando: fmtQuando(ini), servico: sv.nome, barbeiro: pr.nome, valor: sv.preco,
-    situacao: b.aceiteAutomatico === true ? 'confirmado' : 'aguardando o barbeiro confirmar (o cliente recebe a confirmação aqui no WhatsApp)',
+    situacao: b.aceiteAutomatico === true ? 'confirmado' : 'aguardando a barbearia confirmar (o cliente recebe a confirmação aqui no WhatsApp)',
   };
 }
 

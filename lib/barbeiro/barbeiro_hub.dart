@@ -6,20 +6,15 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../aluguel/aluguel.dart';
 import '../core/abas.dart';
 import '../core/conta.dart';
 import '../core/localizacao.dart' show abrirRota;
-import '../core/pendentes.dart';
-import '../core/agenda_service.dart';
 import '../core/config.dart';
 import '../core/perfil.dart' show ItemTema, sairDaConta;
 import '../core/util.dart';
 import '../core/vinculos.dart';
 import '../core/widgets.dart';
-import '../financeiro/financeiro_hankx.dart';
 import '../pro/agenda_equipe.dart' show estiloStatus, statusDe;
-import '../pro/agenda_pro.dart' show NovoAgendamentoProPage;
 import '../pro/barbeiro_app.dart' show BarbeiroShell;
 import '../pro/bloqueio_page.dart' show BloqueioAgendaPage;
 import '../pro/pro_app.dart' show barraAzul, abrirTelaAzul;
@@ -72,74 +67,6 @@ Widget _largura(Widget child, {double max = 900}) => Align(
       child: ConstrainedBox(constraints: BoxConstraints(maxWidth: max), child: child),
     );
 
-/// Financeiro individual do barbeiro: lançamentos próprios + comissões (a receber) e aluguéis (a pagar) só para leitura.
-FinanceiroEspaco espacoBarbeiro(List<Vinculo> vinculos, {required bool podeEditar}) {
-  final uid = auth.currentUser!.uid;
-  return FinanceiroEspaco(
-    titulo: 'do barbeiro',
-    lancamentos: db.collection('barbeiros').doc(uid).collection('lancamentos'),
-    config: db.collection('barbeiros').doc(uid).collection('fin_config').doc('geral'),
-    categoriasReceber: const ['Comissões', 'Atendimentos particulares', 'Gorjetas', 'Outros recebimentos'],
-    categoriasPagar: const ['Aluguel de cadeira', 'Material próprio', 'Transporte', 'Alimentação', 'Impostos (MEI)', 'Cursos', 'Outras despesas'],
-    extras: extrasBarbeiro(vinculos),
-    podeEditar: podeEditar,
-  );
-}
-
-/// Comissões de todas as barbearias (a receber) e aluguéis confirmados (a pagar), no formato de lançamento.
-Stream<List<Map<String, dynamic>>> extrasBarbeiro(List<Vinculo> vinculos) {
-  final ctl = StreamController<List<Map<String, dynamic>>>();
-  final porFonte = <String, List<Map<String, dynamic>>>{};
-  final subs = <StreamSubscription>[];
-  void emitir() => ctl.add([for (final l in porFonte.values) ...l]);
-  for (final v in vinculos) {
-    subs.add(v.colecao('comissoes').where('profissionalId', isEqualTo: v.profissionalId).snapshots().listen((q) {
-      porFonte['c_${v.barbeariaId}'] = [
-        for (final d in q.docs)
-          {
-            'id': 'com_${v.barbeariaId}_${d.id}',
-            'tipo': toDouble(d.data()['valor']) >= 0 ? 'receber' : 'pagar',
-            'valor': toDouble(d.data()['valor']).abs(),
-            'descricao': 'Comissão ${v.barbeariaNome}: ${str(d.data()['descricao'])}',
-            'categoria': 'Comissões',
-            'vencimento': d.data()['data'],
-            'status': d.data()['pagaEm'] != null ? 'pago' : 'aberto',
-            'dataPagamento': d.data()['pagaEm'],
-            'origemCurta': v.barbeariaNome,
-            'origemTxt': d.data()['pagaEm'] != null
-                ? 'Comissão paga pela ${v.barbeariaNome}.'
-                : (d.data()['fechamentoId'] != null ? 'Comissão fechada pela ${v.barbeariaNome}; aguardando pagamento.' : 'Comissão a receber da ${v.barbeariaNome}.'),
-          },
-      ];
-      emitir();
-    }, onError: (_) {}));
-  }
-  subs.add(alugueisRef.where('locatarioUid', isEqualTo: auth.currentUser?.uid).snapshots().listen((q) {
-    porFonte['alugueis'] = [
-      for (final d in q.docs.where((d) => d.data()['status'] == 'confirmado'))
-        {
-          'id': 'alu_${d.id}',
-          'tipo': 'pagar',
-          'valor': toDouble(d.data()['valor']),
-          'descricao': 'Aluguel ${str(d.data()['cadeiraNome'])} — ${str(d.data()['barbeariaNome'])}',
-          'categoria': 'Aluguel de cadeira',
-          'vencimento': d.data()['inicio'],
-          'status': d.data()['pagamentoStatus'] == 'pago' ? 'pago' : 'aberto',
-          'dataPagamento': d.data()['pagoEm'],
-          'origemCurta': 'aluguel',
-          'origemTxt': 'Aluguel confirmado pela ${str(d.data()['barbeariaNome'])}. O pagamento é confirmado pela barbearia.',
-        },
-    ];
-    emitir();
-  }, onError: (_) {}));
-  ctl.onCancel = () {
-    for (final s in subs) {
-      s.cancel();
-    }
-  };
-  return ctl.stream;
-}
-
 /// Área do barbeiro: Início, Agenda (dia/semana/mês de todas as barbearias), Financeiro e Perfil (assinatura e barbearias).
 class BarbeiroHub extends StatefulWidget {
   const BarbeiroHub({super.key});
@@ -181,7 +108,7 @@ class _BarbeiroHubState extends State<BarbeiroHub> {
             final paginas = [
               InicioBarbeiroPage(vinculos: vinculos, carregando: !vs.hasData, irPara: _ir),
               AgendaUnificadaPage(vinculos: vinculos, carregando: !vs.hasData),
-              _FinanceiroBarbeiro(vinculos: vinculos),
+              _AbaComissoes(vinculos: vinculos),
               _PerfilBarbeiroHub(conta: conta, vinculos: vinculos),
             ];
             return _pilhas.comVoltar(
@@ -195,7 +122,7 @@ class _BarbeiroHubState extends State<BarbeiroHub> {
                   destinations: const [
                     NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Início'),
                     NavigationDestination(icon: Icon(Icons.calendar_month_outlined), selectedIcon: Icon(Icons.calendar_month), label: 'Agenda'),
-                    NavigationDestination(icon: Icon(Icons.account_balance_wallet_outlined), selectedIcon: Icon(Icons.account_balance_wallet), label: 'Financeiro'),
+                    NavigationDestination(icon: Icon(Icons.payments_outlined), selectedIcon: Icon(Icons.payments), label: 'Comissões'),
                     NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Perfil'),
                   ],
                 ),
@@ -233,13 +160,6 @@ void entrarNaBarbearia(BuildContext context, Vinculo v) {
   });
 }
 
-/// Executa uma ação de agenda no contexto de uma barbearia (os serviços usam a barbearia atual).
-Future<void> _naBarbearia(Vinculo v, Future<void> Function() f) async {
-  barbeariaId = v.barbeariaId;
-  meuProfissionalId = v.profissionalId;
-  await f();
-}
-
 
 /// Pergunta em qual barbearia (se houver mais de uma).
 Future<Vinculo?> escolherVinculo(BuildContext context, List<Vinculo> l, String titulo) async {
@@ -254,25 +174,6 @@ Future<Vinculo?> escolherVinculo(BuildContext context, List<Vinculo> l, String t
         for (final v in l)
           ListTile(leading: AvatarBarbearia(v: v, tamanho: 40), title: Text(v.barbeariaNome), subtitle: Text(v.endereco), onTap: () => Navigator.pop(c, v)),
       ]),
-    ),
-  );
-}
-
-/// Novo agendamento do barbeiro numa das barbearias dele.
-Future<void> novoAgendamentoBarbeiro(BuildContext context, List<Vinculo> l, {DateTime? hora, DateTime? dia}) async {
-  final v = await escolherVinculo(context, l, 'Agendar em qual barbearia?');
-  if (v == null || !context.mounted) return;
-  meuProfissionalId = v.profissionalId;
-  final d = inicioDia(hora ?? dia ?? DateTime.now());
-  Navigator.push(
-    context,
-    MaterialPageRoute(
-      builder: (_) => BarbeariaScope(
-        id: v.barbeariaId,
-        builder: (context, cfg) => cfg.existe
-            ? NovoAgendamentoProPage(dia: d, profissionalId: v.profissionalId, hora: hora)
-            : const Carregando(texto: 'Carregando a barbearia...'),
-      ),
     ),
   );
 }
@@ -303,7 +204,6 @@ class InicioBarbeiroPage extends StatelessWidget {
     final nome = str(auth.currentUser?.displayName).split(' ').first;
     final saudacao = agora.hour < 12 ? 'Bom dia' : (agora.hour < 18 ? 'Boa tarde' : 'Boa noite');
     final atalhos = <(String, IconData, Color, VoidCallback)>[
-      ('Novo agendamento', Icons.add_circle_outline, verdeOk, () => novoAgendamentoBarbeiro(context, vinculos)),
       ('Bloquear horário', Icons.block, vermelho, () async {
         final v = await escolherVinculo(context, vinculos, 'Bloquear a agenda de qual barbearia?');
         if (v != null && context.mounted) abrirBloqueio(context, v);
@@ -312,7 +212,7 @@ class InicioBarbeiroPage extends StatelessWidget {
         final v = await escolherVinculo(context, vinculos, 'Abrir a agenda de qual barbearia?');
         if (v != null && context.mounted) entrarNaBarbearia(context, v);
       }),
-      ('Minhas comissões', Icons.paid_outlined, const Color(0xFFB45309), () => abrirTelaAzul(context, 'Minhas comissões', ComissoesBarbeiroPage(vinculos: vinculos))),
+      ('Minhas comissões', Icons.paid_outlined, const Color(0xFFB45309), () => irPara(2)),
     ];
     return Scaffold(
       appBar: barraAzul(context, 'Início'),
@@ -325,13 +225,6 @@ class InicioBarbeiroPage extends StatelessWidget {
                     style: TextStyle(color: textoSuave)),
                 const SizedBox(height: 14),
                 if (vinculos.isEmpty) const _SemVinculo() else _ResumoBarbeiro(vinculos: vinculos, irParaAgenda: () => irPara(1)),
-                if (vinculos.isNotEmpty)
-                  PendentesAceite(
-                    fontes: [
-                      for (final v in vinculos) FontePendentes(barbeariaId: v.barbeariaId, barbeariaNome: v.barbeariaNome, profissionalId: v.profissionalId),
-                    ],
-                    por: 'barbeiro',
-                  ),
                 if (vinculos.isNotEmpty) ...[
                   _secao('Atalhos'),
                   LayoutBuilder(builder: (context, cx) {
@@ -595,11 +488,6 @@ class _AgendaUnificadaPageState extends State<AgendaUnificadaPage> {
 
   Future<void> _acoes(_Item i) async {
     final m = i.d.data();
-    final st = str(m['status']);
-    final futuro = i.ini.isAfter(DateTime.now());
-    final pendente = st == 'agendado' && m['confirmado'] != true;
-    final liberada = await i.v.barbearia.get().then((s) => AppConfig.fromMap(s.id, s.data() ?? {}).ativa).catchError((_) => false);
-    if (!mounted) return;
     await showModalBottomSheet(
       context: context,
       showDragHandle: true,
@@ -613,74 +501,10 @@ class _AgendaUnificadaPageState extends State<AgendaUnificadaPage> {
                 '${str(m['clienteTelefone']).isEmpty ? '' : '\nTel: ${m['clienteTelefone']}'}'),
             isThreeLine: true,
           ),
-          if (!liberada)
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Text('A assinatura desta barbearia está vencida: a agenda dela está só para consulta.', style: TextStyle(color: vermelho)),
-            ),
-          if (liberada && pendente && futuro)
-            ListTile(
-              leading: const Icon(Icons.check_circle, color: verdeOk),
-              title: const Text('Aceitar atendimento'),
-              subtitle: const Text('O cliente recebe o aviso de que foi aceito.'),
-              onTap: () async {
-                Navigator.pop(c);
-                await _seguro(() => AgendaService.responder(i.d, aceitar: true), 'Atendimento aceito — o cliente foi avisado.');
-              },
-            ),
-          if (liberada && pendente && futuro)
-            ListTile(
-              leading: const Icon(Icons.block, color: vermelho),
-              title: const Text('Recusar atendimento'),
-              subtitle: const Text('O cliente recebe o aviso com o motivo e o horário fica livre.'),
-              onTap: () async {
-                Navigator.pop(c);
-                try {
-                  if (await AgendaService.recusarComMotivo(context, i.d) && mounted) aviso(context, 'Atendimento recusado — o cliente foi avisado.');
-                } catch (e) {
-                  if (mounted) aviso(context, e.toString().replaceFirst('Exception: ', ''));
-                }
-              },
-            ),
-          if (liberada && st == 'agendado' && !futuro)
-            ListTile(
-              leading: const Icon(Icons.content_cut, color: Color(0xFF3B82F6)),
-              title: const Text('Em atendimento'),
-              onTap: () async {
-                Navigator.pop(c);
-                await _seguro(() => AgendaService.mudarStatus(i.d, 'em_atendimento'), 'Status atualizado.');
-              },
-            ),
-          if (liberada && st == 'agendado' && futuro)
-            ListTile(
-              leading: Icon(Icons.edit_calendar, color: douradoTexto),
-              title: const Text('Reagendar'),
-              onTap: () {
-                Navigator.pop(c);
-                meuProfissionalId = i.v.profissionalId;
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => BarbeariaScope(
-                      id: i.v.barbeariaId,
-                      builder: (context, cfg) => NovoAgendamentoProPage(dia: inicioDia(i.ini), profissionalId: i.v.profissionalId, remarcar: i.d),
-                    ),
-                  ),
-                );
-              },
-            ),
-          if (liberada && st == 'agendado' && futuro && !pendente)
-            ListTile(
-              leading: const Icon(Icons.event_busy, color: vermelho),
-              title: const Text('Cancelar atendimento'),
-              subtitle: const Text('O horário é liberado e o cliente vê o cancelamento.'),
-              onTap: () async {
-                Navigator.pop(c);
-                if (await confirmar(context, 'Cancelar o atendimento de ${m['clienteNome']} em ${fmtDataHora(i.ini)}?', ok: 'Cancelar atendimento')) {
-                  await _seguro(() => _naBarbearia(i.v, () => AgendaService.cancelar(i.d.id, por: 'barbeiro')), 'Atendimento cancelado.');
-                }
-              },
-            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Text('Só consulta: para confirmar, remarcar ou cancelar, fale com a barbearia.', style: TextStyle(color: textoSuave, fontSize: 12.5)),
+          ),
           if (str(m['clienteTelefone']).isNotEmpty)
             ListTile(
               leading: const Icon(Icons.chat, color: Color(0xFF25D366)),
@@ -704,21 +528,9 @@ class _AgendaUnificadaPageState extends State<AgendaUnificadaPage> {
     );
   }
 
-  Future<void> _seguro(Future<void> Function() f, String ok) async {
-    try {
-      await f();
-      if (mounted) aviso(context, ok);
-    } catch (e) {
-      if (mounted) aviso(context, e.toString().replaceFirst('Exception: ', ''));
-    }
-  }
-
   // ---------------------------------------------------------------- ações rápidas
 
   Future<Vinculo?> _escolherBarbearia(String titulo) => escolherVinculo(context, _ativos.isEmpty ? widget.vinculos : _ativos, titulo);
-
-  Future<void> _novoAgendamento({DateTime? hora, DateTime? dia}) =>
-      novoAgendamentoBarbeiro(context, _ativos.isEmpty ? widget.vinculos : _ativos, hora: hora, dia: dia ?? (hora == null ? _dia : null));
 
   Future<void> _bloquear() async {
     final v = await _escolherBarbearia('Bloquear a agenda de qual barbearia?');
@@ -1053,18 +865,6 @@ class _AgendaUnificadaPageState extends State<AgendaUnificadaPage> {
     final listaDia = <Widget>[
       _tituloDia(_dia, doDia.length),
       for (final i in doDia) _linha(i),
-      if (doDia.isEmpty)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(14, 4, 14, 0),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: OutlinedButton.icon(
-              onPressed: _dia.isBefore(hoje) ? null : () => _novoAgendamento(dia: _dia),
-              icon: const Icon(Icons.add),
-              label: const Text('Agendar neste dia'),
-            ),
-          ),
-        ),
     ];
     if (!largo) return [grade, ...listaDia];
     return [
@@ -1120,25 +920,21 @@ class _AgendaUnificadaPageState extends State<AgendaUnificadaPage> {
                       ]),
                     for (final i in daHora) i.d.data()['tipo'] == 'bloqueio' ? _bloqueioLinha(i) : _linha(i, compacto: true),
                     if (daHora.isEmpty)
-                      InkWell(
-                        borderRadius: BorderRadius.circular(10),
-                        onTap: passou ? null : () => _novoAgendamento(hora: _dia.add(Duration(hours: h))),
-                        child: Container(
-                          height: 40,
-                          alignment: Alignment.centerLeft,
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          decoration: BoxDecoration(
-                            color: passou ? Colors.transparent : verdeOk.withAlpha(18),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: passou ? linhaCor : verdeOk.withAlpha(70)),
-                          ),
-                          child: Row(children: [
-                            Icon(passou ? Icons.remove : Icons.add, size: 16, color: passou ? textoSuave : verdeOk),
-                            const SizedBox(width: 6),
-                            Text(passou ? 'Sem atendimento' : 'Livre — toque para agendar',
-                                style: TextStyle(color: passou ? textoSuave : verdeOk, fontSize: 12.5, fontWeight: FontWeight.w600)),
-                          ]),
+                      Container(
+                        height: 40,
+                        alignment: Alignment.centerLeft,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        decoration: BoxDecoration(
+                          color: passou ? Colors.transparent : verdeOk.withAlpha(18),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: passou ? linhaCor : verdeOk.withAlpha(70)),
                         ),
+                        child: Row(children: [
+                          Icon(passou ? Icons.remove : Icons.event_available, size: 16, color: passou ? textoSuave : verdeOk),
+                          const SizedBox(width: 6),
+                          Text(passou ? 'Sem atendimento' : 'Livre',
+                              style: TextStyle(color: passou ? textoSuave : verdeOk, fontSize: 12.5, fontWeight: FontWeight.w600)),
+                        ]),
                       ),
                   ]),
                 ),
@@ -1182,9 +978,6 @@ class _AgendaUnificadaPageState extends State<AgendaUnificadaPage> {
       appBar: barraAzul(context, 'Minha agenda', acoes: [
         if (widget.vinculos.isNotEmpty) IconButton(tooltip: 'Bloquear horário', icon: const Icon(Icons.block), onPressed: _bloquear),
       ]),
-      floatingActionButton: widget.vinculos.isEmpty
-          ? null
-          : FloatingActionButton.extended(onPressed: () => _novoAgendamento(), icon: const Icon(Icons.add), label: const Text('Agendar')),
       body: widget.carregando
           ? const Center(child: CircularProgressIndicator())
           : widget.vinculos.isEmpty
@@ -1199,12 +992,6 @@ class _AgendaUnificadaPageState extends State<AgendaUnificadaPage> {
                         _largura(
                           max: 1200,
                           Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                            PendentesAceite(
-                              fontes: [
-                                for (final v in _ativos) FontePendentes(barbeariaId: v.barbeariaId, barbeariaNome: v.barbeariaNome, profissionalId: v.profissionalId),
-                              ],
-                              por: 'barbeiro',
-                            ),
                             if (!_carregou)
                               const Padding(padding: EdgeInsets.all(30), child: Center(child: CircularProgressIndicator()))
                             else if (_vista == 'semana')
@@ -1368,7 +1155,7 @@ class _SemVinculo extends StatelessWidget {
           Text('Nenhuma barbearia ligada ao seu e-mail ainda', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
           const SizedBox(height: 8),
           Text('Peça para cada barbearia onde você trabalha cadastrar o e-mail ${emailAtual()} em Equipe › Profissional. '
-              'Assim que cadastrarem, a agenda delas aparece aqui automaticamente.\n\nEnquanto isso, você pode usar o seu financeiro.',
+              'Assim que cadastrarem, a agenda delas aparece aqui automaticamente.',
               textAlign: TextAlign.center, style: TextStyle(color: textoSuave)),
         ]),
       );
@@ -1376,282 +1163,20 @@ class _SemVinculo extends StatelessWidget {
 
 // ============================================================================ Barbearias
 
-// ============================================================================ Financeiro
+// ============================================================================ Comissões
 
-/// Financeiro do barbeiro, simples: mês, saldo, 3 números e a lista de entradas e saídas.
-/// Comissões e aluguéis entram sozinhos (só leitura); o "Financeiro completo" continua disponível no topo.
-class _FinanceiroBarbeiro extends StatefulWidget {
+/// Aba Comissões da área do barbeiro.
+class _AbaComissoes extends StatelessWidget {
   final List<Vinculo> vinculos;
-  const _FinanceiroBarbeiro({required this.vinculos});
+  const _AbaComissoes({required this.vinculos});
   @override
-  State<_FinanceiroBarbeiro> createState() => _FinanceiroBarbeiroState();
-}
-
-class _FinanceiroBarbeiroState extends State<_FinanceiroBarbeiro> {
-  DateTime _mes = inicioMes(DateTime.now());
-  String _filtro = 'tudo'; // tudo | entradas | saidas
-  late FinanceiroEspaco _espaco;
-  String _chave = '';
-  StreamSubscription? _s1, _s2;
-  List<Lanc> _proprios = [];
-  List<Lanc> _extras = [];
-  bool _carregou = false;
-
-  void _assinar() {
-    final chave = widget.vinculos.map((v) => '${v.barbeariaId}:${v.profissionalId}').join(',');
-    if (chave == _chave) return;
-    _chave = chave;
-    _s1?.cancel();
-    _s2?.cancel();
-    _espaco = espacoBarbeiro(widget.vinculos, podeEditar: true);
-    _s1 = _espaco.lancamentos.snapshots().listen((q) {
-      _proprios = [for (final d in q.docs) Lanc.de(d.data(), doc: d)];
-      if (mounted) setState(() => _carregou = true);
-    }, onError: (_) {
-      if (mounted) setState(() => _carregou = true);
-    });
-    _s2 = _espaco.extras?.listen((l) {
-      _extras = [for (final m in l) Lanc.de(m)];
-      if (mounted) setState(() {});
-    }, onError: (_) {});
-  }
-
-  @override
-  void dispose() {
-    _s1?.cancel();
-    _s2?.cancel();
-    super.dispose();
-  }
-
-  Widget _numero(String rotulo, double valor, Color cor, IconData ic) => Expanded(
-        child: _cartao(
-          padding: const EdgeInsets.all(12),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Icon(ic, size: 16, color: cor),
-              const SizedBox(width: 5),
-              Expanded(child: Text(rotulo, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: textoSuave, fontSize: 12, fontWeight: FontWeight.w700))),
-            ]),
-            const SizedBox(height: 4),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(brl(valor), style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17, color: cor)),
-            ),
-          ]),
-        ),
+  Widget build(BuildContext context) => Scaffold(
+        appBar: barraAzul(context, 'Minhas comissões'),
+        body: vinculos.isEmpty
+            ? const _SemVinculo()
+            // a chave refaz as consultas quando muda a lista de barbearias
+            : ComissoesBarbeiroPage(key: ValueKey(vinculos.map((v) => '${v.barbeariaId}:${v.profissionalId}').join(',')), vinculos: vinculos),
       );
-
-  Future<void> _novo() async {
-    final receita = await showModalBottomSheet<bool>(
-      context: context,
-      showDragHandle: true,
-      builder: (c) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(
-            leading: const Icon(Icons.south_west, color: verdeOk),
-            title: const Text('Entrada'),
-            subtitle: const Text('Algo que você recebe ou vai receber'),
-            onTap: () => Navigator.pop(c, true),
-          ),
-          ListTile(
-            leading: const Icon(Icons.north_east, color: vermelho),
-            title: const Text('Despesa'),
-            subtitle: const Text('Algo que você paga ou vai pagar'),
-            onTap: () => Navigator.pop(c, false),
-          ),
-        ]),
-      ),
-    );
-    if (receita == null || !mounted) return;
-    await editarLancamentoHankx(context, _espaco, receita: receita);
-  }
-
-  Future<void> _abrir(Lanc l) async {
-    final hoje = inicioDia(DateTime.now());
-    await showModalBottomSheet(
-      context: context,
-      showDragHandle: true,
-      builder: (c) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(
-            title: Text(l.descricao.isEmpty ? l.categoria : l.descricao, style: const TextStyle(fontWeight: FontWeight.w800)),
-            subtitle: Text('${l.receita ? 'Entrada' : 'Despesa'} • ${brl(l.valor)} • ${fmtData(l.venc)}'
-                '\n${l.pago ? (l.receita ? 'Recebido' : 'Pago') : (l.venc.isBefore(hoje) ? 'Vencido' : 'Em aberto')}'
-                '${str(l.m['origemTxt']).isEmpty ? '' : '\n${str(l.m['origemTxt'])}'}'),
-            isThreeLine: true,
-          ),
-          if (l.somenteLeitura && l.categoria == 'Comissões')
-            ListTile(
-              leading: const Icon(Icons.payments_outlined),
-              title: const Text('Ver minhas comissões'),
-              onTap: () {
-                Navigator.pop(c);
-                abrirTelaAzul(context, 'Minhas comissões', ComissoesBarbeiroPage(vinculos: widget.vinculos));
-              },
-            ),
-          if (!l.somenteLeitura && !l.pago)
-            ListTile(
-              leading: const Icon(Icons.check_circle, color: verdeOk),
-              title: Text(l.receita ? 'Marcar como recebido' : 'Marcar como pago'),
-              onTap: () {
-                Navigator.pop(c);
-                baixarLancamento(context, l.doc!);
-              },
-            ),
-          if (!l.somenteLeitura)
-            ListTile(
-              leading: const Icon(Icons.edit_outlined),
-              title: const Text('Editar'),
-              onTap: () {
-                Navigator.pop(c);
-                editarLancamentoHankx(context, _espaco, doc: l.doc, receita: l.receita);
-              },
-            ),
-          if (!l.somenteLeitura)
-            ListTile(
-              leading: const Icon(Icons.delete_outline, color: vermelho),
-              title: const Text('Excluir'),
-              onTap: () async {
-                Navigator.pop(c);
-                if (await confirmar(context, 'Excluir "${l.descricao}"?', ok: 'Excluir')) {
-                  await l.doc!.reference.delete();
-                }
-              },
-            ),
-          if (l.somenteLeitura && l.categoria != 'Comissões')
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-              child: Text('Este item vem da barbearia e é atualizado por ela.', style: TextStyle(color: textoSuave, fontSize: 12.5)),
-            ),
-        ]),
-      ),
-    );
-  }
-
-  Widget _linhaLanc(Lanc l) {
-    final hoje = inicioDia(DateTime.now());
-    final vencido = !l.pago && l.venc.isBefore(hoje);
-    final cor = l.receita ? verdeOk : vermelho;
-    final situacao = l.pago ? (l.receita ? 'Recebido' : 'Pago') : (vencido ? 'Vencido' : 'Em aberto');
-    return InkWell(
-      onTap: () => _abrir(l),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        child: Row(children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(color: cor.withAlpha(28), shape: BoxShape.circle),
-            child: Icon(l.receita ? Icons.south_west : Icons.north_east, color: cor, size: 19),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(l.descricao.isEmpty ? l.categoria : l.descricao, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
-              Text('${fmtDataCurta(l.data)} • ${l.categoria}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: textoSuave, fontSize: 12.5)),
-            ]),
-          ),
-          const SizedBox(width: 8),
-          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            Text('${l.receita ? '+' : '−'} ${brl(l.valor)}', style: TextStyle(fontWeight: FontWeight.w900, color: cor)),
-            Text(situacao, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: vencido ? vermelho : (l.pago ? textoSuave : laranja))),
-          ]),
-        ]),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    _assinar();
-    final doMes = [..._proprios, ..._extras].where((l) => !l.cancelado && l.data.year == _mes.year && l.data.month == _mes.month).toList()
-      ..sort((a, b) => b.data.compareTo(a.data));
-    double soma(bool Function(Lanc) f) => doMes.where(f).fold<double>(0, (s, l) => s + l.valor);
-    final recebido = soma((l) => l.receita && l.pago);
-    final aReceber = soma((l) => l.receita && !l.pago);
-    final despesas = soma((l) => !l.receita);
-    final despesasPagas = soma((l) => !l.receita && l.pago);
-    final saldo = recebido - despesasPagas;
-    final lista = doMes.where((l) => _filtro == 'tudo' || (_filtro == 'entradas') == l.receita).toList();
-    final cor = azulMarinho;
-    return Scaffold(
-      appBar: barraAzul(context, 'Meu financeiro', acoes: [
-        IconButton(
-          tooltip: 'Comissões',
-          icon: const Icon(Icons.payments_outlined),
-          onPressed: () => abrirTelaAzul(context, 'Minhas comissões', ComissoesBarbeiroPage(vinculos: widget.vinculos)),
-        ),
-        IconButton(
-          tooltip: 'Financeiro completo (gráficos e relatórios)',
-          icon: const Icon(Icons.insights_outlined),
-          onPressed: () => abrirTelaAzul(context, 'Financeiro completo', FinanceiroHankxPage(espaco: _espaco)),
-        ),
-      ]),
-      floatingActionButton: FloatingActionButton.extended(onPressed: _novo, icon: const Icon(Icons.add), label: const Text('Lançar')),
-      body: !_carregou
-          ? const Center(child: CircularProgressIndicator())
-          : ListView(padding: const EdgeInsets.fromLTRB(14, 6, 14, 96), children: [
-              _largura(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Row(children: [
-                  IconButton(tooltip: 'Mês anterior', icon: const Icon(Icons.chevron_left), onPressed: () => setState(() => _mes = DateTime(_mes.year, _mes.month - 1))),
-                  Expanded(child: Text(fmtMes(_mes), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16))),
-                  IconButton(tooltip: 'Próximo mês', icon: const Icon(Icons.chevron_right), onPressed: () => setState(() => _mes = DateTime(_mes.year, _mes.month + 1))),
-                ]),
-                const SizedBox(height: 6),
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(color: cor, borderRadius: BorderRadius.circular(18)),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('Saldo do mês', style: TextStyle(color: _sobre(cor).withAlpha(200), fontWeight: FontWeight.w700)),
-                    Text(brl(saldo), style: TextStyle(color: _sobre(cor), fontSize: 28, fontWeight: FontWeight.w900)),
-                    Text('O que entrou menos as despesas já pagas', style: TextStyle(color: _sobre(cor).withAlpha(170), fontSize: 12)),
-                  ]),
-                ),
-                const SizedBox(height: 10),
-                Row(children: [
-                  _numero('Recebido', recebido, verdeOk, Icons.south_west),
-                  const SizedBox(width: 8),
-                  _numero('A receber', aReceber, corEntrada, Icons.schedule),
-                  const SizedBox(width: 8),
-                  _numero('Despesas', despesas, vermelho, Icons.north_east),
-                ]),
-                const SizedBox(height: 14),
-                SegmentedButton<String>(
-                  showSelectedIcon: false,
-                  segments: const [
-                    ButtonSegment(value: 'tudo', label: Text('Tudo')),
-                    ButtonSegment(value: 'entradas', label: Text('Entradas')),
-                    ButtonSegment(value: 'saidas', label: Text('Despesas')),
-                  ],
-                  selected: {_filtro},
-                  onSelectionChanged: (s) => setState(() => _filtro = s.first),
-                ),
-                const SizedBox(height: 10),
-                if (lista.isEmpty)
-                  _cartao(
-                    child: Column(children: [
-                      Icon(Icons.receipt_long_outlined, size: 40, color: textoSuave),
-                      const SizedBox(height: 6),
-                      Text('Nada lançado em ${fmtMes(_mes).toLowerCase()}.', style: TextStyle(color: textoSuave)),
-                      const SizedBox(height: 4),
-                      Text('Comissões das barbearias aparecem aqui sozinhas.', textAlign: TextAlign.center, style: TextStyle(color: textoSuave, fontSize: 12.5)),
-                    ]),
-                  )
-                else
-                  _cartao(
-                    padding: EdgeInsets.zero,
-                    child: Column(children: [
-                      for (var k = 0; k < lista.length; k++) ...[
-                        if (k > 0) Divider(height: 1, indent: 64, color: linhaCor),
-                        _linhaLanc(lista[k]),
-                      ],
-                    ]),
-                  ),
-              ])),
-            ]),
-    );
-  }
 }
 
 /// Comissões de todas as barbearias: pendentes, fechadas (aguardando pagamento) e pagas, com filtros.

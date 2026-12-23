@@ -640,22 +640,19 @@ try {
 try {
   const p = await abrir('barbeiro');
   await entrar(p, 'multi@teste.com');
-  confere('Barbeiro: abre no Início com resumo e atalhos (sem aluguel de cadeira)', await tem(p, /Ver agenda/) && await tem(p, /Novo agendamento/) && !(await tem(p, /Alugar cadeira/, 1)));
+  confere('Barbeiro: abre no Início com resumo e atalhos (sem aluguel de cadeira)', await tem(p, /Ver agenda/) && await tem(p, /Minhas comissões/) && !(await tem(p, /Alugar cadeira/, 1)));
   confere('Barbeiro: início mostra as barbearias vinculadas e atalhos', await tem(p, /Minhas barbearias/) && await tem(p, /Abrir agenda/) && await tem(p, /Bloquear/));
   await foto(p, 'barbeiro-inicio');
   const conta = await db.doc(`barbeiros/${uBarb}`).get();
   confere('Barbeiro: conta própria criada com 15 dias de teste', conta.exists && conta.data().trialAte.toMillis() > agora + 14 * D && conta.data().trialAte.toMillis() < agora + 16 * D);
-  confere('Barbeiro: pedido do cliente em destaque', await tem(p, /1 agendamento aguardando sua resposta/));
-  await foto(p, 'barbeiro-pendentes');
-  if (await toque(p, 'Aceitar', { exato: true, espera: 3500 })) {
-    const a2 = await db.doc('barbearias/BT/agendamentos/A2').get();
-    confere('Barbeiro: aceita direto no cartão (agenda da barbearia atualizada e aviso ao cliente)', a2.data().confirmado === true && a2.data().avisoCliente === true);
-  } else confere('Barbeiro: botão Aceitar no cartão de pendentes', false);
+  confere('Barbeiro: só consulta (sem agendar, aceitar, recusar, financeiro nem orçamentos)', !(await tem(p, /Novo agendamento|aguardando sua resposta|^Aceitar$|^Recusar$|^Financeiro$|^Orçamentos$/, 1)));
+  // quem aceita é o dono (o fluxo do cliente, mais abaixo, espera este aviso)
+  await db.doc('barbearias/BT/agendamentos/A2').update({ confirmado: true, resposta: 'aceito', respondidoPor: 'barbearia', avisoCliente: true });
   await toque(p, 'Agenda', { exato: true, ultimo: true, semRolar: true, espera: 3000 });
   confere('Barbeiro: agenda em calendário (Dia, Semana, Mês)', await tem(p, /Minha agenda/) && await tem(p, /Semana/) && await tem(p, /Mês/));
   confere('Barbeiro: filtro mostra a Barbearia Teste e a Barbearia Centro', await tem(p, /Barbearia Teste/) && await tem(p, /Barbearia Centro/));
   confere('Barbeiro: agenda abre no dia de hoje', await tem(p, /hoje/i));
-  confere('Barbeiro: agenda do dia mostra as horas livres mesmo sem atendimento', await tem(p, /Livre — toque para agendar|Sem atendimento/));
+  confere('Barbeiro: agenda do dia mostra as horas livres mesmo sem atendimento', await tem(p, /^Livre$|Sem atendimento|Livre/));
   await foto(p, 'barbeiro-agenda-dia');
   await toque(p, 'Seguinte', { exato: true, semRolar: true, espera: 3000 }); // os atendimentos de teste ficam amanhã
   {
@@ -664,13 +661,11 @@ try {
     confere('Barbeiro: atendimentos das duas barbearias no dia', ok);
   }
   await foto(p, 'barbeiro-agenda-amanha');
-  if (await toque(p, 'Lucas Centro', { espera: 2500 }) && await toque(p, 'Recusar atendimento', { espera: 2000 })) {
-    await toque(p, 'Imprevisto pessoal', { espera: 800 });
-    await foto(p, 'barbeiro-recusar');
-    await toque(p, 'Recusar', { exato: true, espera: 3000 });
-    const c1 = await db.doc('barbearias/BC/agendamentos/C1').get();
-    confere('Barbeiro: recusa com motivo (horário liberado)', c1.data().status === 'recusado' && c1.data().motivoRecusa === 'Imprevisto pessoal');
-  } else confere('Barbeiro: opção Recusar atendimento', false);
+  if (await toque(p, 'Lucas Centro', { espera: 2500 })) {
+    confere('Barbeiro: detalhe do atendimento é só consulta', await tem(p, /Só consulta/, 4) && !(await tem(p, /Aceitar atendimento|Recusar atendimento|Reagendar|Cancelar atendimento|Em atendimento/, 1)));
+    await foto(p, 'barbeiro-so-consulta');
+    await p.keyboard.press('Escape'); await espera(1200);
+  } else confere('Barbeiro: abre o detalhe do atendimento', false);
   await p.mouse.move(200, 600); await p.mouse.wheel({ deltaY: -5000 }); await espera(800);
   await toque(p, 'Semana', { exato: true, semRolar: true, espera: 2500 });
   confere('Barbeiro: visão da semana (7 dias com a contagem)', await tem(p, /\d\d\/\d\d a \d\d\/\d\d/) && await tem(p, /Abrir dia/));
@@ -679,16 +674,7 @@ try {
   confere('Barbeiro: visão do mês (grade do calendário)', await tem(p, /(Janeiro|Fevereiro|Março|Abril|Maio|Junho|Julho|Agosto|Setembro|Outubro|Novembro|Dezembro) \d{4}/) && await tem(p, /Sáb/));
   await foto(p, 'barbeiro-agenda-mes');
   await toque(p, 'Dia', { exato: true, semRolar: true, espera: 1500 });
-  await toque(p, 'Financeiro', { exato: true, ultimo: true, semRolar: true, espera: 4000 });
-  {
-    const saldo = await tem(p, /Saldo do mês/);
-    let viu25 = await tem(p, /25,00/, 2);
-    for (let i = 0; i < 5 && !viu25; i++) { await p.mouse.move(200, 500); await p.mouse.wheel({ deltaY: 500 }); await espera(700); viu25 = await tem(p, /25,00/, 1); }
-    confere('Barbeiro: financeiro simples com saldo e a comissão da O.S. (R$ 25,00)', saldo && viu25 && await tem(p, /Recebido/, 1) && await tem(p, /A receber/, 1));
-    await foto(p, 'barbeiro-financeiro');
-    await p.mouse.move(200, 500); await p.mouse.wheel({ deltaY: -5000 }); await espera(800);
-  }
-  await toque(p, 'Comissões', { semRolar: true, espera: 3000 });
+  await toque(p, 'Comissões', { exato: true, ultimo: true, semRolar: true, espera: 3000 });
   let viuBruno = await tem(p, /Corte — Bruno Balcão/, 2);
   for (let i = 0; i < 8 && !viuBruno; i++) { if (await tem(p, /^Ver todos \(/, 1)) await toque(p, 'Ver todos (', { espera: 1500 }); await p.mouse.move(200, 500); await p.mouse.wheel({ deltaY: 600 }); await espera(700); viuBruno = await tem(p, /Corte — Bruno Balcão/, 1); }
   confere('Barbeiro: comissões consolidadas por barbearia', viuBruno && await tem(p, /Barbearia Teste/, 2));
@@ -698,7 +684,6 @@ try {
   await toque(p, 'Fechamentos e pagamentos', { exato: true, semRolar: true, espera: 2500 });
   confere('Barbeiro: vê os fechamentos e pagamentos dele', await tem(p, /Fechado, a receber/, 4) && await tem(p, /Barbearia Teste/, 3));
   await foto(p, 'barbeiro-fechamentos');
-  await toque(p, 'Voltar', { exato: true, semRolar: true, espera: 1500 });
   await toque(p, 'Perfil', { exato: true, ultimo: true, semRolar: true, espera: 2500 });
   confere('Área grátis: perfil não mostra plano nem cobrança', !(await tem(p, /Teste grátis: faltam/, 1)) && !(await tem(p, /89,90/, 1)));
   await foto(p, 'barbeiro-perfil-plano');
@@ -722,7 +707,7 @@ try {
   await ref.update({ trialInicio: new Date(agora - 3600e3), trialAte: new Date(agora - 60e3) });
   const p = await abrir('barbeiro');
   await entrar(p, 'multi@teste.com');
-  confere('Área grátis: continua abrindo depois dos 15 dias, sem assinatura', await tem(p, /Ver agenda|Novo agendamento/, 10) && !(await tem(p, /Seu teste grátis terminou/, 1)));
+  confere('Área grátis: continua abrindo depois dos 15 dias, sem assinatura', await tem(p, /Ver agenda/, 10) && !(await tem(p, /Seu teste grátis terminou/, 1)));
   await p.close();
   await ref.set(antes);
 } catch (e) { confere('Barbeiro: tela de assinar sem erros', false, e.stack); }
@@ -740,7 +725,7 @@ try {
 try {
   const p = await abrir('barbearia');
   await entrar(p, 'multi@teste.com');
-  confere('Perfis: e-mail do barbeiro entrando como Barbearia abre a área do barbeiro (não o cadastro de barbearia)', await tem(p, /Ver agenda|Novo agendamento/, 10) && !(await tem(p, /Cadastre sua barbearia/, 1)));
+  confere('Perfis: e-mail do barbeiro entrando como Barbearia abre a área do barbeiro (não o cadastro de barbearia)', await tem(p, /Ver agenda/, 10) && !(await tem(p, /Cadastre sua barbearia/, 1)));
   await foto(p, 'perfil-barbeiro-como-barbearia');
   await p.close();
 } catch (e) { confere('Perfis: barbeiro como barbearia sem erros', false, e.stack); }

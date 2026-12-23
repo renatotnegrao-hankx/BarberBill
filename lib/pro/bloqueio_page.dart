@@ -126,6 +126,7 @@ class _BloqueioAgendaPageState extends State<BloqueioAgendaPage> {
           'fim': Timestamp.fromDate(fim),
           'profissionalId': prof.id,
           'clienteUid': null,
+          'tipo': 'bloqueio', // as regras deixam a equipe criar/apagar só os horários de bloqueio
         });
       }
       await batch.commit();

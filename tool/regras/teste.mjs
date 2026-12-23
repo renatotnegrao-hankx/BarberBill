@@ -167,8 +167,8 @@ await caso('Antecedência: cliente NÃO cancela a menos de 2h', async () => {
   });
   await assertFails(updateDoc(doc(cli1, 'barbearias/B1/agendamentos/PERTO'), { status: 'cancelado', canceladoEm: serverTimestamp(), canceladoPor: 'cliente' }));
 });
-await caso('Barbeiro marca "em atendimento" no próprio agendamento', () =>
-  assertSucceeds(updateDoc(doc(barb, 'barbearias/B1/agendamentos/A8'), { status: 'em_atendimento' })));
+await caso('Barbeiro NÃO muda o status do próprio atendimento (só consulta)', () =>
+  assertFails(updateDoc(doc(barb, 'barbearias/B1/agendamentos/A8'), { status: 'em_atendimento' })));
 await caso('Barbeiro NÃO altera agendamento de outro barbeiro', () =>
   assertFails(updateDoc(doc(barb, 'barbearias/B1/agendamentos/A4'), { status: 'faltou' })));
 await caso('Dono marca "não compareceu"', () => assertSucceeds(updateDoc(doc(dono, 'barbearias/B1/agendamentos/A4'), { status: 'faltou' })));
@@ -204,8 +204,8 @@ await caso('Ninguém lê os vínculos de outro e-mail', () => assertFails(getDoc
 await caso('Barbeiro vê o atendimento dele na barbearia 1', () => assertSucceeds(getDoc(doc(multi, 'barbearias/B1/agendamentos/M1'))));
 await caso('Barbeiro vê o atendimento dele na barbearia 3', () => assertSucceeds(getDoc(doc(multi, 'barbearias/B3/agendamentos/M2'))));
 await caso('Barbeiro NÃO vê atendimento de outro barbeiro', () => assertFails(getDoc(doc(multi, 'barbearias/B1/agendamentos/A4'))));
-await caso('Barbeiro aceita (confirma) o próprio atendimento', () =>
-  assertSucceeds(updateDoc(doc(multi, 'barbearias/B3/agendamentos/M2'), { confirmado: true })));
+await caso('Barbeiro NÃO aceita atendimento (quem responde é o dono)', () =>
+  assertFails(updateDoc(doc(multi, 'barbearias/B3/agendamentos/M2'), { confirmado: true })));
 await caso('Barbeiro NÃO passa o atendimento para outro barbeiro', () =>
   assertFails(updateDoc(doc(multi, 'barbearias/B1/agendamentos/M1'), { profissionalId: 'P1' })));
 await caso('Barbeiro lê as próprias comissões', () => assertSucceeds(getDoc(doc(multi, 'barbearias/B1/comissoes/K1'))));
@@ -325,10 +325,35 @@ await env.withSecurityRulesDisabled(async (c) => {
   await setDoc(doc(db, 'barbearias/B1/agendamentos/R1'), { data: ts(amanha10 + 11 * H), fim: ts(amanha10 + 11.5 * H), status: 'agendado', profissionalId: 'P1', clienteUid: 'u_c1', tipo: 'atendimento' });
   await setDoc(doc(db, 'barbearias/B1/ocupados/R1'), { profissionalId: 'P1', clienteUid: 'u_c1' });
 });
-await caso('Barbeiro recusa o agendamento e libera o horário', async () => {
+await caso('Barbeiro NÃO recusa nem cancela atendimento', async () => {
+  await assertFails(updateDoc(doc(barb, 'barbearias/B1/agendamentos/R1'), { status: 'recusado', resposta: 'recusado', motivoRecusa: 'Imprevisto', avisoCliente: true, respondidoEm: serverTimestamp() }));
+  await assertFails(updateDoc(doc(barb, 'barbearias/B1/agendamentos/R1'), { status: 'cancelado', canceladoPor: 'barbeiro', canceladoEm: serverTimestamp() }));
+});
+await caso('Barbeiro NÃO libera o horário de um atendimento', () => assertFails(deleteDoc(doc(barb, 'barbearias/B1/ocupados/R1'))));
+await caso('Barbeiro NÃO cria agendamento', () => assertFails(agendar(barb, null, 'NB1', 'P1', dia5 + 20 * D + 10 * H, 30)));
+await caso('Barbeiro NÃO transforma atendimento em bloqueio', () => assertFails(updateDoc(doc(barb, 'barbearias/B1/agendamentos/R1'), { tipo: 'bloqueio', status: 'cancelado' })));
+await caso('Barbeiro desbloqueia o próprio bloqueio', async () => {
   const b = writeBatch(barb);
-  b.update(doc(barb, 'barbearias/B1/agendamentos/R1'), { status: 'recusado', resposta: 'recusado', motivoRecusa: 'Imprevisto', avisoCliente: true, respondidoEm: serverTimestamp() });
-  b.delete(doc(barb, 'barbearias/B1/ocupados/R1'));
+  b.update(doc(barb, 'barbearias/B1/agendamentos/BL3'), { status: 'cancelado' });
+  b.delete(doc(barb, 'barbearias/B1/ocupados/BL3'));
+  await assertSucceeds(b.commit());
+});
+await caso('Barbeiro bloqueia e desbloqueia 30 dias de férias de uma vez', async () => {
+  const cria = writeBatch(barb), tira = writeBatch(barb);
+  for (let k = 0; k < 30; k++) {
+    const ini = dia5 + (30 + k) * D, fim = ini + 24 * H - 60e3, ag = doc(barb, `barbearias/B1/agendamentos/FER${k}`), oc = doc(barb, `barbearias/B1/ocupados/FER${k}`);
+    cria.set(ag, { data: ts(ini), fim: ts(fim), tipo: 'bloqueio', status: 'agendado', clienteUid: null, profissionalId: 'P1', clienteNome: 'Agenda bloqueada' });
+    cria.set(oc, { inicio: ts(ini), fim: ts(fim), profissionalId: 'P1', clienteUid: null, tipo: 'bloqueio' });
+    tira.update(ag, { status: 'cancelado' });
+    tira.delete(oc);
+  }
+  await assertSucceeds(cria.commit());
+  await assertSucceeds(tira.commit());
+});
+await caso('Dono recusa o agendamento e libera o horário', async () => {
+  const b = writeBatch(dono);
+  b.update(doc(dono, 'barbearias/B1/agendamentos/R1'), { status: 'recusado', resposta: 'recusado', motivoRecusa: 'Imprevisto', avisoCliente: true, respondidoEm: serverTimestamp() });
+  b.delete(doc(dono, 'barbearias/B1/ocupados/R1'));
   await assertSucceeds(b.commit());
 });
 await caso('Cliente marca o aviso como lido', () => assertSucceeds(updateDoc(doc(cli1, 'barbearias/B1/agendamentos/R1'), { avisoCliente: false })));

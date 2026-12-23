@@ -283,7 +283,9 @@ service cloud.firestore {
               || (request.resource.data.tipo == 'bloqueio' && request.resource.data.fim <= request.resource.data.data + duration.value(24, 'h')))
           && (request.resource.data.status != 'agendado' || request.resource.data.tipo == 'bloqueio' || horarioTravado(bid, request.resource.data))
           && (donoAtivo(bid)
-          || profAtivo(bid, request.resource.data.profissionalId)
+          // Equipe: só consulta a agenda; a única coisa que cria é o bloqueio dos próprios horários
+          || (profAtivo(bid, request.resource.data.profissionalId) && request.resource.data.tipo == 'bloqueio'
+              && request.resource.data.status == 'agendado' && request.resource.data.get('clienteUid', null) == null)
           || (
           logado() && ativa(bid)
           && request.resource.data.clienteUid == request.auth.uid
@@ -297,8 +299,11 @@ service cloud.firestore {
           && (get(/databases/$(database)/documents/barbearias/$(bid)).data.get('pagamentoApp', 'desligado') != 'obrigatorio'
               || request.resource.data.get('pagamentoExigido', false) == true)));
         allow update: if donoAtivo(bid)
+          // Equipe: não altera atendimentos; só desbloqueia os próprios bloqueios
           || (profAtivo(bid, resource.data.profissionalId)
-              && request.resource.data.profissionalId == resource.data.profissionalId)
+              && resource.data.get('tipo', '') == 'bloqueio'
+              && request.resource.data.status == 'cancelado'
+              && soMuda(['status', 'canceladoEm', 'canceladoPor', 'historico']))
           // Cliente cancela (com antecedência mínima da barbearia); fica no histórico
           || (
           logado() && resource.data.clienteUid == request.auth.uid
@@ -326,14 +331,18 @@ service cloud.firestore {
 
       // Horários ocupados (sem dados pessoais) para o cliente ver a disponibilidade
       match /ocupados/{id} {
+        // Horário de bloqueio (os antigos não têm o campo "tipo": confere no próprio agendamento)
+        function ehBloqueio() {
+          return resource.data.get('tipo', '') == 'bloqueio'
+              || get(/databases/$(database)/documents/barbearias/$(bid)/agendamentos/$(id)).data.get('tipo', '') == 'bloqueio';
+        }
         allow read: if logado();
         allow create: if donoAtivo(bid) || (logado() && ativa(bid) && request.resource.data.clienteUid == request.auth.uid)
-                      || profAtivo(bid, request.resource.data.profissionalId);
+                      || (profAtivo(bid, request.resource.data.profissionalId) && request.resource.data.get('clienteUid', null) == null);
         allow delete: if donoAtivo(bid) || (logado() && resource == null)
                       || (logado() && resource.data.clienteUid == request.auth.uid)
-                      || profAtivo(bid, resource.data.profissionalId);
-        allow update: if donoAtivo(bid) || (profAtivo(bid, resource.data.profissionalId)
-                                            && request.resource.data.profissionalId == resource.data.profissionalId)
+                      || (profAtivo(bid, resource.data.profissionalId) && ehBloqueio());
+        allow update: if donoAtivo(bid)
                       || (logado() && resource.data.clienteUid == request.auth.uid
                           && request.resource.data.clienteUid == request.auth.uid
                           && request.resource.data.profissionalId == resource.data.profissionalId);
@@ -352,11 +361,10 @@ service cloud.firestore {
         allow create: if logado() && id.matches('^' + request.resource.data.profissionalId + '_[0-9]+$')
           && agDepois().profissionalId == request.resource.data.profissionalId
           && (donoAtivo(bid)
-              || profAtivo(bid, request.resource.data.profissionalId)
               || (ativa(bid) && agDepois().clienteUid == request.auth.uid && request.resource.data.clienteUid == request.auth.uid));
         allow update: if false;
         allow delete: if donoAtivo(bid) || (logado() && resource == null)
-          || profAtivo(bid, resource.data.profissionalId)
+          || (profAtivo(bid, resource.data.profissionalId) && agAntesDepois().get('tipo', '') == 'bloqueio')
           || (logado() && resource.data.clienteUid == request.auth.uid
               && (agAntesDepois().status == 'cancelado' || agAntesDepois().get('reagendadoEm', null) == request.time));
       }

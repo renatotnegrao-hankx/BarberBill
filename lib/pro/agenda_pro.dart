@@ -85,7 +85,7 @@ class _AgendaProPageState extends State<AgendaProPage> {
                 if (mounted) Navigator.push(context, MaterialPageRoute(builder: (_) => ComandaPage(id: cid)));
               },
             ),
-          if (m['status'] == 'agendado')
+          if (m['status'] == 'agendado' && (bloqueio || !souBarbeiroApp))
             ListTile(
               leading: const Icon(Icons.event_busy, color: vermelho),
               title: Text(bloqueio ? 'Desbloquear horário' : 'Cancelar agendamento'),
@@ -512,7 +512,7 @@ class _AgendaProPageState extends State<AgendaProPage> {
               }
             });
         return Scaffold(
-          floatingActionButton: prof == null
+          floatingActionButton: prof == null || souBarbeiroApp // na equipe, a agenda é só para consulta
               ? null
               : FloatingActionButton(
                   tooltip: 'Novo agendamento',

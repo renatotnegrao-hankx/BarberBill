@@ -102,7 +102,7 @@ Continua sendo **o mesmo app BarberBill Pro** — não existe um terceiro APK.
 
 1. O dono abre **Menu > Equipe e comissões**, edita o barbeiro e preenche **"E-mail de acesso ao app"**.
 2. O barbeiro instala o **BarberBill Pro** e cria a conta **com esse mesmo e-mail** (o nome da barbearia pode ficar em branco).
-3. Aparece o convite **"Entrar na equipe"**. Pronto: ele vê só a **agenda dele** (marcar, cancelar e bloquear horários) e as **comissões dele**.
+3. Aparece o convite **"Entrar na equipe"**. Pronto: ele vê só a **agenda dele** (só consulta; pode bloquear horários) e as **comissões dele**.
 
 O barbeiro **não** vê caixa, O.S., estoque, financeiro, clientes de outros barbeiros nem a agenda dos colegas.
 Para tirar o acesso, o dono apaga o e-mail do barbeiro na Equipe — vale na hora.

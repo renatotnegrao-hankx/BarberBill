@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 
 import '../core/abas.dart';
 import '../core/conta.dart';
-import '../core/pendentes.dart';
 import '../core/config.dart';
 import '../core/perfil.dart' show ItemTema, sairDaConta;
 import '../core/util.dart';
@@ -60,7 +59,7 @@ class _ConviteBarbeiroPageState extends State<ConviteBarbeiroPage> {
                       style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
                   const SizedBox(height: 8),
                   Text('Você foi cadastrado como barbeiro (${str(c['nome'])}). '
-                      'No app você vai ver a sua agenda, marcar e bloquear horários e acompanhar as suas comissões.',
+                      'No app você vai consultar a sua agenda, bloquear horários e acompanhar as suas comissões.',
                       textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFC6D3E4))),
                   const SizedBox(height: 22),
                   FilledButton(
@@ -125,12 +124,6 @@ class _BarbeiroShellState extends State<BarbeiroShell> {
           ),
         ]),
         body: Column(children: [
-          ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .45),
-            child: SingleChildScrollView(
-              child: PendentesAceite(fontes: [FontePendentes(barbeariaId: barbeariaId, profissionalId: meuProfissionalId)], por: 'barbeiro'),
-            ),
-          ),
           const _ProximoClienteBarbeiro(),
           Expanded(child: AgendaProPage(profissionalId: meuProfissionalId, fixo: true)),
         ]),
@@ -165,7 +158,7 @@ class _BarbeiroShellState extends State<BarbeiroShell> {
               bottom: false,
               child: Padding(
                 padding: EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                child: Text('A assinatura da barbearia venceu: agenda só para consulta. Avise o dono.',
+                child: Text('A assinatura da barbearia venceu: não dá para bloquear horários. Avise o dono.',
                     style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
               ),
             ),

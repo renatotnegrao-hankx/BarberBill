@@ -56,7 +56,7 @@ bool ocupaHorario(Map<String, dynamic> m) => !const ['cancelado', 'faltou', 'rec
       StatusAg.bloqueio => (linhaCor, textoSuave, 'Bloqueado'),
     };
 
-/// Ações de um agendamento: Comanda, remarcar, cancelar e conversar (o barbeiro não abre comanda nem chat).
+/// Ações de um agendamento: Comanda, remarcar, cancelar e conversar (o barbeiro só consulta e desbloqueia os próprios horários).
 Future<void> acoesAgendamento(BuildContext context, Doc d) async {
   final m = d.data();
   final bloqueio = m['tipo'] == 'bloqueio';
@@ -75,7 +75,7 @@ Future<void> acoesAgendamento(BuildContext context, Doc d) async {
               '${str(m['clienteTelefone']).isEmpty ? '' : '\nTel: ${m['clienteTelefone']}'}'),
           isThreeLine: true,
         ),
-        if (!bloqueio && m['status'] == 'agendado')
+        if (!bloqueio && m['status'] == 'agendado' && !souBarbeiroApp)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Wrap(spacing: 8, children: [
@@ -85,7 +85,7 @@ Future<void> acoesAgendamento(BuildContext context, Doc d) async {
                   label: Text(m['clienteUid'] != null ? 'Aceitar' : 'Confirmar'),
                   onPressed: () {
                     Navigator.pop(c);
-                    AgendaService.responder(d, aceitar: true, por: souBarbeiroApp ? 'barbeiro' : 'barbearia');
+                    AgendaService.responder(d, aceitar: true, por: 'barbearia');
                   },
                 ),
               if (m['confirmado'] != true && m['clienteUid'] != null && ini.isAfter(DateTime.now()))
@@ -94,7 +94,7 @@ Future<void> acoesAgendamento(BuildContext context, Doc d) async {
                   label: const Text('Recusar'),
                   onPressed: () async {
                     Navigator.pop(c);
-                    await AgendaService.recusarComMotivo(context, d, por: souBarbeiroApp ? 'barbeiro' : 'barbearia');
+                    await AgendaService.recusarComMotivo(context, d, por: 'barbearia');
                   },
                 ),
               ActionChip(
@@ -128,7 +128,7 @@ Future<void> acoesAgendamento(BuildContext context, Doc d) async {
               if (context.mounted) Navigator.push(context, MaterialPageRoute(builder: (_) => ComandaPage(id: cid)));
             },
           ),
-        if (!bloqueio && m['status'] == 'agendado')
+        if (!bloqueio && m['status'] == 'agendado' && !souBarbeiroApp)
           ListTile(
             leading: Icon(Icons.edit_calendar, color: douradoTexto),
             title: const Text('Remarcar / alterar'),
@@ -139,7 +139,7 @@ Future<void> acoesAgendamento(BuildContext context, Doc d) async {
               ));
             },
           ),
-        if (m['status'] == 'agendado')
+        if (m['status'] == 'agendado' && (bloqueio || !souBarbeiroApp))
           ListTile(
             leading: const Icon(Icons.event_busy, color: vermelho),
             title: Text(bloqueio ? 'Desbloquear horário' : 'Cancelar agendamento'),
@@ -463,7 +463,7 @@ class _AgendaEquipeViewState extends State<AgendaEquipeView> {
             right: 4,
             child: InkWell(
               borderRadius: BorderRadius.circular(6),
-              onTap: () => _novo(p.id, l),
+              onTap: souBarbeiroApp ? null : () => _novo(p.id, l),
               child: Container(
                 alignment: Alignment.centerLeft,
                 padding: const EdgeInsets.symmetric(horizontal: 6),
