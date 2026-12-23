@@ -610,11 +610,11 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
     return Scaffold(
       appBar: AppBar(
         // Início: o mesmo logo do site (versão clara no tema escuro); nas outras abas, o nome da aba
-        toolbarHeight: _aba == 0 ? 60 : null,
+        toolbarHeight: _aba == 0 ? 72 : null,
         title: _aba == 0
             ? Image.asset(
                 Theme.of(context).brightness == Brightness.dark ? 'assets/logo_horizontal_claro.png' : 'assets/logo_horizontal.png',
-                height: 34,
+                height: 58,
                 fit: BoxFit.contain,
                 semanticLabel: 'BarberBills',
               )
