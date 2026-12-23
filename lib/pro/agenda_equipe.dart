@@ -196,7 +196,7 @@ class LegendaStatus extends StatelessWidget {
             decoration: BoxDecoration(border: Border.all(color: verdeOk), borderRadius: BorderRadius.circular(3)),
           ),
           const SizedBox(width: 4),
-          Text('Livre (toque para agendar)', style: TextStyle(fontSize: 12, color: textoSuave)),
+          Text(souBarbeiroApp ? 'Livre' : 'Livre (toque para agendar)', style: TextStyle(fontSize: 12, color: textoSuave)),
         ]),
         ValueListenableBuilder<bool>(
           valueListenable: verCanceladosAgenda,
