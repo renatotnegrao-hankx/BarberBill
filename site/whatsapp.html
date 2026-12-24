@@ -42,7 +42,7 @@ const CONFIG_ID = '4411415799107629'; // preencher com o ID da configuração "W
 const CONCLUIR = 'https://southamerica-east1-barberbill-4c64d.cloudfunctions.net/waConcluirConexao';
 const estado = new URLSearchParams(location.search).get('s') || '';
 const $ = (id) => document.getElementById(id);
-let ids = null, codigo = null;
+let ids = null, codigo = null, coexistencia = false, enviando = false;
 
 function fim(ok, msg) {
   $('i').textContent = ok ? '✅' : '⚠️';
@@ -55,11 +55,12 @@ function fim(ok, msg) {
 }
 
 async function concluir() {
-  if (!ids || !codigo) return;
+  if (!ids || !codigo || enviando) return;
+  enviando = true;
   $('b').disabled = true; $('b').textContent = 'Conectando…';
   try {
     const r = await fetch(CONCLUIR, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ estado, code: codigo, phoneNumberId: ids.phone_number_id, wabaId: ids.waba_id }) });
+      body: JSON.stringify({ estado, code: codigo, phoneNumberId: ids.phone_number_id, wabaId: ids.waba_id, coexistencia }) });
     const j = await r.json().catch(() => ({}));
     fim(!!j.ok, j.msg || 'Tente de novo em alguns minutos.');
   } catch (_) { fim(false, 'Sem conexão com o servidor. Tente de novo.'); }
@@ -71,7 +72,10 @@ window.addEventListener('message', (ev) => {
   try {
     const d = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data;
     if (d.type !== 'WA_EMBEDDED_SIGNUP') return;
-    if (d.event === 'FINISH' || d.event === 'FINISH_ONLY_WABA' || d.event === 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING') { ids = d.data; concluir(); }
+    if (d.event === 'FINISH' || d.event === 'FINISH_ONLY_WABA' || d.event === 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING') {
+      coexistencia = d.event === 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING'; // número que continua no app do celular
+      ids = d.data; concluir();
+    }
     else if (d.event === 'CANCEL') fim(false, 'Conexão cancelada na janela da Meta.');
   } catch (_) {}
 });

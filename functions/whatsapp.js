@@ -20,6 +20,7 @@ const { defineSecret } = require('firebase-functions/params');
 const { logger } = require('firebase-functions');
 const admin = require('firebase-admin');
 const crypto = require('crypto');
+const { escolherNumero, textoDaMensagem, contatosDaAgenda, conversasDoHistorico } = require('./whatsapp_coexistencia');
 
 if (!admin.apps.length) admin.initializeApp();
 const db = admin.firestore();
@@ -205,11 +206,22 @@ exports.waIniciarConexao = onCall({ region: REGIAO, secrets: SEGREDOS }, async (
   return { url: `${SITE}/whatsapp.html?s=${estado}` };
 });
 
+/** Coexistência: descobre o número da conta (o que está no app WhatsApp Business). */
+async function numeroDaConta(wabaId, token) {
+  const j = await graph(`/${wabaId}/phone_numbers?fields=id,is_on_biz_app`, { token });
+  const id = escolherNumero(j.data);
+  if (!id) throw new Error(`não deu para saber qual número da conta ${wabaId} conectar`);
+  return id;
+}
+
 exports.waConcluirConexao = onRequest({ region: REGIAO, secrets: SEGREDOS, cors: [SITE, 'https://barberbills.com.br'] }, async (req, res) => {
   if (req.method !== 'POST') return res.status(405).json({ ok: false });
   try {
-    const { estado, code, phoneNumberId, wabaId } = req.body || {};
-    if (!/^[a-f0-9]{48}$/.test(String(estado)) || !code || !/^\d+$/.test(String(phoneNumberId)) || !/^\d+$/.test(String(wabaId))) {
+    // no número que já está no app WhatsApp Business (coexistência) a Meta só informa a conta (waba_id)
+    const { estado, code, wabaId, coexistencia } = req.body || {};
+    let { phoneNumberId } = req.body || {};
+    const semNumero = !/^\d+$/.test(String(phoneNumberId));
+    if (!/^[a-f0-9]{48}$/.test(String(estado)) || !code || !/^\d+$/.test(String(wabaId)) || (semNumero && coexistencia !== true)) {
       return res.status(400).json({ ok: false, msg: 'Dados incompletos. Tente conectar de novo pelo app.' });
     }
     const ref = db.doc(`waEstados/${estado}`);
@@ -226,14 +238,19 @@ exports.waConcluirConexao = onRequest({ region: REGIAO, secrets: SEGREDOS, cors:
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.access_token) throw new Error(`troca do código recusada: ${j.error?.message || r.status}`);
     const token = j.access_token;
+    if (semNumero) phoneNumberId = await numeroDaConta(wabaId, token);
     // recebe as mensagens dessa conta no nosso webhook
     await graph(`/${wabaId}/subscribed_apps`, { token, metodo: 'POST' });
-    // registra o número para a API (PIN de dois fatores guardado com o token)
-    const pin = String(crypto.randomInt(100000, 999999));
-    try {
-      await graph(`/${phoneNumberId}/register`, { token, metodo: 'POST', corpo: { messaging_product: 'whatsapp', pin } });
-    } catch (e) {
-      logger.warn('registro do número', dados.bid, e.message); // número já registrado (ex.: coexistência): segue
+    // registra o número para a API (PIN de dois fatores guardado com o token).
+    // Coexistência: o número já está registrado pelo app do celular — a Meta manda pular esta etapa.
+    let pin = null;
+    if (coexistencia !== true) {
+      pin = String(crypto.randomInt(100000, 999999));
+      try {
+        await graph(`/${phoneNumberId}/register`, { token, metodo: 'POST', corpo: { messaging_product: 'whatsapp', pin } });
+      } catch (e) {
+        logger.warn('registro do número', dados.bid, e.message); // número já registrado: segue
+      }
     }
     let numero = '', nome = '';
     try {
@@ -247,11 +264,21 @@ exports.waConcluirConexao = onRequest({ region: REGIAO, secrets: SEGREDOS, cors:
       await db.doc(`barbearias/${antigo.data().barbeariaId}`).update({ 'whatsapp.conectado': false }).catch(() => {});
       await refPrivado(antigo.data().barbeariaId).delete().catch(() => {});
     }
-    await refPrivado(dados.bid).set({ token: cifrar(token), phoneNumberId: String(phoneNumberId), wabaId: String(wabaId), pin: cifrar(pin), atualizadoEm: FieldValue.serverTimestamp() });
+    await refPrivado(dados.bid).set({ token: cifrar(token), phoneNumberId: String(phoneNumberId), wabaId: String(wabaId), ...(pin ? { pin: cifrar(pin) } : {}), coexistencia: coexistencia === true, atualizadoEm: FieldValue.serverTimestamp() });
     await db.doc(`whatsappNumeros/${phoneNumberId}`).set({ barbeariaId: dados.bid, wabaId: String(wabaId) });
     await db.doc(`barbearias/${dados.bid}`).update({
       whatsapp: { conectado: true, numero, nome, phoneNumberId: String(phoneNumberId), conectadoEm: FieldValue.serverTimestamp() },
     });
+    // contatos e histórico do celular: só podem ser pedidos uma vez, em até 24 h (chegam pelo webhook)
+    if (coexistencia === true) {
+      for (const tipo of ['history', 'smb_app_state_sync']) {
+        try {
+          await graph(`/${phoneNumberId}/smb_app_data`, { token, metodo: 'POST', corpo: { messaging_product: 'whatsapp', sync_type: tipo } });
+        } catch (e) {
+          logger.error('sincronização', tipo, dados.bid, e.message); // a conexão vale mesmo sem o histórico
+        }
+      }
+    }
     return res.json({ ok: true, msg: numero ? `WhatsApp ${numero} conectado.` : 'WhatsApp conectado.' });
   } catch (e) {
     logger.error('waConcluirConexao', e.message);
@@ -293,6 +320,11 @@ exports.whatsappWebhook = onRequest({ region: REGIAO, secrets: SEGREDOS, timeout
     for (const entrada of req.body?.entry || []) {
       for (const mudanca of entrada.changes || []) {
         const v = mudanca.value || {};
+        // a barbearia desconectou pelo próprio celular (ou a Meta encerrou a conexão)
+        if (mudanca.field === 'account_update') {
+          if (v.event === 'PARTNER_REMOVED') await desconectadoPelaMeta(String(v.waba_info?.waba_id || entrada.id || ''));
+          continue;
+        }
         const phoneNumberId = v.metadata?.phone_number_id;
         if (!phoneNumberId) continue;
         // barbearia que usa o app WhatsApp Business no mesmo número (coexistência): o que ela responde
@@ -300,6 +332,13 @@ exports.whatsappWebhook = onRequest({ region: REGIAO, secrets: SEGREDOS, timeout
         if (mudanca.field === 'smb_message_echoes' && Array.isArray(v.message_echoes)) {
           const mp = await db.doc(`whatsappNumeros/${phoneNumberId}`).get();
           if (mp.exists) for (const m of v.message_echoes) await eco(mp.data().barbeariaId, m);
+          continue;
+        }
+        if (mudanca.field === 'history' || mudanca.field === 'smb_app_state_sync') {
+          const mp = await db.doc(`whatsappNumeros/${phoneNumberId}`).get();
+          if (!mp.exists) continue;
+          if (mudanca.field === 'history') await importarHistorico(mp.data().barbeariaId, v);
+          else await atualizarContatos(mp.data().barbeariaId, v);
           continue;
         }
         if (!Array.isArray(v.messages)) continue;
@@ -316,12 +355,45 @@ exports.whatsappWebhook = onRequest({ region: REGIAO, secrets: SEGREDOS, timeout
   return res.sendStatus(200);
 });
 
-function textoDaMensagem(m) {
-  if (m.type === 'text') return m.text?.body || '';
-  if (m.type === 'interactive') return m.interactive?.button_reply?.title || m.interactive?.list_reply?.title || '';
-  if (m.type === 'button') return m.button?.text || '';
-  if (m.type === 'location') return '[localização enviada]';
-  return `[${m.type} recebido]`;
+async function desconectadoPelaMeta(wabaId) {
+  if (!wabaId) return;
+  const s = await db.collection('whatsappNumeros').where('wabaId', '==', wabaId).get();
+  for (const d of s.docs) {
+    const bid = d.data().barbeariaId;
+    await db.doc(`barbearias/${bid}`).update({ 'whatsapp.conectado': false }).catch(() => {});
+    await refPrivado(bid).delete();
+    await d.ref.delete();
+  }
+}
+
+/** Nomes da agenda do celular: só atualiza quem já tem conversa (não importa a agenda inteira). */
+async function atualizarContatos(bid, v) {
+  for (const { numero, nome } of contatosDaAgenda(v)) {
+    await col(bid, 'chats').doc(`wa_${numero}`).update({ clienteNome: nome }).catch(() => {}); // sem conversa: ignora
+  }
+}
+
+/** Conversas antigas do celular: entram no Atendimento sem avisar, sem contar como não lidas e sem acionar a IA. */
+async function importarHistorico(bid, v) {
+  for (const t of conversasDoHistorico(v)) {
+    const chat = col(bid, 'chats').doc(`wa_${t.numero}`);
+    for (let i = 0; i < t.msgs.length; i += 400) {
+      const batch = db.batch();
+      for (const m of t.msgs.slice(i, i + 400)) {
+        batch.set(chat.collection('msgs').doc(m.doc), {
+          texto: m.texto, deAdmin: m.deAdmin, canal: 'whatsapp', waId: m.id, origem: 'historico', enviadoWhatsapp: true, em: Timestamp.fromMillis(m.ms),
+        });
+      }
+      await batch.commit();
+    }
+    const ultima = t.msgs[t.msgs.length - 1];
+    // os pedaços podem chegar fora de ordem: a conversa sempre fica com a mensagem mais nova
+    await db.runTransaction(async (tr) => {
+      const atual = (await tr.get(chat)).data();
+      if (atual?.atualizadoEm && atual.atualizadoEm.toMillis() >= ultima.ms) return;
+      tr.set(chat, { clienteUid: `wa_${t.numero}`, canal: 'whatsapp', whatsapp: t.numero, ultimaMsg: ultima.texto, atualizadoEm: Timestamp.fromMillis(ultima.ms) }, { merge: true });
+    });
+  }
 }
 
 async function eco(bid, m) {

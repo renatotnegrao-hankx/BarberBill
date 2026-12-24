@@ -33,4 +33,4 @@ echo
 echo "Cole na Meta (app BarberBills › WhatsApp › Configuração › Webhook):"
 echo "  URL de callback:      https://southamerica-east1-$P.cloudfunctions.net/whatsappWebhook"
 echo "  Token de verificação: $V"
-echo "Depois, em 'Campos do webhook', assine o campo: messages"
+echo "Depois, em 'Campos do webhook', assine os campos: messages, smb_message_echoes, smb_app_state_sync, history, account_update"
