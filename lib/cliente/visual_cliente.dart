@@ -44,7 +44,7 @@ class FotoBarbearia extends StatelessWidget {
   }
 }
 
-/// Cabeçalho do Início: "Olá, Nome! 👋" e a pergunta.
+/// Cabeçalho do Início: "Olá, Nome!" e a pergunta.
 class SaudacaoCliente extends StatelessWidget {
   final String nome;
   const SaudacaoCliente({super.key, required this.nome});
@@ -52,7 +52,7 @@ class SaudacaoCliente extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Olá${nome.isEmpty ? '' : ', $nome'}! 👋',
+          Text('Olá${nome.isEmpty ? '' : ', $nome'}!',
               style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900, fontStyle: FontStyle.italic, color: textoApp)),
           const SizedBox(height: 2),
           Text('O que você deseja agendar hoje?', style: TextStyle(color: textoSuave, fontSize: 14.5)),
