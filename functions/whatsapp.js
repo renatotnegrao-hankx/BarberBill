@@ -35,6 +35,7 @@ const SEGREDOS = [WA_APP_SECRET, WA_VERIFY_TOKEN, WA_TOKEN_KEY, ANTHROPIC_API_KE
 
 const { onSchedule } = require('firebase-functions/v2/scheduler');
 const { ESPERA_MS, MSG_ENCERRAMENTO, MSG_RETORNO, deveEncerrar, deveVoltarIA } = require('./whatsapp_inatividade');
+const { contaDoTelefone } = require('./whatsapp_conta');
 const REGIAO = 'southamerica-east1';
 const APP_ID = '1445206400676920'; // app "BarberBills" da Kidsbill Tecnologia Ltda na Meta
 const GRAPH = 'https://graph.facebook.com/v23.0';
@@ -596,10 +597,12 @@ async function executar(bid, b, chatId, para, nome, e) {
   }
   if (nome === 'agendar') return agendar(bid, b, chatId, para, e);
   if (nome === 'meus_agendamentos') {
-    const s = await col(bid, 'agendamentos').where('clienteUid', '==', chatId).get();
+    // pelo número: os horários ligados à conta do app (whatsappChat) e os que não têm conta (clienteUid)
+    const buscas = await Promise.all(['clienteUid', 'whatsappChat'].map((campo) => col(bid, 'agendamentos').where(campo, '==', chatId).get()));
+    const docs = [...new Map(buscas.flatMap((q) => q.docs).map((d) => [d.id, d])).values()];
     const agora = Date.now();
     return {
-      agendamentos: s.docs
+      agendamentos: docs
         .filter((d) => ['agendado', 'confirmado'].includes(d.data().status || 'agendado') && d.data().data.toMillis() > agora)
         .sort((x, y) => x.data().data.toMillis() - y.data().data.toMillis())
         .map((d) => ({
@@ -654,18 +657,21 @@ async function agendar(bid, b, chatId, para, e) {
   const ref = col(bid, 'agendamentos').doc();
   const travas = travasDe(pr.id, ini, fim).map((t) => col(bid, 'travas').doc(t));
   const nomeCli = String(e.nome_cliente || '').trim().slice(0, 80) || 'Cliente WhatsApp';
+  // se o cliente tem conta no app com este telefone, o horário aparece na agenda dele
+  const contas = await db.collection('users').select('telefone').get();
+  const uid = contaDoTelefone(contas.docs.map((d) => ({ uid: d.id, telefone: d.data().telefone })), para) || chatId;
   await db.runTransaction(async (t) => {
     const ja = await t.getAll(...travas);
     if (ja.some((s) => s.exists)) throw new Error('Esse horário acabou de ser ocupado. Ofereça outro.');
     t.set(ref, {
       data: Timestamp.fromMillis(ini), fim: Timestamp.fromMillis(fim), tipo: 'atendimento',
-      clienteUid: chatId, clienteNome: nomeCli, clienteTelefone: String(para),
+      clienteUid: uid, whatsappChat: chatId, clienteNome: nomeCli, clienteTelefone: String(para),
       servicoId: sv.id, servicoNome: sv.nome, duracaoMin: sv.duracaoMin, valor: sv.preco,
       profissionalId: pr.id, profissionalNome: pr.nome, status: 'agendado', obs: 'Marcado pelo WhatsApp', origem: 'whatsapp',
       criadoEm: FieldValue.serverTimestamp(),
     });
-    t.set(col(bid, 'ocupados').doc(ref.id), { inicio: Timestamp.fromMillis(ini), fim: Timestamp.fromMillis(fim), profissionalId: pr.id, clienteUid: chatId });
-    for (const tv of travas) t.set(tv, { agendamentoId: ref.id, profissionalId: pr.id, clienteUid: chatId });
+    t.set(col(bid, 'ocupados').doc(ref.id), { inicio: Timestamp.fromMillis(ini), fim: Timestamp.fromMillis(fim), profissionalId: pr.id, clienteUid: uid });
+    for (const tv of travas) t.set(tv, { agendamentoId: ref.id, profissionalId: pr.id, clienteUid: uid });
   });
   await col(bid, 'chats').doc(chatId).set({ clienteNome: nomeCli }, { merge: true });
   return {
@@ -678,7 +684,7 @@ async function cancelar(bid, b, chatId, id) {
   if (!id) return { erro: 'Informe o id do agendamento (use meus_agendamentos).' };
   const ref = col(bid, 'agendamentos').doc(id);
   const s = await ref.get();
-  if (!s.exists || s.data().clienteUid !== chatId) return { erro: 'Agendamento não encontrado para este cliente.' };
+  if (!s.exists || (s.data().clienteUid !== chatId && s.data().whatsappChat !== chatId)) return { erro: 'Agendamento não encontrado para este cliente.' };
   const d = s.data();
   if (!['agendado', 'confirmado'].includes(d.status || 'agendado')) return { erro: 'Esse agendamento já não está ativo.' };
   const horas = Number(b.antecedenciaCancelHoras) || 0;
@@ -716,7 +722,8 @@ exports.waEnviarResposta = onDocumentCreated({ document: 'barbearias/{bid}/chats
 exports.waAvisarCliente = onDocumentUpdated({ document: 'barbearias/{bid}/agendamentos/{id}', region: REGIAO, secrets: SEGREDOS }, async (event) => {
   const a = event.data.before.data() || {};
   const d = event.data.after.data() || {};
-  if (!String(d.clienteUid || '').startsWith('wa_') || !d.data) return;
+  const conversa = String(d.whatsappChat || d.clienteUid || '');
+  if (!conversa.startsWith('wa_') || !d.data) return;
   const aceitou = d.resposta === 'aceito' && a.resposta !== 'aceito';
   const recusou = d.status === 'recusado' && a.status !== 'recusado';
   const cancelou = d.status === 'cancelado' && a.status !== 'cancelado' && d.canceladoPor !== 'cliente';
@@ -729,7 +736,7 @@ exports.waAvisarCliente = onDocumentUpdated({ document: 'barbearias/{bid}/agenda
       ? `${barbeiro} não pôde confirmar seu horário de ${quando}${d.motivoRecusa ? ` (${d.motivoRecusa})` : ''}. Quer escolher outro horário?`
       : `Seu horário de ${quando} foi cancelado pela barbearia. Quer marcar outro?`;
   try {
-    await responder(event.params.bid, d.clienteUid, d.clienteUid.slice(3), texto, 'sistema');
+    await responder(event.params.bid, conversa, conversa.slice(3), texto, 'sistema');
   } catch (e) {
     logger.warn('waAvisarCliente', event.params.bid, e.message); // fora da janela de 24 h: o aviso fica para a barbearia
   }
