@@ -89,7 +89,7 @@ class _ConfigWhatsappState extends State<ConfigWhatsapp> {
             title: const Text('Atendente inteligente', style: TextStyle(fontWeight: FontWeight.w700)),
             subtitle: Text(c.temAtendenteIA
                 ? 'Responde no WhatsApp com os serviços, preços e horários reais, agenda e cancela. '
-                    'Se o cliente pedir uma pessoa, ou você responder pelo Atendimento, ele fica quieto naquela conversa por 12 horas.'
+                    'Ele continua respondendo mesmo que o cliente peça uma pessoa ou que você responda pelo Atendimento.'
                 : c.iaAdmin == 'desligada'
                     ? 'Desativado pelo BarberBills. Fale com o suporte.'
                     : 'Disponível no plano Premium + WhatsApp.'),

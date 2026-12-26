@@ -11,7 +11,7 @@
 // 3) Atendente inteligente ligado (Premium ou teste grátis): a IA responde com os dados reais da
 //    barbearia e agenda, cancela ou consulta horários/pacotes pelas mesmas regras do app
 //    (travas de horário, aceite do barbeiro ou aceite automático).
-//    Pedir uma pessoa, ou a barbearia responder pelo app, pausa a IA naquela conversa por 12 horas.
+//    A IA continua respondendo mesmo depois de pedirem uma pessoa ou de a barbearia responder.
 // 4) A barbearia responde pelo Atendimento do app → o servidor envia pelo WhatsApp.
 // 5) Barbeiro aceita/recusa um horário marcado pelo WhatsApp → o cliente recebe o aviso no WhatsApp.
 const { onCall, onRequest, HttpsError } = require('firebase-functions/v2/https');
@@ -33,6 +33,8 @@ const WA_TOKEN_KEY = defineSecret('WA_TOKEN_KEY'); // 64 hex: criptografia dos t
 const ANTHROPIC_API_KEY = defineSecret('ANTHROPIC_API_KEY'); // chave da IA do atendente
 const SEGREDOS = [WA_APP_SECRET, WA_VERIFY_TOKEN, WA_TOKEN_KEY, ANTHROPIC_API_KEY];
 
+const { onSchedule } = require('firebase-functions/v2/scheduler');
+const { ESPERA_MS, MSG_ENCERRAMENTO, MSG_RETORNO, deveEncerrar, deveVoltarIA } = require('./whatsapp_inatividade');
 const REGIAO = 'southamerica-east1';
 const APP_ID = '1445206400676920'; // app "BarberBills" da Kidsbill Tecnologia Ltda na Meta
 const GRAPH = 'https://graph.facebook.com/v23.0';
@@ -192,7 +194,10 @@ async function responder(bid, chatId, para, texto, origem) {
   const chat = col(bid, 'chats').doc(chatId);
   const batch = db.batch();
   batch.set(chat.collection('msgs').doc(), { texto, deAdmin: true, origem, enviadoWhatsapp: true, em: FieldValue.serverTimestamp() });
-  batch.set(chat, { ultimaMsg: texto, atualizadoEm: FieldValue.serverTimestamp() }, { merge: true });
+  batch.set(chat, {
+    ultimaMsg: texto, atualizadoEm: FieldValue.serverTimestamp(),
+    ...(origem === 'ia' ? { iaAguardandoDesde: FieldValue.serverTimestamp() } : {}), // começa a contar os 10 minutos
+  }, { merge: true });
   await batch.commit();
 }
 
@@ -328,7 +333,7 @@ exports.whatsappWebhook = onRequest({ region: REGIAO, secrets: SEGREDOS, timeout
         const phoneNumberId = v.metadata?.phone_number_id;
         if (!phoneNumberId) continue;
         // barbearia que usa o app WhatsApp Business no mesmo número (coexistência): o que ela responde
-        // pelo celular chega como "eco" — vai para o Atendimento e a IA fica quieta nessa conversa.
+        // pelo celular chega como "eco" — vai para o Atendimento (a IA continua respondendo).
         if (mudanca.field === 'smb_message_echoes' && Array.isArray(v.message_echoes)) {
           const mp = await db.doc(`whatsappNumeros/${phoneNumberId}`).get();
           if (mp.exists) for (const m of v.message_echoes) await eco(mp.data().barbeariaId, m);
@@ -408,7 +413,7 @@ async function eco(bid, m) {
   const batch = db.batch();
   batch.set(chat.collection('msgs').doc(), { texto, deAdmin: true, origem: 'celular', enviadoWhatsapp: true, em: FieldValue.serverTimestamp() });
   batch.set(chat, { clienteUid: `wa_${m.to}`, canal: 'whatsapp', whatsapp: String(m.to), ultimaMsg: texto, atualizadoEm: FieldValue.serverTimestamp(),
-    humanoAte: Timestamp.fromMillis(Date.now() + PAUSA_HUMANO_MS) }, { merge: true });
+    humanoAte: Timestamp.fromMillis(Date.now() + PAUSA_HUMANO_MS), precisaHumano: false, esperandoPessoaDesde: FieldValue.delete() }, { merge: true });
   await batch.commit();
 }
 
@@ -429,13 +434,14 @@ async function receber(bid, m, nomePerfil) {
   batch.set(chat, {
     clienteUid: chatId, canal: 'whatsapp', whatsapp: para, ...(nomePerfil ? { clienteNome: nomePerfil } : {}),
     ultimaMsg: texto, atualizadoEm: FieldValue.serverTimestamp(), naoLidasAdmin: FieldValue.increment(1), ultimaDoClienteEm: FieldValue.serverTimestamp(),
+    iaAguardandoDesde: FieldValue.delete(),
   }, { merge: true });
   await batch.commit();
 
   const b = (await db.doc(`barbearias/${bid}`).get()).data() || {};
   if (b.atendenteIA !== true || !temAtendente(b) || !configurado(ANTHROPIC_API_KEY)) return;
   const c = (await chat.get()).data() || {};
-  if (c.humanoAte && c.humanoAte.toMillis() > Date.now()) return; // uma pessoa está atendendo
+  // a IA responde sempre, mesmo que alguém da barbearia já tenha entrado na conversa
   if (!(await reservarResposta(bid))) {
     // limite do mês: a conversa fica para a barbearia responder pelo Atendimento
     await chat.set({ precisaHumano: true }, { merge: true });
@@ -446,7 +452,7 @@ async function receber(bid, m, nomePerfil) {
     if (resposta) await responder(bid, chatId, para, resposta, 'ia');
   } catch (e) {
     logger.error('atendente', bid, e.message);
-    await chat.set({ humanoAte: Timestamp.fromMillis(Date.now() + PAUSA_HUMANO_MS), precisaHumano: true }, { merge: true });
+    await chat.set({ humanoAte: Timestamp.fromMillis(Date.now() + PAUSA_HUMANO_MS), precisaHumano: true, esperandoPessoaDesde: FieldValue.serverTimestamp() }, { merge: true });
   }
 }
 
@@ -502,7 +508,12 @@ function instrucoes(b, nomeCliente) {
 }
 
 async function historico(bid, chatId) {
-  const s = await col(bid, 'chats').doc(chatId).collection('msgs').orderBy('em', 'desc').limit(20).get();
+  const chat = col(bid, 'chats').doc(chatId);
+  // só a conversa atual: o que veio antes do último encerramento não vai para a IA
+  const desde = (await chat.get()).data()?.sessaoDesde;
+  let consulta = chat.collection('msgs').orderBy('em', 'desc');
+  if (desde) consulta = consulta.where('em', '>', desde);
+  const s = await consulta.limit(20).get();
   const msgs = [];
   for (const d of s.docs.reverse()) {
     const role = d.data().deAdmin ? 'assistant' : 'user';
@@ -614,7 +625,7 @@ async function executar(bid, b, chatId, para, nome, e) {
   }
   if (nome === 'chamar_atendente') {
     await col(bid, 'chats').doc(chatId).set({
-      humanoAte: Timestamp.fromMillis(Date.now() + PAUSA_HUMANO_MS), precisaHumano: true, motivoHumano: String(e.motivo || ''), naoLidasAdmin: FieldValue.increment(1),
+      humanoAte: Timestamp.fromMillis(Date.now() + PAUSA_HUMANO_MS), precisaHumano: true, esperandoPessoaDesde: FieldValue.serverTimestamp(), motivoHumano: String(e.motivo || ''), naoLidasAdmin: FieldValue.increment(1),
     }, { merge: true });
     return { ok: true, aviso: 'A barbearia foi avisada e vai responder por aqui. Avise o cliente.' };
   }
@@ -693,8 +704,8 @@ exports.waEnviarResposta = onDocumentCreated({ document: 'barbearias/{bid}/chats
   try {
     await enviarTexto(bid, cid.slice(3), m.texto || '');
     await event.data.ref.update({ enviadoWhatsapp: true });
-    // uma pessoa assumiu: a IA fica quieta nesta conversa por um tempo
-    await col(bid, 'chats').doc(cid).set({ humanoAte: Timestamp.fromMillis(Date.now() + PAUSA_HUMANO_MS), precisaHumano: false }, { merge: true });
+    // uma pessoa respondeu: tira o aviso de que o cliente está esperando
+    await col(bid, 'chats').doc(cid).set({ humanoAte: Timestamp.fromMillis(Date.now() + PAUSA_HUMANO_MS), precisaHumano: false, esperandoPessoaDesde: FieldValue.delete() }, { merge: true });
   } catch (e) {
     logger.error('waEnviarResposta', bid, e.message);
     await event.data.ref.update({ erroWhatsapp: 'Não foi enviado: fora da janela de 24 h do WhatsApp ou número desconectado.' }).catch(() => {});
@@ -721,5 +732,57 @@ exports.waAvisarCliente = onDocumentUpdated({ document: 'barbearias/{bid}/agenda
     await responder(event.params.bid, d.clienteUid, d.clienteUid.slice(3), texto, 'sistema');
   } catch (e) {
     logger.warn('waAvisarCliente', event.params.bid, e.message); // fora da janela de 24 h: o aviso fica para a barbearia
+  }
+});
+
+// ---------- 6) encerrar por falta de resposta ----------
+exports.waEncerrarInativas = onSchedule({ schedule: 'every 1 minutes', region: REGIAO, secrets: SEGREDOS }, async () => {
+  const limite = Timestamp.fromMillis(Date.now() - ESPERA_MS);
+  const paradas = await db.collectionGroup('chats').where('iaAguardandoDesde', '<=', limite).limit(200).get();
+  for (const d of paradas.docs) {
+    const bid = d.ref.parent.parent.id;
+    try {
+      // relê dentro da transação: o cliente pode ter acabado de responder
+      const encerrar = await db.runTransaction(async (t) => {
+        const c = (await t.get(d.ref)).data() || {};
+        if (!c.iaAguardandoDesde || c.iaAguardandoDesde.toMillis() > limite.toMillis()) return false;
+        const sim = deveEncerrar(c, Date.now());
+        t.update(d.ref, { iaAguardandoDesde: FieldValue.delete(), ...(sim ? { sessaoDesde: FieldValue.serverTimestamp() } : {}) });
+        return sim;
+      });
+      if (!encerrar) continue;
+      const b = (await db.doc(`barbearias/${bid}`).get()).data() || {};
+      if (b.atendenteIA !== true || !temAtendente(b)) continue;
+      await responder(bid, d.id, d.id.slice(3), MSG_ENCERRAMENTO, 'sistema');
+    } catch (e) {
+      logger.warn('waEncerrarInativas', bid, e.message);
+    }
+  }
+});
+
+// ---------- 7) ninguém do salão respondeu: a IA volta ----------
+exports.waVoltarIA = onSchedule({ schedule: 'every 1 minutes', region: REGIAO, secrets: SEGREDOS }, async () => {
+  const limite = Timestamp.fromMillis(Date.now() - ESPERA_MS);
+  const esperando = await db.collectionGroup('chats').where('esperandoPessoaDesde', '<=', limite).limit(200).get();
+  for (const d of esperando.docs) {
+    const bid = d.ref.parent.parent.id;
+    try {
+      const b = (await db.doc(`barbearias/${bid}`).get()).data() || {};
+      const ligada = b.atendenteIA === true && temAtendente(b);
+      // relê dentro da transação: o salão pode ter acabado de responder
+      const voltar = await db.runTransaction(async (t) => {
+        const c = (await t.get(d.ref)).data() || {};
+        if (!c.esperandoPessoaDesde || c.esperandoPessoaDesde.toMillis() > limite.toMillis()) return false;
+        const sim = ligada && deveVoltarIA(c, Date.now());
+        t.update(d.ref, {
+          esperandoPessoaDesde: FieldValue.delete(),
+          ...(sim ? { humanoAte: FieldValue.delete(), precisaHumano: false, motivoHumano: FieldValue.delete(), sessaoDesde: FieldValue.serverTimestamp() } : {}),
+        });
+        return sim;
+      });
+      if (voltar) await responder(bid, d.id, d.id.slice(3), MSG_RETORNO, 'sistema');
+    } catch (e) {
+      logger.warn('waVoltarIA', bid, e.message);
+    }
   }
 });
