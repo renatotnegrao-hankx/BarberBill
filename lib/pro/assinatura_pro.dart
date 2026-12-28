@@ -132,7 +132,7 @@ class _AssinaturaProPageState extends State<AssinaturaProPage> {
                 titulo: p.nome,
                 preco: _anual ? '${brl(p.anual)}/ano' : '${brl(p.mensal)}/mês',
                 detalhe: '${p.limite == 1 ? '1 barbeiro' : 'Até ${p.limite} barbeiros'}'
-                    '${p.whatsapp ? '\nAtendente inteligente no WhatsApp (até $limiteRespostasIA respostas/mês)' : ''}'
+                    '${p.whatsapp ? '\nAtendente inteligente no WhatsApp (até $limiteRespostasIA respostas/mês)\nPreço especial para os 100 primeiros assinantes' : ''}'
                     '${_anual ? '\nequivale a ${brl(p.anual / 12)}/mês' : ''}',
                 selecionado: _plano == p.id,
                 selo: atual?.id == p.id ? 'SEU PLANO' : (p.id == 'standard' ? 'MAIS ESCOLHIDO' : (p.whatsapp ? 'COM IA' : null)),
