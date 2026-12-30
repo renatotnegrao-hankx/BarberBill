@@ -39,6 +39,11 @@ bool mesmasCores(CoresUsuario? a, CoresUsuario? b) =>
 
 /// Tela "Cores do app" aberta: as cores mudam ali mesmo; a remontagem fica para quando ela fechar.
 bool editandoCores = false;
+bool _temaChave = false;
+
+/// Valor do tema usado para remontar as telas: enquanto a tela "Cores do app" está aberta ele não muda
+/// (para a pessoa não ser jogada para o início); ao sair dela, as telas são remontadas com o tema novo.
+bool get temaDaChave => editandoCores ? _temaChave : (_temaChave = temaEscuro.value);
 
 /// Quando as telas foram remontadas por troca de cores (a tela aberta volta a ser a mesma).
 DateTime? remontouCoresEm;

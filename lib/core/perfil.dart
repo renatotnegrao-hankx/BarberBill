@@ -219,6 +219,42 @@ class _CoresPageState extends State<CoresPage> {
       // no computador abre dentro do menu lateral, que já mostra o título
       appBar: (ModalRoute.of(context)?.canPop ?? false) ? AppBar(title: const Text('Cores do app')) : null,
       body: ListView(padding: const EdgeInsets.all(16), children: [
+        // tema claro ou escuro
+        Card(
+          margin: const EdgeInsets.only(bottom: 14),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Icon(temaEscuro.value ? Icons.dark_mode : Icons.light_mode, color: douradoTexto),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Tema do app', style: TextStyle(fontWeight: FontWeight.w700)),
+                    Text('Fundo escuro ou claro • fica salvo neste aparelho', style: TextStyle(fontSize: 12.5)),
+                  ]),
+                ),
+              ]),
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: SegmentedButton<bool>(
+                  segments: const [
+                    ButtonSegment(value: true, icon: Icon(Icons.dark_mode_outlined), label: Text('Escuro')),
+                    ButtonSegment(value: false, icon: Icon(Icons.light_mode_outlined), label: Text('Claro')),
+                  ],
+                  selected: {temaEscuro.value},
+                  showSelectedIcon: false,
+                  onSelectionChanged: (v) async {
+                    await definirTema(v.first);
+                    _mudou = true;
+                    if (mounted) setState(() {});
+                  },
+                ),
+              ),
+            ]),
+          ),
+        ),
         // prévia
         Container(
           padding: const EdgeInsets.all(16),
