@@ -803,23 +803,71 @@ class _InicioState extends State<_Inicio> {
   Widget _profissionais() => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: col('profissionais').orderBy('nome').snapshots(),
         builder: (c, s) {
-          final profs = (s.data?.docs ?? <Doc>[]).where((d) => d.data()['ativo'] != false).toList();
-          if (s.hasData && profs.isEmpty) return const Vazio('Nenhum profissional cadastrado ainda.', icone: Icons.content_cut);
-          return Column(children: [
+          final todos = (s.data?.docs ?? <Doc>[]).where((d) => d.data()['ativo'] != false).toList();
+          if (s.hasData && todos.isEmpty) return const Vazio('Nenhum profissional cadastrado ainda.', icone: Icons.content_cut);
+          final q = _sem(_buscaProf.text.trim());
+          final profs = q.isEmpty ? todos : todos.where((d) => _sem('${d.data()['nome']} ${d.data()['especialidade']}').contains(q)).toList();
+          final bid = ConfigScope.of(c).id;
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            _campoBusca(_buscaProf, 'Pesquisar profissional...'),
+            if (profs.isEmpty) Padding(padding: const EdgeInsets.all(24), child: Text('Nenhum profissional encontrado.', textAlign: TextAlign.center, style: TextStyle(color: textoSuave))),
             for (final p in profs)
-              ListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                leading: AvatarProf(p.data(), raio: 26),
-                title: Text(str(p.data()['nome']), style: const TextStyle(fontWeight: FontWeight.w800)),
-                subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  NotaDaBarbearia(bid: ConfigScope.of(c).id, profId: p.id),
-                  Text(str(p.data()['especialidade']).isEmpty ? 'Toque para agendar com este profissional' : str(p.data()['especialidade'])),
+              Container(
+                margin: const EdgeInsets.symmetric(horizontal: 16),
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                decoration: BoxDecoration(border: Border(bottom: BorderSide(color: linhaCor))),
+                child: Row(children: [
+                  AvatarProf(p.data(), raio: 29),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(str(p.data()['nome']), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                      if (str(p.data()['especialidade']).isNotEmpty)
+                        Text(str(p.data()['especialidade']), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: textoSuave, fontSize: 13)),
+                      NotaDaBarbearia(bid: bid, profId: p.id),
+                    ]),
+                  ),
+                  const SizedBox(width: 10),
+                  FilledButton(
+                    style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
+                    onPressed: () => _verProf(c, bid, p),
+                    child: Text('Ver mais', semanticsLabel: 'Ver mais sobre ${str(p.data()['nome'])}'),
+                  ),
                 ]),
-                trailing: Icon(Icons.chevron_right, color: textoSuave),
-                onTap: () => widget.irPara(1),
               ),
           ]);
         },
+      );
+
+  void _verProf(BuildContext context, String bid, Doc p) => showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        builder: (c) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              AvatarProf(p.data(), raio: 44),
+              const SizedBox(height: 10),
+              Text(str(p.data()['nome']), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 19)),
+              if (str(p.data()['especialidade']).isNotEmpty)
+                Padding(padding: const EdgeInsets.only(top: 2), child: Text(str(p.data()['especialidade']), style: TextStyle(color: textoSuave))),
+              const SizedBox(height: 6),
+              NotaDaBarbearia(bid: bid, profId: p.id),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: () {
+                    Navigator.pop(c);
+                    widget.irPara(1);
+                  },
+                  icon: const Icon(Icons.calendar_month),
+                  label: Text('Agendar com ${str(p.data()['nome']).split(' ').first}'),
+                ),
+              ),
+            ]),
+          ),
+        ),
       );
 
   Widget _sobre(AppConfig cfg) => Padding(
@@ -876,10 +924,63 @@ class _InicioState extends State<_Inicio> {
     ]);
   }
 
+  final _buscaServ = TextEditingController();
+  final _buscaProf = TextEditingController();
+  String? _categoria;
+  final Set<String> _abertos = {};
+
+  @override
+  void dispose() {
+    _buscaServ.dispose();
+    _buscaProf.dispose();
+    super.dispose();
+  }
+
+  static String _sem(String t) => t
+      .toLowerCase()
+      .replaceAll(RegExp('[áàâã]'), 'a')
+      .replaceAll(RegExp('[éê]'), 'e')
+      .replaceAll('í', 'i')
+      .replaceAll(RegExp('[óôõ]'), 'o')
+      .replaceAll('ú', 'u')
+      .replaceAll('ç', 'c');
+
+  Widget _campoBusca(TextEditingController c, String dica) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+        child: TextField(
+          controller: c,
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(
+            hintText: dica,
+            prefixIcon: const Icon(Icons.search),
+            suffixIcon: c.text.isEmpty
+                ? null
+                : IconButton(tooltip: 'Limpar', icon: const Icon(Icons.close), onPressed: () => setState(c.clear)),
+            filled: true,
+            fillColor: superficie,
+            contentPadding: const EdgeInsets.symmetric(vertical: 14),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: linhaCor)),
+            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: linhaCor)),
+          ),
+        ),
+      );
+
+  Widget _miniLogo(AppConfig cfg, {double tam = 58}) => Container(
+        width: tam,
+        height: tam,
+        decoration: BoxDecoration(shape: BoxShape.circle, color: corSecundaria, border: Border.all(color: linhaCor, width: 2)),
+        clipBehavior: Clip.antiAlias,
+        child: cfg.logo != null
+            ? Image.memory(cfg.logo!, fit: BoxFit.cover, gaplessPlayback: true)
+            : Icon(Icons.content_cut, color: dourado, size: tam * 0.42),
+      );
+
   List<Widget> _servicos() {
     final uid = widget.uid;
     final agendarServico = widget.agendarServico;
+    final cfg = ConfigScope.of(context);
     return [
+      _campoBusca(_buscaServ, 'Pesquisar serviço...'),
       StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         // créditos de pacote do cliente: o serviço aparece com o preço normal e o aviso de que o pacote cobre
         stream: PacotesService.vendas.where('clienteUid', isEqualTo: uid).snapshots(),
@@ -893,44 +994,107 @@ class _InicioState extends State<_Inicio> {
             }
           }
           return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-        stream: col('servicos').orderBy('nome').snapshots(),
-        builder: (c, s) => Column(children: [
-          // serviço com preço R$ 0 não aparece para o cliente (evita agendar sem pagar)
-          for (final d in (s.data?.docs ?? <Doc>[]).where((d) => d.data()['ativo'] != false && toDouble(d.data()['preco']) > 0))
-            InkWell(
-              onTap: () => agendarServico(d.id),
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
-                decoration: BoxDecoration(border: Border(bottom: BorderSide(color: linhaCor))),
-                child: Row(children: [
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(str(d.data()['nome']), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5)),
-                      const SizedBox(height: 3),
-                      Row(children: [
-                        Icon(Icons.schedule, size: 14, color: textoSuave),
-                        const SizedBox(width: 4),
-                        Flexible(
-                          child: Text(
-                            (creditos[d.id] ?? 0) > 0
-                                ? '${toInt(d.data()['duracaoMin'])} min · coberto pelo seu pacote (${creditos[d.id]} crédito(s))'
-                                : '${toInt(d.data()['duracaoMin'])} min',
-                            style: TextStyle(color: textoSuave, fontSize: 12.5),
+            stream: col('servicos').orderBy('nome').snapshots(),
+            builder: (c, s) {
+              // serviço com preço R$ 0 não aparece para o cliente (evita agendar sem pagar)
+              final todos = (s.data?.docs ?? <Doc>[]).where((d) => d.data()['ativo'] != false && toDouble(d.data()['preco']) > 0).toList();
+              final cats = <String>{for (final d in todos) if (str(d.data()['categoria']).isNotEmpty) str(d.data()['categoria'])}.toList()..sort();
+              final q = _sem(_buscaServ.text.trim());
+              final lista = todos.where((d) {
+                if (_categoria != null && str(d.data()['categoria']) != _categoria) return false;
+                if (q.isEmpty) return true;
+                return _sem('${d.data()['nome']} ${d.data()['descricao']} ${d.data()['categoria']}').contains(q);
+              }).toList();
+              return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                if (cats.isNotEmpty) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+                    child: Text('CATEGORIAS', style: TextStyle(color: textoSuave, fontWeight: FontWeight.w700, letterSpacing: 0.6, fontSize: 12.5)),
+                  ),
+                  SizedBox(
+                    height: 44,
+                    child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12), children: [
+                      for (final ct in <String?>[null, ...cats])
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: ChoiceChip(
+                            label: Text(ct ?? 'Todos'),
+                            selected: _categoria == ct,
+                            showCheckmark: false,
+                            shape: const StadiumBorder(),
+                            onSelected: (_) => setState(() => _categoria = ct),
                           ),
                         ),
-                      ]),
                     ]),
                   ),
-                  Text(brl(toDouble(d.data()['preco'])), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
-                  Icon(Icons.chevron_right, color: textoSuave),
-                ]),
-              ),
-            ),
-        ]),
-      );
+                  const SizedBox(height: 6),
+                ],
+                if (s.hasData && lista.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(todos.isEmpty ? 'Nenhum serviço cadastrado ainda.' : 'Nenhum serviço encontrado.',
+                        textAlign: TextAlign.center, style: TextStyle(color: textoSuave)),
+                  ),
+                for (var i = 0; i < lista.length; i++) _itemServico(cfg, i + 1, lista[i], creditos[lista[i].id] ?? 0, agendarServico),
+              ]);
+            },
+          );
         },
       ),
     ];
+  }
+
+  Widget _itemServico(AppConfig cfg, int n, Doc d, int credito, ValueChanged<String> agendar) {
+    final m = d.data();
+    final desc = str(m['descricao']);
+    final aberto = _abertos.contains(d.id);
+    final longa = desc.length > 70;
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.symmetric(vertical: 16),
+      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: linhaCor))),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+        _miniLogo(cfg),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('$n. ${str(m['nome'])}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            if (desc.isNotEmpty) ...[
+              const SizedBox(height: 3),
+              Text(desc, maxLines: aberto ? null : 2, overflow: aberto ? null : TextOverflow.ellipsis, style: TextStyle(color: textoSuave, fontSize: 13.5)),
+              if (longa)
+                InkWell(
+                  onTap: () => setState(() => aberto ? _abertos.remove(d.id) : _abertos.add(d.id)),
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 2, bottom: 2),
+                    child: Text(aberto ? 'Ver menos' : 'Ver mais', style: TextStyle(color: douradoTexto, fontWeight: FontWeight.w700, fontSize: 13)),
+                  ),
+                ),
+            ],
+            const SizedBox(height: 8),
+            Wrap(spacing: 18, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              Text(brl(toDouble(m['preco'])), style: const TextStyle(color: Color(0xFF22A45D), fontWeight: FontWeight.w800, fontSize: 15)),
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.schedule, size: 16, color: textoSuave),
+                const SizedBox(width: 4),
+                Text('${toInt(m['duracaoMin']) <= 0 ? 30 : toInt(m['duracaoMin'])} min', style: TextStyle(color: textoMedio, fontSize: 13.5)),
+              ]),
+            ]),
+            if (credito > 0)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text('Coberto pelo seu pacote ($credito crédito(s))', style: TextStyle(color: douradoTexto, fontSize: 12.5, fontWeight: FontWeight.w600)),
+              ),
+          ]),
+        ),
+        const SizedBox(width: 10),
+        FilledButton(
+          style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
+          onPressed: () => agendar(d.id),
+          child: Text('Agendar', semanticsLabel: 'Agendar ${str(m['nome'])}'),
+        ),
+      ]),
+    );
   }
 }
 

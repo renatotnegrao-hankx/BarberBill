@@ -94,6 +94,7 @@ class _ServicoFormState extends State<ServicoForm> {
   late final _preco = TextEditingController(text: m['preco'] == null ? '' : toDouble(m['preco']).toStringAsFixed(2).replaceAll('.', ','));
   late final _duracao = TextEditingController(text: m['duracaoMin'] == null ? '30' : '${toInt(m['duracaoMin'])}');
   late final _descServ = TextEditingController(text: str(m['descricao']));
+  late final _categoria = TextEditingController(text: str(m['categoria']));
   late bool _ativo = m['ativo'] != false;
   late final List<Map<String, dynamic>> _consumos =
       ((m['consumos'] as List?) ?? []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
@@ -144,6 +145,7 @@ class _ServicoFormState extends State<ServicoForm> {
       'duracaoMin': int.tryParse(_duracao.text.trim()) ?? 30,
       'ativo': _ativo,
       'descricao': _descServ.text.trim(),
+      'categoria': _categoria.text.trim(),
       'consumos': _consumos,
     };
     if (widget.doc == null) {
@@ -179,7 +181,9 @@ class _ServicoFormState extends State<ServicoForm> {
         espaco,
         TextField(controller: _duracao, keyboardType: TextInputType.number, decoration: rotulo('Duração (minutos)')),
         espaco,
-        TextField(controller: _descServ, maxLines: 2, textCapitalization: TextCapitalization.sentences, decoration: rotulo('Descrição (aparece para o cliente)')),
+        TextField(controller: _descServ, maxLines: 3, textCapitalization: TextCapitalization.sentences, decoration: rotulo('Descrição (aparece para o cliente)')),
+        espaco,
+        TextField(controller: _categoria, textCapitalization: TextCapitalization.words, decoration: rotulo('Categoria (opcional) — ex.: Cortes, Barbas e Detalhes, Coloração')),
         SwitchListTile(title: const Text('Ativo (aparece para agendar)'), value: _ativo, onChanged: (v) => setState(() => _ativo = v)),
         const Divider(),
         const Text('Materiais consumidos (baixa automática ao concluir)', style: TextStyle(fontWeight: FontWeight.bold)),
