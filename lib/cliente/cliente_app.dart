@@ -622,7 +622,7 @@ class _MinhasBarbeariasPageState extends State<MinhasBarbeariasPage> {
         // no Início o logo ocupa o espaço (lembretes e tema ficam no Perfil); "Trocar perfil" sempre visível
         actions: [
           if (auth.currentUser != null) BotaoLembretes(uid: auth.currentUser!.uid, dados: widget.dados),
-          if (_aba != 0) const BotaoTema(),
+          const BotaoTema(),
           const BotaoTrocarPerfilDestaque(),
         ],
       ),

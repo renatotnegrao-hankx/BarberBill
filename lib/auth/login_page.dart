@@ -536,6 +536,7 @@ class _LoginPageState extends State<LoginPage> {
                 ),
               ),
             ),
+            const Positioned(top: 6, right: 6, child: SafeArea(child: BotaoTema())),
             if (mostraDemo)
               Positioned(
                 right: 8,
