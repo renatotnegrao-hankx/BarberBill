@@ -92,20 +92,47 @@ class BotaoTema extends StatelessWidget {
       );
 }
 
-/// Item de menu "Tema escuro" com chave liga/desliga, e logo abaixo "Cores do app".
+Future<void> definirTema(bool escuro) async {
+  if (temaEscuro.value != escuro) await alternarTema();
+}
+
+/// Item de menu "Aparência": escolha entre Escuro e Claro; com [comCores], logo abaixo "Cores do app".
 class ItemTema extends StatelessWidget {
-  const ItemTema({super.key});
+  final bool comCores;
+  const ItemTema({super.key, this.comCores = true});
   @override
   Widget build(BuildContext context) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Card(
-          child: SwitchListTile(
-            secondary: Icon(temaEscuro.value ? Icons.dark_mode : Icons.light_mode, color: douradoTexto),
-            title: const Text('Tema escuro', style: TextStyle(fontWeight: FontWeight.w700)),
-            subtitle: const Text('Fica salvo neste aparelho'),
-            value: temaEscuro.value,
-            onChanged: (_) => alternarTema(),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Icon(temaEscuro.value ? Icons.dark_mode : Icons.light_mode, color: douradoTexto),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Aparência', style: TextStyle(fontWeight: FontWeight.w700)),
+                    Text('Escolha o tema escuro ou claro • fica salvo neste aparelho', style: TextStyle(fontSize: 12.5)),
+                  ]),
+                ),
+              ]),
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: SegmentedButton<bool>(
+                  segments: const [
+                    ButtonSegment(value: true, icon: Icon(Icons.dark_mode_outlined), label: Text('Escuro')),
+                    ButtonSegment(value: false, icon: Icon(Icons.light_mode_outlined), label: Text('Claro')),
+                  ],
+                  selected: {temaEscuro.value},
+                  showSelectedIcon: false,
+                  onSelectionChanged: (v) => definirTema(v.first),
+                ),
+              ),
+            ]),
           ),
         ),
+        if (comCores)
         Card(
           child: ListTile(
             leading: Icon(Icons.palette_outlined, color: douradoTexto),
